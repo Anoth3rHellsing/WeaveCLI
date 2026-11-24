@@ -15,12 +15,13 @@ deepseek_pico_utc: 01:00-04:00,06:00-10:00
 deepseek_pico_dias: lun-vie
 
 # Claude: la escritura de caché cuesta 1.25x la entrada (5 min) o 2x (1 hora).
-# id_api queda vacío hasta confirmarlo con una respuesta real (fase 0).
+# id_api: Haiku confirmado por response_model en una llamada real (24-11-2026);
+# el resto sale de la lista de modelos de Anthropic que cachea Hermes.
 
 fable-5.2:
   proveedor: anthropic
   nombre: Claude Fable 5.2
-  id_api:
+  id_api: claude-fable-5-2
   entrada: 8.00
   cache_escr_5m: 10.00
   cache_escr_1h: 16.00
@@ -30,7 +31,7 @@ fable-5.2:
 opus-5.5:
   proveedor: anthropic
   nombre: Claude Opus 5.5
-  id_api:
+  id_api: claude-opus-5-5
   entrada: 4.00
   cache_escr_5m: 5.00
   cache_escr_1h: 8.00
@@ -40,7 +41,7 @@ opus-5.5:
 sonnet-5.5:
   proveedor: anthropic
   nombre: Claude Sonnet 5.5
-  id_api:
+  id_api: claude-sonnet-5-5
   entrada: 2.00
   cache_escr_5m: 2.50
   cache_escr_1h: 4.00
@@ -52,7 +53,7 @@ sonnet-5.5:
 haiku-5.5:
   proveedor: anthropic
   nombre: Claude Haiku 5.5, prompt hasta 100k
-  id_api:
+  id_api: claude-haiku-5-5
   prompt_max: 100000
   entrada: 0.10
   cache_escr_5m: 0.125
@@ -63,7 +64,7 @@ haiku-5.5:
 haiku-5.5-largo:
   proveedor: anthropic
   nombre: Claude Haiku 5.5, prompt sobre 100k
-  id_api:
+  id_api: claude-haiku-5-5
   prompt_min: 100001
   entrada: 0.50
   cache_escr_5m: 0.625

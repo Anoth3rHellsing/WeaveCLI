@@ -57,6 +57,29 @@ class TestPrecios(unittest.TestCase):
             precios.dias_sin_verificar(self.datos, date(2026, 12, 25)), 31
         )
 
+    def test_cuadra_con_hermes_en_llamadas_reales(self):
+        """Tres llamadas reales del 24-11-2026 (muestras/, no versionado).
+
+        Costes calculados a mano con la tabla; el esperado es el
+        estimated_cost_usd que dio Hermes v0.23.4 en --usage-file.
+        """
+        M = 1_000_000
+        h = self.modelos["haiku-5.5"]
+        d = self.modelos["deepseek-flash"]
+        casos = [
+            # Haiku, primera llamada: 4 entrada, 15521 escritura caché 5 min, 4 salida
+            (4 * h["entrada"] + 15521 * h["cache_escr_5m"] + 4 * h["salida"],
+             0.001942525),
+            # Haiku, segunda llamada: el mismo prefijo ya en caché
+            (4 * h["entrada"] + 15521 * h["cache_lect"] + 4 * h["salida"],
+             0.00015761),
+            # DeepSeek Flash en valle (17:55 UTC, martes), sin razonamiento
+            (11602 * d["entrada"] + 2 * d["salida"], 0.0017415),
+        ]
+        for calculado, hermes in casos:
+            with self.subTest(hermes=hermes):
+                self.assertAlmostEqual(calculado / M, hermes, places=9)
+
     def test_rechaza_formato_desconocido(self):
         import tempfile, os
 

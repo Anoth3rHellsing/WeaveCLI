@@ -55,14 +55,16 @@ Objetivo: Hermes corriendo con los dos proveedores y un repositorio limpio.
 - [x] Confirmar cómo corre Hermes Agent en esta máquina. Según la
       documentación, Windows nativo está soportado sin WSL (y aquí WSL no está
       instalado). Datos en `%LOCALAPPDATA%\hermes\`. Ver "Notas".
-- [ ] Instalar Hermes y **fijar la versión**: v0.23.4, commit
+- [x] Instalar Hermes y **fijar la versión**: v0.23.4, commit
       `8fc0374447313e276f6b9a2764bfc750190c966a` (el instalador no acepta
       etiqueta, sí `-Commit`). Desactivar avisos con
       `hermes config set updates.check false`. No usar `hermes update` a ciegas.
-- [ ] Configurar `ANTHROPIC_API_KEY` y `DEEPSEEK_API_KEY` como variables de
-      entorno. En DeepSeek, cargar un saldo prepago pequeño: sirve de tope duro.
-- [ ] Hacer una llamada de prueba a cada proveedor desde Hermes y guardar la
-      respuesta cruda, para ver qué campos de uso devuelve cada uno.
+- [x] Configurar `ANTHROPIC_API_KEY` y `DEEPSEEK_API_KEY`. Quedaron en
+      `%LOCALAPPDATA%\hermes\.env`, fuera del repo. En DeepSeek, cargar un saldo
+      prepago pequeño: sirve de tope duro.
+- [x] Hacer una llamada de prueba a cada proveedor desde Hermes y guardar la
+      respuesta cruda. Hecho el 24-11-2026 con `weave/sonda` y
+      `--usage-file`; las muestras están en `muestras/`, que no se versiona.
 - [x] `git init`, `.gitignore` con `data/`, `.env` y cachés.
 - [x] Crear `Instructions/precios.yaml` con la tabla del final de este archivo,
       revisándola contra las páginas oficiales. Revisada el 24-11-2026: la
@@ -235,12 +237,13 @@ de tokens. Verificar antes de usar.
 ## Pendientes por verificar
 
 - ~~Si Hermes corre en Windows nativo o necesita WSL.~~ Nativo, según la doc.
-- ~~Qué hooks ofrece la API de plugins para capturar el uso.~~ `post_api_request`
-  (ver "Notas"). Falta: qué claves trae su diccionario `usage`.
+- ~~Qué hooks ofrece la API de plugins para capturar el uso.~~ `post_api_request`,
+  con `usage` ya normalizado (ver "Notas").
 - ~~Si el kanban de Hermes guarda tokens o coste por tarea.~~ No, según la doc.
 - Si `post_api_request` se dispara dentro de subagentes y de jobs de cron.
-- Cómo pasa Hermes `thinking` y `reasoning_effort` a DeepSeek (la doc no lo dice).
-- Los `id_api` de Claude en `precios.yaml` (la página de precios no los da).
+- ~~Cómo pasa Hermes `thinking` a DeepSeek.~~ `--reasoning none` dio 0 tokens
+  de razonamiento. No se vio la petición enviada: el hook no trae `request`.
+- ~~Los `id_api` de Claude.~~ Rellenados; solo Haiku confirmado con respuesta.
 - La sintaxis del cambio de esfuerzo por mensaje en Claude.
 - Si Antigravity puede bloquear ediciones con sus hooks.
 
@@ -288,3 +291,31 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   antes de añadir PyYAML.
 - **Esquema `runs` (fase 1):** separar `tokens_cache_escr` en 5 min y 1 h, y
   añadir `sesion_id` y `version_hermes`.
+
+### 24-11-2026, fase 0: llamadas de prueba
+
+- **Los plugins de proyecto no sirven.** Las sesiones corren dentro del
+  gateway de Hermes, que no carga `./.hermes/plugins` (lo dice su log). El
+  plugin de Weave tiene que ser de usuario: el código vive en `weave/sonda/` y
+  hay un enlace (junction) en `%LOCALAPPDATA%\hermes\plugins\weave-sonda`,
+  activado en `plugins.enabled` de su `config.yaml`. Copia previa:
+  `config.yaml.antes-weave`. Para quitarlo, borrar el enlace y esa línea.
+  Hoy la sonda registra **todas** las llamadas de Hermes, no solo las de Weave.
+- **Lo que llega en `post_api_request`:** `usage` = `input_tokens`,
+  `output_tokens`, `cache_read_tokens`, `cache_write_tokens`,
+  `cache_write_by_ttl`, `reasoning_tokens`, `prompt_tokens`, `total_tokens`.
+  Además `model`, `response_model`, `provider`, `base_url`, `api_mode`,
+  `api_duration`, `finish_reason`, `session_id`, `task_id`, `turn_id` y
+  `api_request_id`. No trae coste. Para DeepSeek, Hermes usa
+  `https://api.deepseek.com/v1`.
+- **El coste de Hermes cuadra con `precios.yaml`** en las tres llamadas, al
+  dólar con 9 decimales (`test_cuadra_con_hermes_en_llamadas_reales`). Hermes
+  ya estima el coste por su cuenta (`--usage-file`, `estimated_cost_usd`). En
+  la fase 1, Weave puede guardar las dos cifras y avisar si divergen.
+- **Prefijo fijo de unos 11,600 a 15,500 tokens** por llamada (herramientas
+  más system prompt), incluso para una pregunta trivial. La segunda llamada a
+  Haiku leyó 15,521 tokens de caché y costó 12 veces menos que la primera. El
+  principio 1 (prefijo estable) es real y se puede medir.
+- **Ojo:** el modelo por defecto de Hermes es `anthropic/claude-opus-4.6`
+  ($5/$25), más caro que Opus 5.5 ($4/$20) y más viejo. Si se usa `hermes` a
+  secas, conviene cambiarlo (`model.default` en `config.yaml`).

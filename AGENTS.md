@@ -61,4 +61,6 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 ## Comandos
 
 - Tests: `python -m unittest discover -s tests -t .`
-- Plugin: todavía no existe (fase 1).
+- Hermes: `%LOCALAPPDATA%\hermes\bin\hermes.exe` (no está en el PATH de las shells viejas).
+- Prueba de un proveedor: `hermes -z "hola" --provider deepseek -m deepseek-flash --reasoning none --ignore-rules --usage-file muestras\uso.json`
+- Plugin: `weave/sonda` (temporal, fase 0), enlazado como plugin de usuario de Hermes.
