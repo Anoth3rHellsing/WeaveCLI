@@ -62,6 +62,22 @@ def _on_post_api_request(**evento):
         log.exception("weave: no se pudo registrar la llamada")
 
 
+_carpetas = {}
+
+
+def _on_pre_tool_call(tool_name="", args=None, session_id="", **_):
+    """Barrera de las ramas de tareas del cliente (weave/barrera.py). Rápida: Hermes
+    corta este hook a los 30 s y entonces bloquea."""
+    try:
+        from weave import barrera, proyecto
+        if session_id not in _carpetas:
+            _carpetas[session_id] = proyecto.carpeta_de_sesion(session_id)
+        return barrera.revisar(tool_name, args, _carpetas[session_id])
+    except Exception:
+        log.exception("weave: la barrera falló; no se bloquea")
+        return None
+
+
 def _on_post_auxiliary_call(**evento):
     try:
         _cap().registrar(evento, auxiliar=True)
@@ -71,5 +87,6 @@ def _on_post_auxiliary_call(**evento):
 
 def register(ctx):
     ctx.register_hook("pre_llm_call", _on_pre_llm_call)
+    ctx.register_hook("pre_tool_call", _on_pre_tool_call)
     ctx.register_hook("post_api_request", _on_post_api_request)
     ctx.register_hook("post_auxiliary_call", _on_post_auxiliary_call)

@@ -13,9 +13,7 @@ Rutas:
 import json
 import re
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
 
 from weave import consulta as _consulta
 from weave import precios as _precios
@@ -135,68 +133,6 @@ def escribir_paquete(datos, dir_bugs=DIR_BUGS, ahora=None):
     return ruta
 
 
-class Manejador(BaseHTTPRequestHandler):
-    server_version = "WeavePanel/0.1"
-    ruta_db = _registro.RUTA_DB
-    dir_peliculas = DIR_PELICULAS
-    dir_bugs = DIR_BUGS
-
-    def log_message(self, *_):  # silencio en la consola
-        pass
-
-    def _enviar(self, codigo, cuerpo, tipo="application/json; charset=utf-8"):
-        datos = cuerpo if isinstance(cuerpo, bytes) else cuerpo.encode("utf-8")
-        self.send_response(codigo)
-        self.send_header("Content-Type", tipo)
-        self.send_header("Content-Length", str(len(datos)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(datos)
-
-    def _json(self, codigo, obj):
-        self._enviar(codigo, json.dumps(obj, ensure_ascii=False, default=str))
-
-    def do_GET(self):
-        url = urlparse(self.path)
-        if url.path in ("/", "/index.html"):
-            return self._enviar(200, VISTA.read_bytes(), "text/html; charset=utf-8")
-        if url.path == "/api/resumen":
-            excluir = [p for p in parse_qs(url.query).get("excluir", [""])[0].split(",") if p]
-            con = _registro.conectar(self.ruta_db)
-            try:
-                return self._json(200, resumen(con, excluir, self.dir_peliculas))
-            finally:
-                con.close()
-        if url.path.startswith("/peli/"):
-            nombre = unquote(url.path[len("/peli/"):]).strip("/")
-            archivo = Path(self.dir_peliculas) / nombre / "dist" / "pelicula.html"
-            if NOMBRE_VALIDO.match(nombre) and archivo.is_file():
-                return self._enviar(200, archivo.read_bytes(), "text/html; charset=utf-8")
-            return self._enviar(404, "No hay película para ese proyecto.", "text/plain; charset=utf-8")
-        return self._enviar(404, "No encontrado.", "text/plain; charset=utf-8")
-
-    def do_POST(self):
-        if urlparse(self.path).path != "/api/paquete":
-            return self._enviar(404, "No encontrado.", "text/plain; charset=utf-8")
-        largo = int(self.headers.get("Content-Length") or 0)
-        if largo > 200_000:
-            return self._json(413, {"error": "demasiado grande"})
-        try:
-            datos = json.loads(self.rfile.read(largo) or b"{}")
-        except json.JSONDecodeError:
-            return self._json(400, {"error": "JSON no válido"})
-        ruta = escribir_paquete(datos, self.dir_bugs)
-        return self._json(200, {"ok": True, "paquete": ruta.relative_to(RAIZ).as_posix()
-                                if ruta.is_relative_to(RAIZ) else ruta.as_posix()})
-
-
 def servir(puerto=8765, dir_peliculas=DIR_PELICULAS):
-    Manejador.dir_peliculas = Path(dir_peliculas)
-    srv = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
-    print(f"Panel de Weave en http://127.0.0.1:{puerto}  (Ctrl+C para parar)")
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        srv.server_close()
+    from weave import servidor
+    return servidor.servir(puerto, dir_peliculas)

@@ -125,6 +125,8 @@ class Ejecutor:
             if t["estado"] in _tareas.CERRADAS:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
             _tareas.evento(con, tarea_id, "usuario", texto)
+            # ya, no cuando arranque el hilo: si no, la interfaz la ve "lista" un instante
+            _tareas.actualizar(con, tarea_id, estado="trabajando", error=None)
         finally:
             con.close()
         self._lanzar(tarea_id, texto, esperar)

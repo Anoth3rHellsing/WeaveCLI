@@ -1,0 +1,157 @@
+"""API del cliente, de punta a punta, con un Hermes falso y un repo temporal."""
+
+import json
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+from weave import ejecutor, servidor
+from tests.test_ejecutor import FALSO
+from tests.test_ramas import _repo
+
+
+class TestAPI(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = Path(tempfile.mkdtemp())
+        cls.repo = _repo(cls.dir)
+        db = cls.dir / "weave.db"
+
+        class M(servidor.Manejador):
+            ruta_db = db
+            dir_bugs = cls.dir / "bugs"
+            ejecutor = ejecutor.Ejecutor(db, hermes=FALSO)
+
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), M)
+        cls.puerto = cls.srv.server_address[1]
+        cls.url = f"http://127.0.0.1:{cls.puerto}"
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.srv.server_close()
+        shutil.rmtree(cls.dir, ignore_errors=True)
+
+    def pedir(self, metodo, ruta, cuerpo=None, cabeceras=None):
+        h = {"Content-Type": "application/json", "X-Weave": "1"} if metodo == "POST" else {}
+        h.update(cabeceras or {})
+        req = urllib.request.Request(self.url + ruta, method=metodo, headers=h,
+                                     data=json.dumps(cuerpo or {}).encode() if metodo == "POST" else None)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, json.loads(r.read() or b"null")
+        except urllib.error.HTTPError as e:
+            cuerpo = e.read()
+            e.close()
+            try:
+                return e.code, json.loads(cuerpo)
+            except json.JSONDecodeError:
+                return e.code, cuerpo.decode("utf-8", "replace")
+
+    def esperar(self, tid, estados=("lista", "error", "parada")):
+        for _ in range(200):
+            st, t = self.pedir("GET", f"/api/tareas/{tid}")
+            if t["estado"] in estados and not t["trabajando"]:
+                return t
+            time.sleep(.1)
+        self.fail(f"la tarea {tid} no terminó: {t}")
+
+    def proyecto(self):
+        st, p = self.pedir("POST", "/api/proyectos", {"ruta": str(self.repo), "comando_tests": "python -c \"print('ok')\""})
+        self.assertEqual(st, 200, p)
+        return p
+
+    def test_seguridad(self):
+        st, _ = self.pedir("POST", "/api/tareas", {"texto": "x"}, {"X-Weave": "0"})
+        self.assertEqual(st, 403)
+        st, _ = self.pedir("POST", "/api/tareas", {"texto": "x"}, {"Content-Type": "text/plain"})
+        self.assertEqual(st, 403)
+        st, _ = self.pedir("GET", "/api/tareas", cabeceras={"Host": "evil.example:80"})
+        self.assertEqual(st, 403)
+        st, _ = self.pedir("GET", "/api/tareas", cabeceras={"Host": f"localhost:{self.puerto}"})
+        self.assertEqual(st, 200)
+
+    def test_proyectos_y_errores_de_alta(self):
+        p = self.proyecto()
+        self.assertEqual((p["nombre"], p["rama_actual"], p["sensible"]), ("mi-app", "main", False))
+        st, e = self.pedir("POST", "/api/proyectos", {"ruta": str(self.dir / "no-existe")})
+        self.assertEqual(st, 400)
+        self.assertIn("no es un repositorio", e["error"])
+        st, p2 = self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": True})
+        self.assertTrue(p2["sensible"])
+        st, e = self.pedir("POST", "/api/enrutar", {"proyecto_id": p["id"], "texto": "Renombra la función"})
+        self.assertEqual((e["clase"], e["proveedor"], e["sensible"]), ("mecanica", "anthropic", True))
+        st, p2 = self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": False})
+        self.assertFalse(p2["sensible"])
+        st, e = self.pedir("POST", "/api/enrutar", {"proyecto_id": p["id"], "texto": "Renombra la función"})
+        self.assertEqual(e["modelo"], "deepseek-v4-pro")
+
+    def test_tarea_de_punta_a_punta(self):
+        p = self.proyecto()
+        st, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "escribe notas"})
+        self.assertEqual(st, 200, r)
+        tid = r["id"]
+        t = self.esperar(tid)
+        self.assertEqual(t["estado"], "lista")
+        st, ev = self.pedir("GET", f"/api/tareas/{tid}/eventos?desde=0")
+        tipos = [e["tipo"] for e in ev]
+        self.assertEqual(tipos[0], "usuario")
+        self.assertIn("herramienta", tipos)
+        st, ev2 = self.pedir("GET", f"/api/tareas/{tid}/eventos?desde={ev[-1]['id']}")
+        self.assertEqual(ev2, [])
+        st, d = self.pedir("GET", f"/api/tareas/{tid}/diff")
+        self.assertIn("notas.txt", d["stat"])
+        self.assertEqual(len(d["commits"]), 1)
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/tests")
+        self.assertTrue(r["ok"])
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/mensaje", {"texto": "escribe mas"})
+        self.assertEqual(st, 200)
+        self.esperar(tid)
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/fusionar")
+        self.assertEqual(st, 200, r)
+        self.assertTrue((self.repo / "notas.txt").exists())
+        self.assertTrue((self.repo / "mas.txt").exists())
+        st, t = self.pedir("GET", f"/api/tareas/{tid}")
+        self.assertEqual(t["estado"], "fusionada")
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/mensaje", {"texto": "otra"})
+        self.assertEqual(st, 400)
+        st, lista = self.pedir("GET", "/api/tareas")
+        self.assertIn(tid, [x["id"] for x in lista])
+
+    def test_descartar_y_validaciones(self):
+        p = self.proyecto()
+        st, e = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "   "})
+        self.assertEqual(st, 400)
+        st, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "escribe borrador"})
+        tid = r["id"]
+        t = self.esperar(tid)
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/descartar")
+        self.assertEqual(st, 200)
+        self.assertFalse(Path(t["worktree"]).exists())
+        self.assertFalse((self.repo / "borrador.txt").exists())
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/fusionar")
+        self.assertEqual(st, 400)
+        st, m = self.pedir("GET", "/api/modelos")
+        self.assertIn("deepseek-flash", [x["id"] for x in m["modelos"]])
+        st, _ = self.pedir("GET", "/api/tareas/9999")
+        self.assertEqual(st, 400)
+
+    def test_manual_y_sensible(self):
+        p = self.proyecto()
+        self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": True})
+        st, e = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "escribe x",
+                                                   "manual": {"modelo": "deepseek-flash", "esfuerzo": "low"}})
+        self.assertEqual(st, 400)
+        self.assertIn("sensible", e["error"])
+        self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": False})
+
+
+if __name__ == "__main__":
+    unittest.main()

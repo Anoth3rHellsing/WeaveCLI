@@ -1,0 +1,350 @@
+"""Servidor del cliente de Weave (librería estándar, solo 127.0.0.1).
+
+Protecciones, porque esta API lanza agentes que gastan dinero y ejecutan código:
+- escucha solo en 127.0.0.1 y exige un Host local (contra DNS rebinding);
+- todo POST exige la cabecera `X-Weave: 1` y JSON: una web de otro origen no
+  puede mandarla sin un preflight CORS, que aquí nunca se concede.
+
+Rutas (JSON salvo las dos primeras):
+  GET  /                              la página (weave/vista/panel.html)
+  GET  /peli/<proyecto>               película de la comparativa
+  GET  /api/resumen?excluir=a,b       gasto, comparativa, sombra y fugas
+  GET  /api/modelos                   modelos y esfuerzos para elegir a mano
+  GET  /api/proyectos                 POST: {ruta, comando_tests}
+  POST /api/proyectos/<id>/sensible   {sensible: bool}
+  POST /api/proyectos/<id>/tests      {comando}
+  POST /api/enrutar                   {proyecto_id, texto} → lo que elegiría Weave
+  GET  /api/tareas                    POST: {proyecto_id, texto, manual?}
+  GET  /api/tareas/<id>
+  GET  /api/tareas/<id>/eventos?desde=N
+  GET  /api/tareas/<id>/diff
+  POST /api/tareas/<id>/mensaje       {texto}
+  POST /api/tareas/<id>/parar | tests | fusionar | descartar
+  POST /api/paquete                   bugs y valoraciones → bugs/paquete-*.md
+"""
+
+import json
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from weave import ejecutor as _ejecutor
+from weave import panel as _panel
+from weave import precios as _precios
+from weave import proyecto as _proyecto
+from weave import ramas as _ramas
+from weave import registro as _registro
+from weave import tareas as _tareas
+
+ESFUERZOS = ["none", "low", "medium", "high", "max"]
+MAX_DIFF = 300_000
+
+
+class ErrorUsuario(Exception):
+    """Algo que el usuario puede arreglar: se devuelve como 400 con el mensaje."""
+
+
+def _proyecto_json(p):
+    ruta = Path(p["ruta"])
+    d = dict(p)
+    d["existe"] = ruta.is_dir()
+    d["sensible"] = (ruta / _proyecto.MARCA_SENSIBLE).exists()
+    try:
+        d["rama_actual"] = _ramas.rama_actual(ruta) if d["existe"] else None
+    except _ramas.ErrorGit:
+        d["rama_actual"] = None
+    return d
+
+
+def _tarea_json(con, t, ej):
+    d = dict(t)
+    d.update(_tareas.coste(con, t["sesion_id"]))
+    d["trabajando"] = ej.trabajando(t["id"])
+    return d
+
+
+class Manejador(BaseHTTPRequestHandler):
+    server_version = "Weave/0.2"
+    ruta_db = _registro.RUTA_DB
+    dir_peliculas = _panel.DIR_PELICULAS
+    dir_bugs = _panel.DIR_BUGS
+    ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
+
+    def log_message(self, *_):
+        pass
+
+    # ---------- respuesta ----------
+    def _enviar(self, codigo, cuerpo, tipo="application/json; charset=utf-8"):
+        datos = cuerpo if isinstance(cuerpo, bytes) else cuerpo.encode("utf-8")
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(datos)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(datos)
+
+    def _json(self, codigo, obj):
+        self._enviar(codigo, json.dumps(obj, ensure_ascii=False, default=str))
+
+    def _texto(self, codigo, texto):
+        self._enviar(codigo, texto, "text/plain; charset=utf-8")
+
+    # ---------- seguridad ----------
+    def _host_local(self):
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return host in ("127.0.0.1", "localhost", "::1")
+
+    def _cuerpo(self):
+        largo = int(self.headers.get("Content-Length") or 0)
+        if largo > 200_000:
+            raise ErrorUsuario("demasiado grande")
+        crudo = self.rfile.read(largo)  # se lee siempre: si no, Windows corta la conexión al rechazar
+        if self.headers.get("X-Weave") != "1":
+            raise PermissionError("falta la cabecera X-Weave")
+        if "application/json" not in (self.headers.get("Content-Type") or ""):
+            raise PermissionError("solo se acepta JSON")
+        try:
+            return json.loads(crudo or b"{}")
+        except json.JSONDecodeError:
+            raise ErrorUsuario("JSON no válido")
+
+    # ---------- enrutado ----------
+    def do_GET(self):
+        self._despachar("GET")
+
+    def do_POST(self):
+        self._despachar("POST")
+
+    def _despachar(self, metodo):
+        if not self._host_local():
+            return self._texto(403, "Host no permitido.")
+        url = urlparse(self.path)
+        for m, patron, nombre in RUTAS:
+            if m != metodo:
+                continue
+            r = re.fullmatch(patron, url.path)
+            if not r:
+                continue
+            try:
+                cuerpo = self._cuerpo() if metodo == "POST" else None
+                con = _tareas.conectar(self.ruta_db)
+                try:
+                    return getattr(self, nombre)(con, url, cuerpo, *r.groups())
+                finally:
+                    con.close()
+            except PermissionError as e:
+                return self._json(403, {"error": str(e)})
+            except (ErrorUsuario, ValueError, _ramas.ErrorGit) as e:
+                return self._json(400, {"error": str(e)})
+        return self._texto(404, "No encontrado.")
+
+    # ---------- páginas ----------
+    def pagina(self, con, url, _):
+        return self._enviar(200, _panel.VISTA.read_bytes(), "text/html; charset=utf-8")
+
+    def pelicula(self, con, url, _, nombre):
+        nombre = unquote(nombre).strip("/")
+        archivo = Path(self.dir_peliculas) / nombre / "dist" / "pelicula.html"
+        if _panel.NOMBRE_VALIDO.match(nombre) and archivo.is_file():
+            return self._enviar(200, archivo.read_bytes(), "text/html; charset=utf-8")
+        return self._texto(404, "No hay película para ese proyecto.")
+
+    # ---------- gasto y paquete ----------
+    def api_resumen(self, con, url, _):
+        excluir = [p for p in parse_qs(url.query).get("excluir", [""])[0].split(",") if p]
+        return self._json(200, _panel.resumen(con, excluir, self.dir_peliculas))
+
+    def api_paquete(self, con, url, datos):
+        ruta = _panel.escribir_paquete(datos, self.dir_bugs)
+        rel = ruta.relative_to(_panel.RAIZ) if ruta.is_relative_to(_panel.RAIZ) else ruta
+        return self._json(200, {"ok": True, "paquete": rel.as_posix()})
+
+    def api_modelos(self, con, url, _):
+        d = _precios.leer()
+        vistos, modelos = set(), []
+        for m in _precios.modelos(d).values():
+            if m.get("id_api") and m["id_api"] not in vistos:
+                vistos.add(m["id_api"])
+                modelos.append({"id": m["id_api"], "proveedor": m["proveedor"],
+                                "nombre": m["nombre"].split(",")[0]})
+        return self._json(200, {"modelos": modelos, "esfuerzos": ESFUERZOS})
+
+    # ---------- proyectos ----------
+    def api_proyectos(self, con, url, _):
+        return self._json(200, [_proyecto_json(p) for p in _tareas.proyectos(con)])
+
+    def api_proyecto_alta(self, con, url, datos):
+        ruta = str(datos.get("ruta") or "").strip().strip('"')
+        if not ruta:
+            raise ErrorUsuario("Falta la ruta del proyecto.")
+        if not _ramas.es_repo(ruta):
+            raise ErrorUsuario(f"'{ruta}' no es un repositorio git. Haz 'git init' y un primer commit.")
+        raiz = _ramas.raiz(ruta)
+        if _proyecto.carpeta_principal(raiz) != raiz or ".weave-ramas" in raiz.parts:
+            raise ErrorUsuario("Esa carpeta es una rama de tarea; da de alta el repo principal.")
+        if not _ramas.tiene_commits(raiz):
+            raise ErrorUsuario("El repositorio no tiene commits: haz uno primero.")
+        p = _tareas.alta_proyecto(con, raiz, datos.get("comando_tests"))
+        return self._json(200, _proyecto_json(p))
+
+    def _proyecto_o_404(self, con, pid):
+        p = _tareas.proyecto(con, int(pid))
+        if p is None:
+            raise ErrorUsuario("No existe ese proyecto.")
+        return p
+
+    def api_proyecto_sensible(self, con, url, datos, pid):
+        p = self._proyecto_o_404(con, pid)
+        marca = Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE
+        if datos.get("sensible"):
+            marca.write_text("Proyecto sensible: Weave nunca lo envía a DeepSeek.\n", encoding="utf-8")
+        elif marca.exists():
+            marca.unlink()
+        return self._json(200, _proyecto_json(p))
+
+    def api_proyecto_tests(self, con, url, datos, pid):
+        self._proyecto_o_404(con, pid)
+        _tareas.cambiar_tests(con, int(pid), str(datos.get("comando") or "").strip())
+        return self._json(200, _proyecto_json(_tareas.proyecto(con, int(pid))))
+
+    # ---------- tareas ----------
+    def api_enrutar(self, con, url, datos):
+        p = self._proyecto_o_404(con, datos.get("proyecto_id"))
+        _, sensible = _proyecto.describir(p["ruta"])
+        e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible)
+        return self._json(200, dict(e, sensible=sensible))
+
+    def api_tareas(self, con, url, _):
+        return self._json(200, [_tarea_json(con, t, self.ejecutor) for t in _tareas.lista(con)])
+
+    def api_tarea_nueva(self, con, url, datos):
+        texto = str(datos.get("texto") or "").strip()
+        if not texto:
+            raise ErrorUsuario("Escribe qué hay que hacer.")
+        self._proyecto_o_404(con, datos.get("proyecto_id"))
+        manual = datos.get("manual") or None
+        tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual)
+        return self._json(200, {"id": tid})
+
+    def _tarea_o_404(self, con, tid):
+        t = _tareas.tarea(con, int(tid))
+        if t is None:
+            raise ErrorUsuario("No existe esa tarea.")
+        return t
+
+    def api_tarea(self, con, url, _, tid):
+        return self._json(200, _tarea_json(con, self._tarea_o_404(con, tid), self.ejecutor))
+
+    def api_eventos(self, con, url, _, tid):
+        self._tarea_o_404(con, tid)
+        desde = int(parse_qs(url.query).get("desde", ["0"])[0] or 0)
+        return self._json(200, _tareas.eventos(con, int(tid), desde))
+
+    def api_diff(self, con, url, _, tid):
+        t = self._tarea_o_404(con, tid)
+        if not t["rama"]:
+            return self._json(200, {"stat": "", "diff": "", "commits": []})
+        stat, diff = _ramas.resumen_diff(t["proyecto_ruta"], t["rama"], t["base"])
+        return self._json(200, {"stat": stat, "diff": diff[:MAX_DIFF], "recortado": len(diff) > MAX_DIFF,
+                                "commits": _ramas.commits(t["proyecto_ruta"], t["rama"], t["base"])})
+
+    def api_mensaje(self, con, url, datos, tid):
+        self._tarea_o_404(con, tid)
+        texto = str(datos.get("texto") or "").strip()
+        if not texto:
+            raise ErrorUsuario("Escribe el mensaje.")
+        self.ejecutor.continuar(int(tid), texto)
+        return self._json(200, {"ok": True})
+
+    def api_parar(self, con, url, _, tid):
+        self._tarea_o_404(con, tid)
+        return self._json(200, {"ok": self.ejecutor.parar(int(tid))})
+
+    def _revisable(self, t):
+        if self.ejecutor.trabajando(t["id"]) or t["estado"] in _tareas.ABIERTAS:
+            raise ErrorUsuario("La tarea sigue trabajando.")
+        if t["estado"] in _tareas.CERRADAS:
+            raise ErrorUsuario(f"La tarea ya está {t['estado']}.")
+        if not t["worktree"]:
+            raise ErrorUsuario("La tarea no llegó a crear su rama.")
+
+    def api_tests(self, con, url, _, tid):
+        t = self._tarea_o_404(con, tid)
+        self._revisable(t)
+        if not t["comando_tests"]:
+            raise ErrorUsuario("El proyecto no tiene comando de tests: ponlo en Proyectos.")
+        ok, salida = _ramas.correr_tests(t["worktree"], t["comando_tests"])
+        _tareas.actualizar(con, t["id"], tests_ok=int(ok), tests_salida=salida)
+        _tareas.evento(con, t["id"], "tests", "Tests en verde" if ok else "Tests en rojo", {"ok": ok, "salida": salida})
+        return self._json(200, {"ok": ok, "salida": salida})
+
+    def api_fusionar(self, con, url, _, tid):
+        t = self._tarea_o_404(con, tid)
+        self._revisable(t)
+        ok, texto = _ramas.fusionar(t["proyecto_ruta"], t["rama"], t["base"],
+                                    f"Weave t{t['id']}: {t['titulo']} (visto bueno del usuario)")
+        if not ok:
+            _tareas.evento(con, t["id"], "error", texto)
+            raise ErrorUsuario(texto)
+        _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"])
+        _tareas.actualizar(con, t["id"], estado="fusionada")
+        _tareas.evento(con, t["id"], "sistema", f"Fusionada en {t['base']} y rama borrada.")
+        return self._json(200, {"ok": True})
+
+    def api_descartar(self, con, url, _, tid):
+        t = self._tarea_o_404(con, tid)
+        if self.ejecutor.trabajando(t["id"]):
+            raise ErrorUsuario("Para la tarea antes de descartarla.")
+        if t["estado"] in _tareas.CERRADAS:
+            raise ErrorUsuario(f"La tarea ya está {t['estado']}.")
+        if t["worktree"]:
+            _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"])
+        _tareas.actualizar(con, t["id"], estado="descartada")
+        _tareas.evento(con, t["id"], "sistema", "Descartada: la rama y su carpeta se borraron.")
+        return self._json(200, {"ok": True})
+
+
+RUTAS = [
+    ("GET", r"/(?:index\.html)?", "pagina"),
+    ("GET", r"/peli/(.+)", "pelicula"),
+    ("GET", r"/api/resumen", "api_resumen"),
+    ("GET", r"/api/modelos", "api_modelos"),
+    ("GET", r"/api/proyectos", "api_proyectos"),
+    ("POST", r"/api/proyectos", "api_proyecto_alta"),
+    ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),
+    ("POST", r"/api/proyectos/(\d+)/tests", "api_proyecto_tests"),
+    ("POST", r"/api/enrutar", "api_enrutar"),
+    ("GET", r"/api/tareas", "api_tareas"),
+    ("POST", r"/api/tareas", "api_tarea_nueva"),
+    ("GET", r"/api/tareas/(\d+)", "api_tarea"),
+    ("GET", r"/api/tareas/(\d+)/eventos", "api_eventos"),
+    ("GET", r"/api/tareas/(\d+)/diff", "api_diff"),
+    ("POST", r"/api/tareas/(\d+)/mensaje", "api_mensaje"),
+    ("POST", r"/api/tareas/(\d+)/parar", "api_parar"),
+    ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),
+    ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
+    ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
+    ("POST", r"/api/paquete", "api_paquete"),
+]
+
+
+def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
+    Manejador.dir_peliculas = Path(dir_peliculas)
+    Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
+    con = _tareas.conectar(Manejador.ruta_db)
+    try:  # una tarea que trabajaba cuando se cerró el servidor ya no trabaja
+        for t in con.execute("SELECT id FROM tareas WHERE estado IN ('preparando', 'trabajando')").fetchall():
+            _tareas.actualizar(con, t["id"], estado="parada", error="El servidor se reinició mientras trabajaba.")
+            _tareas.evento(con, t["id"], "error", "El servidor se reinició mientras trabajaba.")
+    finally:
+        con.close()
+    srv = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    print(f"Weave en http://127.0.0.1:{puerto}  (Ctrl+C para parar)")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()

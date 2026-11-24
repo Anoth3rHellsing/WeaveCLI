@@ -11,7 +11,7 @@ from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from weave import panel, registro
+from weave import panel, registro, servidor
 
 AHORA = datetime(2026, 11, 24, 15, 0).astimezone()
 
@@ -133,7 +133,7 @@ class TestServidor(unittest.TestCase):
         _poblar(con)
         con.close()
 
-        class M(panel.Manejador):
+        class M(servidor.Manejador):
             ruta_db = cls.dir / "weave.db"
             dir_peliculas = cls.dir / "pelis"
             dir_bugs = cls.dir / "bugs"
@@ -172,12 +172,13 @@ class TestServidor(unittest.TestCase):
     def test_post_paquete(self):
         req = urllib.request.Request(self.url + "/api/paquete", method="POST",
                                      data=json.dumps({"bugs": [{"que": "x", "donde": "panel"}]}).encode(),
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json", "X-Weave": "1"})
         with urllib.request.urlopen(req, timeout=5) as r:
             j = json.loads(r.read())
         self.assertTrue(j["ok"])
         self.assertEqual(len(list((self.dir / "bugs").glob("paquete-*.md"))), 1)
-        malo = urllib.request.Request(self.url + "/api/paquete", method="POST", data=b"{no json")
+        malo = urllib.request.Request(self.url + "/api/paquete", method="POST", data=b"{no json",
+                                      headers={"Content-Type": "application/json", "X-Weave": "1"})
         with self.assertRaises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(malo, timeout=5)
         self.assertEqual(e.exception.code, 400)
