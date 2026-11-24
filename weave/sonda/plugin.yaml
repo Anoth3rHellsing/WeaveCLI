@@ -1,6 +1,0 @@
-name: weave-sonda
-version: 0.1.0
-description: "Fase 0 de Weave: guarda en E:/Weave/muestras/ lo que recibe post_api_request, para ver qué campos de uso llegan de cada proveedor. Temporal."
-author: Weave
-provides_hooks:
-  - post_api_request

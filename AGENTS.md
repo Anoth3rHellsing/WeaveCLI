@@ -64,4 +64,5 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Tests: `python -m unittest discover -s tests -t .`
 - Hermes: `%LOCALAPPDATA%\hermes\bin\hermes.exe` (no está en el PATH de las shells viejas).
 - Prueba de un proveedor: `hermes -z "hola" --provider deepseek -m deepseek-flash --reasoning none --ignore-rules --usage-file muestras\uso.json`
-- Plugin: `weave/sonda` (temporal, fase 0), enlazado como plugin de usuario de Hermes.
+- Plugin: `weave/hermes_plugin` (`weave-registro`), enlazado como plugin de usuario de Hermes; escribe en `data/weave.db`.
+- Gasto: `python -m weave hoy` · `python -m weave dias 7` · `python -m weave saldo` · `python -m weave cuadre`

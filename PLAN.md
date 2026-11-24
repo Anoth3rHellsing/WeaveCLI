@@ -79,19 +79,25 @@ primer commit.
 Objetivo: saber cuánto cuesta cada llamada. Es la pieza central; todo lo demás
 son vistas o reglas sobre estos datos.
 
-- [ ] Plugin mínimo de Hermes en `weave/` que se engancha a cada respuesta del
-      modelo. (Los plugins se descubren en `~/.hermes/plugins/`.)
-- [ ] Base `data/weave.db` con la tabla `runs` (esquema abajo).
-- [ ] Función de coste: tokens por precio de `precios.yaml`, con tres casos
-      especiales: lectura y escritura de caché, hora pico de DeepSeek, y el
-      escalón de Haiku 5.5 por encima de 100k tokens de prompt.
-- [ ] Comando de consulta: gasto de hoy, por proyecto y por modelo.
-- [ ] Tests de la función de coste con casos calculados a mano.
-- [ ] Aviso cuando `precios.yaml` lleve más de 30 días sin verificarse.
+- [x] Plugin mínimo de Hermes en `weave/` que se engancha a cada respuesta del
+      modelo: `weave/hermes_plugin` (`weave-registro`, hook `post_api_request`).
+- [x] Base `data/weave.db` con la tabla `runs`. El esquema vigente está en
+      `weave/registro.py`; el de abajo es el inicial.
+- [x] Función de coste (`weave/coste.py`): tokens por precio de
+      `precios.yaml`, con tres casos especiales: lectura y escritura de caché,
+      hora pico de DeepSeek, y el escalón de Haiku 5.5 por encima de 100k
+      tokens de prompt.
+- [x] Comando de consulta: `python -m weave hoy` (también `dias N`, `saldo`
+      y `cuadre`).
+- [x] Tests de la función de coste con casos calculados a mano.
+- [x] Aviso cuando `precios.yaml` lleve más de 30 días sin verificarse (en
+      la consulta y en el log de Hermes).
 
 Hecho cuando: tras una sesión de trabajo normal, el total del registro cuadra
 con la diferencia de saldo de DeepSeek (`GET /user/balance`) dentro de un margen
-razonable.
+razonable. **Pendiente:** hace falta una sesión real con DeepSeek. Pasos:
+`python -m weave saldo`, trabajar, y otra vez `python -m weave saldo`. El saldo
+viene con dos decimales: por debajo de unos $0.05 de gasto no se nota.
 
 ```sql
 CREATE TABLE runs (
@@ -317,7 +323,32 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   más system prompt), incluso para una pregunta trivial. La segunda llamada a
   Haiku leyó 15,521 tokens de caché y costó 12 veces menos que la primera. El
   principio 1 (prefijo estable) es real y se puede medir.
-- **Ojo:** el modelo por defecto de Hermes es `anthropic/claude-opus-4.6`
+- **Ojo (ya resuelto):** el modelo por defecto de Hermes era `anthropic/claude-opus-4.6`
   ($5/$25), más caro que Opus 5.5 ($4/$20) y más viejo. Si se usa `hermes` a
   secas, conviene cambiarlo (`model.default` en `config.yaml`). **Hecho:**
   ahora es `claude-opus-5-5`.
+
+### 24-11-2026, fase 1
+
+- **Instalación del plugin:** enlace (junction)
+  `%LOCALAPPDATA%\hermes\plugins\weave-registro` → `E:\Weave\weave\hermes_plugin`,
+  activado con `hermes plugins enable weave-registro`, que lo recarga en el
+  gateway sin reiniciarlo. La sonda de la fase 0 ya no existe; su línea salió
+  de `plugins.enabled`.
+- **Registra todas las llamadas de Hermes**, de cualquier carpeta. El
+  proyecto es el nombre de la raíz git de la sesión (o de su `cwd`), sacado
+  del `state.db` de Hermes.
+- **Marca `sensible`:** un archivo `.weave-sensible` en la raíz del
+  proyecto. En esta fase solo se registra; el bloqueo de DeepSeek llega en la
+  fase 3.
+- **`clase_tarea`** vale `sin_clasificar` hasta que llegue el clasificador
+  (fase 2).
+- **Cuadre contra Hermes:** `python -m weave cuadre` compara el coste por
+  sesión con el `estimated_cost_usd` del `state.db`. En la prueba en vivo
+  cuadraron 2 de 2. No se capturan las llamadas auxiliares
+  (`post_auxiliary_call`: títulos, compresión y similares), que Hermes sí
+  suma. Si el cuadre empieza a fallar, la causa más probable es esa.
+- **No sabe de festivos chinos:** esos días la hora pico se cobra doble en
+  la estimación, que entonces sobreestima.
+- **Saldo de DeepSeek: $0.87** el 24-11-2026. Da para pruebas, no para una
+  semana de modo sombra.

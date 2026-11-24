@@ -1,0 +1,186 @@
+"""Consultas sobre el registro. Uso: python -m weave [hoy|dias N|saldo|cuadre]
+
+Todas las cifras de coste son ESTIMACIONES a partir de precios.yaml.
+"""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from weave import precios as _precios
+from weave import proyecto as _proyecto
+from weave import registro as _registro
+
+URL_SALDO_DEEPSEEK = "https://api.deepseek.com/user/balance"
+
+
+def _iso(dt):
+    return dt.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def inicio_del_dia_local(dias_atras=0, ahora=None):
+    ahora = (ahora or datetime.now()).astimezone()
+    medianoche = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
+    return medianoche - timedelta(days=dias_atras)
+
+
+def aviso_precios(datos, hoy=None):
+    dias = _precios.dias_sin_verificar(datos, hoy)
+    if dias > 30:
+        return f"AVISO: precios.yaml lleva {dias} días sin verificarse. Revísalo contra las páginas oficiales."
+    return None
+
+
+def tabla_gasto(filas):
+    """Texto de la tabla de gasto por proyecto y modelo."""
+    if not filas:
+        return "Sin llamadas registradas en este periodo."
+    cab = ("Proyecto", "Modelo", "Llamadas", "Tok. entrada", "Tok. salida", "Coste est. USD")
+    datos = []
+    total, sin_precio = 0.0, 0
+    for r in filas:
+        c = r["coste_usd"]
+        total += c or 0
+        sin_precio += r["sin_precio"]
+        datos.append((r["proyecto"], r["modelo"], str(r["llamadas"]),
+                      f"{r['tokens_entrada']:,}", f"{r['tokens_salida']:,}",
+                      "sin precio" if c is None else f"{c:.4f}"))
+    anchos = [max(len(x) for x in col) for col in zip(cab, *datos)]
+    linea = lambda fila: "  ".join(
+        v.ljust(a) if i < 2 else v.rjust(a) for i, (v, a) in enumerate(zip(fila, anchos)))
+    out = [linea(cab), linea(["-" * a for a in anchos])] + [linea(d) for d in datos]
+    out.append(f"\nTotal estimado: {total:.4f} USD")
+    if sin_precio:
+        out.append(f"{sin_precio} llamada(s) con un modelo que no está en precios.yaml: "
+                   "no se suman al total.")
+    return "\n".join(out)
+
+
+def clave_deepseek(env_file=None):
+    """La clave desde el entorno o desde el .env de Hermes. Nunca se imprime."""
+    if os.environ.get("DEEPSEEK_API_KEY"):
+        return os.environ["DEEPSEEK_API_KEY"]
+    env_file = Path(env_file or _proyecto.ruta_state_db().parent / ".env")
+    if env_file.exists():
+        for linea in env_file.read_text(encoding="utf-8").splitlines():
+            k, sep, v = linea.partition("=")
+            if sep and k.strip() == "DEEPSEEK_API_KEY":
+                return v.strip().strip('"').strip("'") or None
+    return None
+
+
+def leer_saldo(respuesta):
+    """{moneda: total} a partir de la respuesta de GET /user/balance."""
+    return {b["currency"]: float(b["total_balance"]) for b in respuesta.get("balance_infos", [])}
+
+
+def pedir_saldo_deepseek(clave):
+    req = urllib.request.Request(URL_SALDO_DEEPSEEK, headers={
+        "Authorization": f"Bearer {clave}", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r)
+
+
+def cmd_gasto(con, dias):
+    desde = inicio_del_dia_local(dias)
+    titulo = "hoy" if dias == 0 else f"desde el {desde:%d-%m-%Y}"
+    print(f"Gasto {titulo} (hora local), por proyecto y modelo. ESTIMACIÓN.\n")
+    print(tabla_gasto(_registro.gasto(con, _iso(desde))))
+
+
+def cmd_saldo(con):
+    clave = clave_deepseek()
+    if not clave:
+        print("No encuentro DEEPSEEK_API_KEY ni en el entorno ni en el .env de Hermes.")
+        return 1
+    saldos = leer_saldo(pedir_saldo_deepseek(clave))
+    ahora = _iso(datetime.now(timezone.utc))
+    for moneda, total in saldos.items():
+        previo = _registro.ultimo_saldo(con, "deepseek", moneda)
+        _registro.guardar_saldo(con, ahora, "deepseek", moneda, total)
+        print(f"Saldo DeepSeek: {total:.4f} {moneda}")
+        if previo is None:
+            print("  Primera lectura: queda guardada como punto de partida del cuadre.")
+            continue
+        gastado = previo["total"] - total
+        estimado, n = _registro.gasto_proveedor(con, "deepseek", previo["ts_utc"], ahora)
+        print(f"  Desde {previo['ts_utc'][:16]} UTC el saldo bajó {gastado:.4f} {moneda}.")
+        if moneda == "USD":
+            print(f"  El registro estima {estimado:.4f} USD en {n} llamada(s).")
+            if gastado > 0:
+                print(f"  Diferencia: {estimado - gastado:+.4f} USD "
+                      f"({(estimado - gastado) / gastado:+.1%} del gasto real).")
+        else:
+            print(f"  El registro estima {estimado:.4f} USD en {n} llamada(s); "
+                  f"no lo comparo porque el saldo está en {moneda} y no hay tipo de cambio en precios.yaml.")
+    return 0
+
+
+def cuadre(con, state_db, desde_utc):
+    """Por sesión: coste del registro frente al estimated_cost_usd de Hermes."""
+    filas = con.execute(
+        "SELECT sesion_id, SUM(coste_usd) AS weave, COUNT(*) AS n FROM runs "
+        "WHERE ts_utc >= ? AND sesion_id IS NOT NULL GROUP BY sesion_id", (desde_utc,)).fetchall()
+    if not filas:
+        return []
+    h = sqlite3.connect(f"file:{Path(state_db).as_posix()}?mode=ro", uri=True, timeout=5)
+    try:
+        res = []
+        for f in filas:
+            r = h.execute("SELECT estimated_cost_usd, api_call_count FROM sessions WHERE id = ?",
+                          (f["sesion_id"],)).fetchone()
+            res.append({"sesion_id": f["sesion_id"], "weave": f["weave"], "llamadas_weave": f["n"],
+                        "hermes": r[0] if r else None, "llamadas_hermes": r[1] if r else None})
+        return res
+    finally:
+        h.close()
+
+
+def cmd_cuadre(con, dias):
+    state_db = _proyecto.ruta_state_db()
+    res = cuadre(con, state_db, _iso(inicio_del_dia_local(dias)))
+    if not res:
+        print("Sin sesiones registradas en este periodo.")
+        return
+    dif = 0
+    for r in res:
+        w, h = r["weave"], r["hermes"]
+        ok = w is not None and h is not None and abs(w - h) <= max(1e-6, 0.01 * h)
+        dif += not ok
+        print(f"{'ok ' if ok else 'DIF'} {r['sesion_id'][-12:]}  weave={w if w is None else round(w, 6)} "
+              f"({r['llamadas_weave']} ll.)  hermes={h if h is None else round(h, 6)} "
+              f"({r['llamadas_hermes']} ll.)")
+    print(f"\n{len(res) - dif} de {len(res)} sesiones cuadran (margen 1 %). "
+          "Hermes incluye llamadas auxiliares que Weave aún no registra.")
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="python -m weave", description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd")
+    sub.add_parser("hoy", help="gasto de hoy por proyecto y modelo")
+    d = sub.add_parser("dias", help="gasto de los últimos N días")
+    d.add_argument("n", type=int)
+    sub.add_parser("saldo", help="saldo de DeepSeek y cuadre contra el registro")
+    c = sub.add_parser("cuadre", help="coste por sesión: Weave contra Hermes")
+    c.add_argument("--dias", type=int, default=0)
+    a = p.parse_args(argv)
+
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    aviso = aviso_precios(_precios.leer())
+    if aviso:
+        print(aviso + "\n")
+    con = _registro.conectar()
+    try:
+        if a.cmd == "saldo":
+            return cmd_saldo(con)
+        if a.cmd == "cuadre":
+            return cmd_cuadre(con, a.dias)
+        return cmd_gasto(con, a.n if a.cmd == "dias" else 0)
+    finally:
+        con.close()
