@@ -45,6 +45,66 @@ Pero el decorado está casi vacío, el haz de luz de la persiana flota en mitad
 de la pared sin ventana, y los personajes salen pequeños y lejos: la pelea
 casi no se lee.
 
+## Valoración del usuario (paquete `bugs/paquete-20261124-154509.md`)
+
+- **Claude: 5/5.** Sigue las instrucciones, cuida el detalle al máximo, sin
+  bugs visuales y con la música bien compuesta: lista para producción. Lo hizo
+  sin recurrir a terceros.
+- **DeepSeek: 3/5.** Música 1/10, visuales 5/10. La calidad es mucho más baja,
+  pero no tiene forma de ver lo que hace. Cumplió el objetivo básico sin bugs
+  visuales y no se estancó: buscó una solución válida, aunque no avisó de que
+  iba a usar a un tercero (Nous) para ver.
+- **Preferida:** Claude, con diferencia. A cambio, DeepSeek hizo lo pedido
+  muchísimo más barato. **Considerarlo para tareas no visuales por coste.**
+- **Bugs del panel:** ninguno.
+
+## Revisión del código (pedida por el usuario: "no todo es visual")
+
+Los dos dejaron el motor sin tocar y usaron `build.py` tal cual, como pide la
+skill. Ninguno hizo commit en su carpeta.
+
+**DeepSeek · 4 archivos, ~290 líneas · código 7/10**
+- **Lo bueno:** se lee de un vistazo. Los tiempos son constantes (`TS`), la
+  coreografía son fotogramas clave en datos (`R_X`, `B_X`) y cada función
+  hace una cosa. Usa el motor de la forma idiomática y está comentado. Es el
+  código que más fácil se mantiene de los dos.
+- **De dónde sale la luz flotante:** puso la ventana en la pared izquierda
+  (`x = -560`), que la cámara nunca enseña. El haz entra desde fuera de
+  cuadro, uno de los "errores ya vistos" que lista la skill. El cielo que pintó
+  tras esa ventana tampoco se ve nunca.
+- **De dónde sale el 1/10 de la música:** el tema son 12 notas sueltas que
+  suenan solo en cinco momentos. Entre los 5 y los 20 s, justo en los dos
+  primeros asaltos, no hay música, solo golpes. Tampoco hay mezcla: la música
+  no baja con los diálogos.
+- **Detalle:** el fundido final está dos veces (`fade` y `fadeTo`).
+
+**Claude · 4 archivos, ~870 líneas · código 8/10**
+- **Lo bueno, a nivel de diseño:** hay una sola fuente de verdad. La tabla de
+  golpes `PL.H` alimenta la cámara, el hit-stop, las onomatopeyas, el contador
+  de combo, los destellos y los efectos de sonido; cambiar un golpe cambia
+  todo a la vez. Los golpes caen en la rejilla del tema (`bt(n)` a 152 bpm),
+  así que imagen y música no pueden desincronizarse. Los pasos se generan
+  leyendo la propia coreografía. El silencio antes del golpe se hace filtrando
+  los eventos. Los papeles usan física sin estado, con el aterrizaje resuelto
+  por bisección. Además, la música baja bajo los diálogos y hay buses de
+  mezcla. Todos los nombres llevan prefijo (`pl`, `ar`, `PL`, `PM`), lo que
+  evita choques con el motor, que es otra regla de la skill.
+- **Lo malo:** está muy compactado, con líneas de 200 a 300 caracteres y
+  varias sentencias cada una, y lleno de números mágicos (posiciones como
+  `-480`, `60`, `598`). `ramAt` es una cadena de unos 30 `if/else` por tramo
+  de tiempo. Cuesta de leer y de tocar.
+- **Rendimiento:** dibujar un cuadro llama a `ramAt` muchas veces. `begAt` lo
+  llama por dentro, la cámara de pelea promedia 8 instantes y
+  `soloSheets` calcula `begAt(46)` en cada cuadro. Eso cuadra con los 20–27 ms
+  por cuadro que reportó; se arregla guardando en caché por cuadro.
+- **Detalle:** no puso título (la pestaña dice "Mi película"); DeepSeek sí.
+
+**En resumen:** el código de Claude es más ambicioso y está mejor
+*diseñado*; el de DeepSeek es más *legible*. Para tareas no visuales (código
+desde un plan, ediciones mecánicas), donde lo que manda es la legibilidad y
+no ver la imagen, DeepSeek queda bien parado. Eso coincide con la tabla de
+enrutado, que ya le da la clase `mecanica`.
+
 ## Lo que esto dice para Weave
 
 - **Para trabajo creativo largo, la calidad no se parece.** La sombra de la

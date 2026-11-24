@@ -445,6 +445,12 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
 - **Resultado** (detalle en `docs/comparativa-almagre.md`): Claude $10.70 y
   49 min; DeepSeek $0.47 y 17 min. La de Claude es mucho mejor. Esta es la
   base para la semana de comparativa.
+- **Valoración del usuario:** Claude 5/5, DeepSeek 3/5 (música 1/10,
+  visuales 5/10). Código, según mi revisión: Claude 8/10 (mejor diseño, poco
+  legible), DeepSeek 7/10 (muy legible, poco ambicioso). **Para la fase 3:**
+  las tareas visuales o creativas, a Claude; las no visuales, a DeepSeek por
+  coste, como ya hace la clase `mecanica`. Una tarea "que se ve" podría
+  necesitar su propia clase.
 - **Bug del clasificador corregido:** con `/skill`, Hermes mete el texto de
   la skill en `user_message`. Ahora se clasifica solo la instrucción del
   usuario. `python -m weave reclasificar PROYECTO CLASE` corrige a mano lo ya
