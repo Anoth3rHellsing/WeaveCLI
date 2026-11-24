@@ -1,0 +1,41 @@
+# Enrutado: clase de tarea → modelo → esfuerzo
+
+Lo leen `weave/enrutado.py` y el clasificador. Es la tabla de partida de
+`PLAN.md`; en la fase 3 la corrigen los conteos de éxito. Los modelos van por
+su `id_api` de `precios.yaml`.
+
+En la fase 2 nada de esto cambia qué modelo se usa: el enrutador **solo anota**
+en `eleccion_sombra` lo que habría elegido.
+
+## Tabla
+
+| Clase | Qué entra | Modelo | Esfuerzo | Si sensible | Si prompt > 100k |
+|---|---|---|---|---|---|
+| auxiliar | Clasificar, extraer, titular, mensajes de commit; llamadas auxiliares de Hermes | claude-haiku-5-5 | low | claude-haiku-5-5 | deepseek-flash |
+| exploracion | Exploración y búsqueda | claude-haiku-5-5 | low | claude-haiku-5-5 | deepseek-flash |
+| mecanica | Ediciones mecánicas, código desde un plan, arreglos con tests | deepseek-v4-pro | medium | claude-sonnet-5-5 | |
+| principal | Bucle principal de trabajo (clase por defecto) | claude-sonnet-5-5 | medium | claude-sonnet-5-5 | |
+| dificil | Depuración difícil, arquitectura | claude-opus-5-5 | high | claude-opus-5-5 | |
+
+Reglas:
+
+- "Si sensible" gana siempre: un proyecto con `.weave-sensible` nunca va a
+  DeepSeek.
+- "Si prompt > 100k" se aplica por llamada y cuenta toda la entrada (sin caché,
+  lectura y escritura). Existe porque por encima de 100k Haiku 5.5 cobra cinco
+  veces más.
+
+## Señales
+
+El clasificador mira el primer mensaje del usuario en cada turno, en
+minúsculas y sin tildes. Gana la primera clase de esta lista que tenga una
+coincidencia; si ninguna coincide, la clase es `principal`. Las llamadas
+auxiliares de Hermes (títulos, compresión de contexto y demás) son siempre
+`auxiliar`.
+
+| Clase | Palabras clave (separadas por coma) |
+|---|---|
+| dificil | por que falla, no se por que, depura, debug, bug intermitente, race condition, condicion de carrera, fuga de memoria, memory leak, arquitectura, disena el sistema, rediseña, rediseno, cuello de botella |
+| mecanica | renombra, rename, mueve el archivo, formatea, format, aplica el plan, implementa el plan, sigue el plan, arregla el test, haz que pase, fix the test, typo, errata, actualiza los imports, reemplaza, agrega tests, anade tests |
+| exploracion | busca, encuentra, donde esta, donde se, lista los, explora, que hace, explica el codigo, lee el, revisa como, find, search, where is |
+| auxiliar | mensaje de commit, commit message, titula, pon titulo, resume, resumen, clasifica, extrae, traduce |
