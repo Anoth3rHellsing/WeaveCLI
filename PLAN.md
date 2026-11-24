@@ -401,7 +401,8 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   la lectura anterior.
 - **Subagentes:** `delegate_task` crea una sesión hija con su propio
   `pre_llm_call`. Se registra y se clasifica aparte, con el proyecto de su
-  `cwd`. No se guarda el enlace con la sesión madre.
+  `cwd`, y `sesion_madre` la enlaza con quien la lanzó. En el informe, sus
+  llamadas suman en su clase, pero no cuentan como tarea aparte.
 - **V4 Pro revisó el código de Weave y encontró 4 fallos reales:**
   `cache_write_by_ttl` como dict, ids con prefijo en el enrutador, verbos
   conjugados que el clasificador no reconocía, y la falta de alternativa si un

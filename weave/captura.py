@@ -50,7 +50,8 @@ def texto_usuario(mensaje):
 
 
 def fila(evento, datos_precios, proyecto=_proyecto.DESCONOCIDO, sensible=False,
-         version_hermes=None, clase=None, motivo=None, enrutado=None, auxiliar=False):
+         version_hermes=None, clase=None, motivo=None, enrutado=None, auxiliar=False,
+         sesion_madre=None):
     usage = evento.get("usage") or {}
     proveedor = (evento.get("provider") or "").lower() or "desconocido"
     modelo = evento.get("response_model") or evento.get("model") or "desconocido"
@@ -82,6 +83,7 @@ def fila(evento, datos_precios, proyecto=_proyecto.DESCONOCIDO, sensible=False,
         "duracion_s": float(duracion) if duracion is not None else None,
         "sensible": int(bool(sensible)),
         "sesion_id": evento.get("session_id") or None,
+        "sesion_madre": sesion_madre,
         "turno_id": evento.get("turn_id") or None,
         "api_request_id": evento.get("api_request_id") or None,
         "tarea_aux": (evento.get("aux_task") or None) if auxiliar else None,
@@ -115,6 +117,7 @@ class Capturador:
         self.version_hermes = version_hermes
         self._sesiones = {}
         self._turnos = OrderedDict()
+        self._madres = OrderedDict()  # session_id del subagente -> sesión madre
         self._avisado = False
 
     def precios(self):
@@ -135,13 +138,16 @@ class Capturador:
 
     def turno(self, evento):
         """pre_llm_call: clasifica el turno. Devuelve None a propósito."""
+        madre, sesion = evento.get("parent_session_id"), evento.get("session_id")
+        if madre and sesion:
+            self._madres[sesion] = madre
         turn_id = evento.get("turn_id")
-        if not turn_id:
-            return None
-        self._turnos[turn_id] = _enrutado.clasificar(
-            self._enrutado(), texto_usuario(evento.get("user_message")))
-        while len(self._turnos) > MAX_TURNOS:
-            self._turnos.popitem(last=False)
+        if turn_id:
+            self._turnos[turn_id] = _enrutado.clasificar(
+                self._enrutado(), texto_usuario(evento.get("user_message")))
+        for d in (self._turnos, self._madres):
+            while len(d) > MAX_TURNOS:
+                d.popitem(last=False)
         return None
 
     def registrar(self, evento, auxiliar=False):
@@ -153,7 +159,8 @@ class Capturador:
         else:
             clase, motivo = self._turnos.get(evento.get("turn_id"), (None, None))
         f = fila(evento, self.precios(), nombre, sensible, self.version_hermes,
-                 clase, motivo, self._enrutado(), auxiliar)
+                 clase, motivo, self._enrutado(), auxiliar,
+                 sesion_madre=self._madres.get(evento.get("session_id")))
         con = _registro.conectar(self.ruta_db)
         try:
             return _registro.insertar(con, f)

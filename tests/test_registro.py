@@ -151,6 +151,23 @@ class TestCapturaYProyecto(unittest.TestCase):
         self.assertAlmostEqual(f["coste_sombra"], (11602 * 0.66 + 2 * 1.98) / 1e6)
         self.assertEqual(f["turno_id"], "t1")
 
+    def test_subagente_no_cuenta_como_tarea_aparte(self):
+        db = self.dir / "weave.db"
+        cap = captura.Capturador(ruta_db=db, state_db=self.state)
+        cap.turno({"turn_id": "t-madre", "session_id": "local-21a1",
+                   "user_message": "Usa un subagente para contar los tests"})
+        cap.turno({"turn_id": "t-hija", "session_id": "hija", "parent_session_id": "local-21a1",
+                   "user_message": "Cuenta los tests"})
+        cap.registrar(dict(EVENTO_DEEPSEEK, turn_id="t-madre", api_request_id="m1"))
+        cap.registrar(dict(EVENTO_DEEPSEEK, turn_id="t-hija", session_id="hija", api_request_id="h1"))
+        con = registro.conectar(db)
+        madres = [r[0] for r in con.execute("SELECT sesion_madre FROM runs ORDER BY id")]
+        res = registro.sombra_por_clase(con, "2026")
+        con.close()
+        self.assertEqual(madres, [None, "local-21a1"])
+        self.assertEqual(sum(r["tareas"] for r in res), 1)
+        self.assertEqual(sum(r["llamadas"] for r in res), 2)
+
     def test_turno_sin_clasificar_no_tiene_sombra(self):
         f = captura.fila(EVENTO_DEEPSEEK, D, enrutado=__import__("weave.enrutado").enrutado.leer())
         self.assertEqual(f["clase_tarea"], "sin_clasificar")

@@ -58,6 +58,7 @@ NUEVAS = {
     "tarea_aux": "TEXT",      # aux_task de Hermes si es una llamada auxiliar
     "motivo_clase": "TEXT",   # palabra clave que decidió la clase
     "coste_sombra": "REAL",   # coste de eleccion_sombra con los mismos tokens
+    "sesion_madre": "TEXT",   # si es un subagente: la sesión que lo lanzó
 }
 
 COLUMNAS = (
@@ -130,7 +131,8 @@ def sombra_por_clase(con, desde_utc, hasta_utc=None, excluir=()):
     filtro, args = _excluir(excluir)
     return con.execute(
         """SELECT clase_tarea,
-                  COUNT(DISTINCT turno_id) AS tareas,
+                  -- los turnos de subagentes son parte de la tarea de su madre
+                  COUNT(DISTINCT CASE WHEN sesion_madre IS NULL THEN turno_id END) AS tareas,
                   COUNT(*) AS llamadas,
                   SUM(coste_usd) AS real,
                   SUM(coste_sombra) AS sombra,
