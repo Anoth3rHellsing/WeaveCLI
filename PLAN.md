@@ -139,15 +139,15 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
 - **Weave elige el modelo** con la tabla de enrutado (fase 3 activa en el
   cliente). El ajuste fino se hace después de una semana.
 
-- [ ] Ramas: crear el worktree, guardar el trabajo en un commit, diff, merge
+- [x] Ramas: crear el worktree, guardar el trabajo en un commit, diff, merge
       y descartar.
-- [ ] Proyectos: dar de alta un repo, comando de tests y marca sensible.
-- [ ] Tareas: lanzar Hermes con `--format stream-json`, guardar los
+- [x] Proyectos: dar de alta un repo, comando de tests y marca sensible.
+- [x] Tareas: lanzar Hermes con `--format stream-json`, guardar los
       eventos, continuar con `--resume` y parar.
-- [ ] Barrera del plugin: en las ramas de tareas se bloquean `git push`,
+- [x] Barrera del plugin: en las ramas de tareas se bloquean `git push`,
       `merge` y los cambios de rama. Es rápida, porque Hermes corta los hooks
       a los 30 s.
-- [ ] Interfaz: lista de tareas, conversación en vivo, coste, diff, tests,
+- [x] Interfaz: lista de tareas, conversación en vivo, coste, diff, tests,
       visto bueno → merge, y el gasto con el informe sombra que ya existía.
 - [ ] Prueba completa en el navegador y paquete de bugs para arreglarlos en
       lote.

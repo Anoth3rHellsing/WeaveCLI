@@ -3,50 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel de Weave</title>
+<title>Weave</title>
 <style>
 :root {
   --bg: #f6f4ef; --card: #ffffff; --ink: #1d1c1a; --muted: #6d6a63; --line: #e4e0d6;
-  --accent: #b5482b; --good: #2f7a4b; --bad: #b23a2e; --chip: #efebe2; --shadow: 0 1px 2px rgba(0,0,0,.06);
+  --accent: #b5482b; --good: #2f7a4b; --bad: #b23a2e; --warn: #9a6a12; --chip: #efebe2;
+  --user: #f1e7dc; --code: #f2efe8; --shadow: 0 1px 2px rgba(0,0,0,.06);
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #151514; --card: #1f1e1c; --ink: #ecebe6; --muted: #a29f96; --line: #33312d;
-          --accent: #e0754f; --good: #5fbf85; --bad: #ef7a6c; --chip: #2a2926; --shadow: none; }
+          --accent: #e0754f; --good: #5fbf85; --bad: #ef7a6c; --warn: #e3b34f; --chip: #2a2926;
+          --user: #2e2620; --code: #171615; --shadow: none; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink);
        font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between;
-         padding: 20px clamp(16px, 4vw, 40px) 8px; }
+a { color: var(--accent); }
+header.top { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between;
+             padding: 14px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); background: var(--card);
+             position: sticky; top: 0; z-index: 5; }
+.marca { font-weight: 750; font-size: 19px; letter-spacing: -.01em; text-decoration: none; color: var(--ink); }
+nav { display: flex; gap: 4px; flex-wrap: wrap; }
+nav a { text-decoration: none; color: var(--muted); padding: 6px 12px; border-radius: 9px; font-weight: 600; }
+nav a[aria-current="page"] { color: var(--ink); background: var(--chip); }
+main { padding: 20px clamp(16px, 4vw, 40px) 60px; display: grid; gap: 20px; max-width: 1200px;
+       grid-template-columns: minmax(0, 1fr); margin: 0 auto; }
+main > * { min-width: 0; }
 h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
 h2 { font-size: 17px; margin: 0 0 12px; }
-main { padding: 8px clamp(16px, 4vw, 40px) 48px; display: grid; gap: 22px; max-width: 1200px;
-       grid-template-columns: minmax(0, 1fr); }
-main > * { min-width: 0; }
-.meta { color: var(--muted); font-size: 13px; }
+.meta, .nota { color: var(--muted); font-size: 13px; }
+.nota { margin: 8px 0 0; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip);
-         color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+         color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
 .aviso { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border: 1px solid var(--accent);
          padding: 10px 14px; border-radius: 10px; }
 .fuga { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
 .fuga ul { margin: 6px 0 0; padding-left: 20px; }
 section, .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-                 padding: 18px; box-shadow: var(--shadow); }
+                 padding: 18px; box-shadow: var(--shadow); min-width: 0; }
 .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
 .tile .k { color: var(--muted); font-size: 13px; }
 .tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .tile .s { color: var(--muted); font-size: 12px; }
 .pelis { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
 .pelis > * { min-width: 0; }
-.peli dd { overflow-wrap: anywhere; }
 .peli h3 { margin: 0 0 2px; font-size: 16px; }
-.peli dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0; font-size: 14px; }
-.peli dt { color: var(--muted); }
-.peli dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.marco { aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; display: grid;
-         place-items: center; }
+dl.datos { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0; font-size: 14px; }
+dl.datos dt { color: var(--muted); }
+dl.datos dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.marco { aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
 .marco iframe { width: 100%; height: 100%; border: 0; }
-.veredicto { margin-top: 12px; font-size: 14px; }
 .tabla { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 14px; }
 th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
@@ -58,12 +64,67 @@ th:first-child, td:first-child, td.izq, th.izq { text-align: left; }
 .chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 99px;
         padding: 3px 10px; font-size: 13px; cursor: pointer; }
 .chip[aria-pressed="true"] { text-decoration: line-through; color: var(--muted); }
-.nota { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
 button, .boton { font: inherit; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
                  color: var(--ink); padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-block; }
+button:disabled { opacity: .45; cursor: not-allowed; }
 button.prim { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button:focus-visible, .chip:focus-visible, .boton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.peligro { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+button.bien { background: var(--good); border-color: var(--good); color: #fff; font-weight: 600; }
+button:focus-visible, .chip:focus-visible, .boton:focus-visible, nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fila.fin { justify-content: flex-end; }
+label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+                          border-radius: 8px; padding: 7px 9px; width: 100%; }
+textarea { min-height: 90px; resize: vertical; }
+.oculto { display: none !important; }
+.ok { color: var(--good); font-weight: 600; }
+.error-txt { color: var(--bad); }
+/* estados */
+.estado { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 12px; font-weight: 700;
+          letter-spacing: .02em; white-space: nowrap; background: var(--chip); color: var(--muted); }
+.estado.trabajando, .estado.preparando { background: color-mix(in srgb, var(--accent) 20%, var(--card)); color: var(--accent); }
+.estado.lista { background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--good); }
+.estado.error { background: color-mix(in srgb, var(--bad) 18%, var(--card)); color: var(--bad); }
+.estado.parada { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--warn); }
+.pulso { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 6px;
+         animation: pulso 1.2s ease-in-out infinite; vertical-align: 1px; }
+@keyframes pulso { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .pulso { animation: none; } }
+/* lista de tareas */
+.tareas { display: grid; gap: 8px; }
+.tarea-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center;
+              padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+              text-decoration: none; color: var(--ink); }
+.tarea-fila:hover { border-color: var(--accent); }
+.tarea-fila .tit { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tarea-fila .sub { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
+.tarea-fila .cst { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+.eleccion { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); font-size: 14px; }
+.grid2 { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
+/* conversación */
+.cabecera-tarea { display: grid; gap: 10px; }
+.conv { display: grid; gap: 10px; }
+.ev { font-size: 14px; min-width: 0; }
+.ev.usuario { justify-self: end; max-width: min(720px, 92%); background: var(--user); border-radius: 14px 14px 4px 14px;
+              padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ev.texto { background: var(--card); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 12px 14px;
+            overflow-wrap: anywhere; }
+.ev.texto p { margin: 0 0 8px; } .ev.texto p:last-child { margin: 0; }
+.ev.sistema, .ev.fin { color: var(--muted); font-size: 12.5px; text-align: center; }
+.ev.error { color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); border-radius: 10px;
+            padding: 8px 12px; white-space: pre-wrap; }
+details.ev { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 6px 12px; }
+details.ev summary { cursor: pointer; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.ev summary b { color: var(--ink); font-weight: 600; }
+details.ev.tests-ok summary b { color: var(--good); } details.ev.tests-mal summary b { color: var(--bad); }
+pre, code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
+pre { background: var(--code); border-radius: 8px; padding: 10px; overflow-x: auto; margin: 8px 0 0; max-height: 420px; }
+code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.compositor { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 4px; display: grid; gap: 8px; }
+.compositor textarea { min-height: 70px; }
+.diff .add { color: var(--good); } .diff .del { color: var(--bad); } .diff .hun { color: var(--accent); }
 dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink);
          width: min(680px, calc(100vw - 32px)); padding: 22px; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
@@ -71,59 +132,31 @@ dialog h2 { font-size: 19px; }
 .bug { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; border: 1px solid var(--line);
        border-radius: 10px; padding: 10px; margin-bottom: 10px; }
 .bug textarea { grid-column: 1 / -1; }
-label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
-input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
-                          border-radius: 8px; padding: 7px 9px; width: 100%; }
-textarea { min-height: 70px; resize: vertical; }
 .valor { display: grid; gap: 8px; grid-template-columns: 1fr 90px; align-items: end; margin-bottom: 8px; }
-.oculto { display: none !important; }
-.ok { color: var(--good); font-weight: 600; }
-@media (max-width: 560px) { .bug, .valor { grid-template-columns: 1fr; } .tile .v { font-size: 22px; } }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+         padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100vw - 32px); }
+.vacio { color: var(--muted); text-align: center; padding: 26px 10px; }
+@media (max-width: 560px) { .bug, .valor { grid-template-columns: 1fr; } .tile .v { font-size: 22px; }
+  .tarea-fila { grid-template-columns: minmax(0, 1fr) auto; } .tarea-fila .estado { grid-row: 1; grid-column: 2; }
+  .tarea-fila .tit { grid-column: 1; grid-row: 1; } .tarea-fila .cst { grid-column: 2; } .tarea-fila .sub { grid-column: 1 / 3; } }
 </style>
 </head>
 <body>
-<header>
-  <div>
-    <h1>Weave</h1>
-    <div class="meta">Todas las cifras de coste son <span class="badge">ESTIMACIÓN</span> · <span id="generado">cargando…</span></div>
-  </div>
-  <div class="fila">
-    <button id="btn-recargar" type="button">Actualizar</button>
-    <button id="btn-bugs" type="button">Reportar bugs</button>
-  </div>
+<header class="top">
+  <a class="marca" href="#/tareas">Weave</a>
+  <nav aria-label="Secciones">
+    <a href="#/tareas" data-v="tareas">Tareas</a>
+    <a href="#/proyectos" data-v="proyectos">Proyectos</a>
+    <a href="#/gasto" data-v="gasto">Gasto</a>
+  </nav>
+  <button id="btn-bugs" type="button">Reportar bugs</button>
 </header>
-<main>
-  <div id="fugas" class="aviso fuga oculto" role="alert"></div>
-  <div id="aviso" class="aviso oculto"></div>
-
-  <div class="tiles" id="tiles"></div>
-
-  <section id="sec-comparativa">
-    <h2>Comparativa</h2>
-    <div class="pelis" id="pelis"></div>
-    <p class="veredicto" id="veredicto"></p>
-  </section>
-
-  <section>
-    <h2>Proyectos (últimos 7 días)</h2>
-    <div class="tabla"><table id="tabla-proyectos"></table></div>
-  </section>
-
-  <section id="sec-sombra">
-    <h2>Informe sombra</h2>
-    <p class="nota" style="margin-top:-6px">Pulsa un proyecto para dejarlo fuera del informe.</p>
-    <div class="chips" id="chips"></div>
-    <div class="tabla"><table id="tabla-sombra"></table></div>
-    <p id="resumen-sombra"></p>
-    <p class="nota">Es una <b>cota</b>: reprecia los mismos tokens con el modelo sombra y supone que habría
-      acertado igual. No mide reintentos ni respuestas peores. Ahorro negativo = ahí la sombra habría salido más cara.</p>
-  </section>
-</main>
+<main id="vista"></main>
 
 <dialog id="dlg" aria-labelledby="dlg-titulo">
-  <form id="form" method="dialog">
+  <form method="dialog">
     <h2 id="dlg-titulo">¿Viste algún bug?</h2>
-    <p class="nota" style="margin-top:-6px">En el panel, en el informe o en las películas. Todo lo que pongas aquí
+    <p class="nota" style="margin-top:-6px">En cualquier parte del cliente o en las películas. Todo lo que pongas aquí
       se guarda junto, en un solo paquete.</p>
     <div class="fila" id="pregunta">
       <button type="button" class="prim" id="si-bugs">Sí, anotar bugs</button>
@@ -132,11 +165,13 @@ textarea { min-height: 70px; resize: vertical; }
     <div id="cuerpo" class="oculto">
       <div id="lista-bugs"></div>
       <button type="button" id="mas-bug">+ Otro bug</button>
-      <h3 style="font-size:15px;margin:18px 0 8px">Calidad de las películas</h3>
-      <div id="valoraciones"></div>
-      <label>¿Cuál te gustó más?<select id="preferida"></select></label>
+      <div id="bloque-valor">
+        <h3 style="font-size:15px;margin:18px 0 8px">Calidad de las películas</h3>
+        <div id="valoraciones"></div>
+        <label>¿Cuál te gustó más?<select id="preferida"></select></label>
+      </div>
       <label style="margin-top:10px">Notas<textarea id="notas" placeholder="Opcional"></textarea></label>
-      <div class="fila" style="margin-top:16px;justify-content:flex-end">
+      <div class="fila fin" style="margin-top:16px">
         <button type="button" id="cancelar">Cancelar</button>
         <button type="button" class="prim" id="enviar">Enviar paquete</button>
       </div>
@@ -146,79 +181,315 @@ textarea { min-height: 70px; resize: vertical; }
 </dialog>
 
 <script>
-const $ = s => document.querySelector(s);
-const usd = n => n == null ? "—" : (Math.abs(n) < 0.01 && n !== 0 ? n.toFixed(4) : n.toFixed(n < 1 ? 4 : 2)) + " $";
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const usd = n => n == null ? "—" : (Math.abs(n) < 0.01 && n !== 0 ? n.toFixed(4) : n.toFixed(Math.abs(n) < 1 ? 4 : 2)) + " $";
 const num = n => n == null ? "—" : Number(n).toLocaleString("es-CO");
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let excluidos = new Set(["weave-pruebas"]);
-let datos = null;
-let preguntado = false;
+const fecha = iso => iso ? new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
+const ESTADOS = { preparando: "preparando", trabajando: "trabajando", lista: "lista para revisar", error: "error",
+                  parada: "parada", fusionada: "fusionada", descartada: "descartada" };
+const abierta = e => e === "preparando" || e === "trabajando";
+const estadoHtml = e => `<span class="estado ${esc(e)}">${abierta(e) ? '<span class="pulso"></span>' : ""}${esc(ESTADOS[e] || e)}</span>`;
 
-async function cargar() {
-  const q = excluidos.size ? "?excluir=" + encodeURIComponent([...excluidos].join(",")) : "";
-  const r = await fetch("/api/resumen" + q);
-  datos = await r.json();
-  pintar();
-  if (!preguntado) { preguntado = true; setTimeout(abrirDialogo, 600); }
+async function api(metodo, ruta, cuerpo) {
+  const op = { method: metodo, headers: {} };
+  if (metodo === "POST") { op.headers = { "Content-Type": "application/json", "X-Weave": "1" }; op.body = JSON.stringify(cuerpo || {}); }
+  const r = await fetch(ruta, op);
+  const tipo = r.headers.get("Content-Type") || "";
+  const datos = tipo.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error((datos && datos.error) || datos || ("HTTP " + r.status));
+  return datos;
+}
+function toast(texto, ms = 3200) {
+  const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = texto;
+  document.body.append(t); setTimeout(() => t.remove(), ms);
+}
+async function accion(boton, f) {
+  boton.disabled = true;
+  try { await f(); } catch (e) { toast("⚠ " + e.message, 6000); } finally { boton.disabled = false; }
 }
 
-function pintar() {
+/* texto del agente: escapado, con bloques de código, `código` y **negrita** */
+function md(texto) {
+  const partes = String(texto || "").split(/```(?:[\w+-]*)\n?/);
+  return partes.map((p, i) => i % 2 ? `<pre><code>${esc(p.replace(/\n$/, ""))}</code></pre>`
+    : p.split(/\n{2,}/).filter(x => x.trim()).map(par => "<p>" + esc(par).replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>") + "</p>").join("")).join("");
+}
+
+/* ---------- enrutado de vistas ---------- */
+let temporizador = null, vistaActual = "";
+function limpiarTemporizador() { if (temporizador) { clearTimeout(temporizador); temporizador = null; } }
+async function irA() {
+  limpiarTemporizador();
+  const h = location.hash || "#/tareas";
+  const m = h.match(/^#\/tarea\/(\d+)/);
+  vistaActual = m ? "tarea" : (h.slice(2) || "tareas");
+  $$("nav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === (m ? "tareas" : vistaActual) ? "page" : "false"));
+  const v = $("#vista");
+  v.innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    if (m) await vistaTarea(v, +m[1]);
+    else if (vistaActual === "proyectos") await vistaProyectos(v);
+    else if (vistaActual === "gasto") await vistaGasto(v);
+    else await vistaTareas(v);
+  } catch (e) { v.innerHTML = `<section><p class="error-txt">No se pudo cargar: ${esc(e.message)}</p></section>`; }
+}
+addEventListener("hashchange", irA);
+
+/* ---------- Tareas ---------- */
+let proyectosCache = [], modelosCache = null;
+async function vistaTareas(v) {
+  [proyectosCache, modelosCache] = await Promise.all([api("GET", "/api/proyectos"), modelosCache || api("GET", "/api/modelos")]);
+  const ultimo = localStorage.getItem("weave.proyecto");
+  v.innerHTML = `
+    <section>
+      <h1>Nueva tarea</h1>
+      ${proyectosCache.length ? "" : `<p class="aviso" style="margin-top:12px">Primero da de alta un proyecto en <a href="#/proyectos">Proyectos</a>.</p>`}
+      <div style="display:grid;gap:10px;margin-top:12px">
+        <label>Proyecto<select id="t-proy">${proyectosCache.map(p => `<option value="${p.id}" ${String(p.id) === ultimo ? "selected" : ""}>${esc(p.nombre)}${p.sensible ? " · sensible" : ""}</option>`).join("")}</select></label>
+        <label>¿Qué hay que hacer?<textarea id="t-texto" placeholder="Por ejemplo: añade un botón para exportar el informe a CSV, con su test."></textarea></label>
+      </div>
+      <div class="eleccion" id="t-eleccion">Escribe la tarea y Weave te dice qué modelo usaría.</div>
+      <details id="t-manual" style="margin-top:10px"><summary class="meta" style="cursor:pointer">Elegir el modelo a mano</summary>
+        <div class="grid2" style="margin-top:8px">
+          <label>Modelo<select id="t-modelo">${modelosCache.modelos.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · ${esc(m.proveedor)}</option>`).join("")}</select></label>
+          <label>Esfuerzo<select id="t-esfuerzo">${modelosCache.esfuerzos.map(e => `<option ${e === "medium" ? "selected" : ""}>${e}</option>`).join("")}</select></label>
+        </div></details>
+      <div class="fila fin" style="margin-top:12px">
+        <span class="nota" style="margin:0 auto 0 0">Trabaja en su propia rama. <b>main</b> no cambia hasta tu visto bueno.</span>
+        <button class="prim" id="t-lanzar" ${proyectosCache.length ? "" : "disabled"}>Lanzar tarea</button>
+      </div>
+    </section>
+    <section><h2>Tareas</h2><div class="tareas" id="t-lista"></div></section>`;
+  let espera = null;
+  const pedirEleccion = () => { clearTimeout(espera); espera = setTimeout(async () => {
+    const texto = $("#t-texto").value.trim(), pid = $("#t-proy").value;
+    if (!texto || !pid) { $("#t-eleccion").textContent = "Escribe la tarea y Weave te dice qué modelo usaría."; return; }
+    try { const e = await api("POST", "/api/enrutar", { proyecto_id: +pid, texto });
+      $("#t-eleccion").innerHTML = `Weave elige <b>${esc(e.modelo)}</b> · esfuerzo <b>${esc(e.esfuerzo)}</b> — clase <b>${esc(e.clase)}</b>` +
+        (e.motivo === "por defecto" ? " (ninguna palabra clave: clase por defecto)" : ` (por «${esc(e.motivo)}»)`) +
+        (e.sensible ? ` · <span class="badge">proyecto sensible: solo Claude</span>` : "");
+    } catch (err) { $("#t-eleccion").textContent = err.message; } }, 350); };
+  $("#t-texto").addEventListener("input", pedirEleccion);
+  $("#t-proy").addEventListener("change", () => { localStorage.setItem("weave.proyecto", $("#t-proy").value); pedirEleccion(); });
+  $("#t-lanzar").onclick = e => accion(e.currentTarget, async () => {
+    const texto = $("#t-texto").value.trim();
+    if (!texto) throw new Error("Escribe qué hay que hacer.");
+    const cuerpo = { proyecto_id: +$("#t-proy").value, texto };
+    if ($("#t-manual").open) cuerpo.manual = { modelo: $("#t-modelo").value, esfuerzo: $("#t-esfuerzo").value };
+    localStorage.setItem("weave.proyecto", $("#t-proy").value);
+    const r = await api("POST", "/api/tareas", cuerpo);
+    location.hash = "#/tarea/" + r.id;
+  });
+  await pintarListaTareas();
+}
+async function pintarListaTareas() {
+  if (vistaActual !== "tareas") return;
+  const lista = await api("GET", "/api/tareas");
+  const cont = $("#t-lista"); if (!cont) return;
+  cont.innerHTML = lista.length ? lista.map(t => `
+    <a class="tarea-fila" href="#/tarea/${t.id}">
+      ${estadoHtml(t.estado)}<span class="tit">${esc(t.titulo)}</span><span class="cst">${usd(t.coste_usd)}</span>
+      <span class="sub">#${t.id} · ${esc(t.proyecto)} · ${esc(t.modelo)} · ${esc(t.esfuerzo)}${t.eleccion === "manual" ? " (a mano)" : ""} · ${fecha(t.actualizada)}${t.tests_ok === 1 ? " · tests ✓" : t.tests_ok === 0 ? " · tests ✗" : ""}</span>
+    </a>`).join("") : `<p class="vacio">Todavía no hay tareas.</p>`;
+  if (lista.some(t => abierta(t.estado))) temporizador = setTimeout(pintarListaTareas, 3000);
+}
+
+/* ---------- Tarea ---------- */
+let ultimoEvento = 0;
+async function vistaTarea(v, id) {
+  ultimoEvento = 0;
+  v.innerHTML = `
+    <section class="cabecera-tarea" id="cab"></section>
+    <section id="sec-diff" class="oculto"><h2>Cambios en la rama</h2><div id="diff"></div></section>
+    <div class="conv" id="conv" aria-live="polite"></div>
+    <div class="compositor" id="compositor">
+      <textarea id="msg" aria-label="Mensaje para el agente" placeholder="Sigue la conversación: pide un ajuste, una explicación, otra cosa…"></textarea>
+      <div class="fila fin"><span class="nota" id="msg-nota" style="margin:0 auto 0 0"></span><button class="prim" id="msg-enviar">Enviar</button></div>
+    </div>`;
+  $("#msg-enviar").onclick = e => accion(e.currentTarget, async () => {
+    const texto = $("#msg").value.trim(); if (!texto) throw new Error("Escribe el mensaje.");
+    await api("POST", `/api/tareas/${id}/mensaje`, { texto }); $("#msg").value = ""; await refrescarTarea(id);
+  });
+  $("#msg").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#msg-enviar").click(); });
+  await refrescarTarea(id);
+}
+async function refrescarTarea(id) {
+  if (vistaActual !== "tarea" || !$("#conv")) return;
+  limpiarTemporizador();
+  const [t, evs] = await Promise.all([api("GET", `/api/tareas/${id}`), api("GET", `/api/tareas/${id}/eventos?desde=${ultimoEvento}`)]);
+  pintarCabecera(t);
+  const conv = $("#conv"), abajo = innerHeight + scrollY >= document.body.scrollHeight - 80;
+  for (const e of evs) { conv.insertAdjacentHTML("beforeend", eventoHtml(e)); ultimoEvento = e.id; }
+  if (evs.length && abajo) scrollTo({ top: document.body.scrollHeight });
+  const cerrada = t.estado === "fusionada" || t.estado === "descartada";
+  $("#compositor").classList.toggle("oculto", cerrada);
+  $("#msg-enviar").disabled = t.trabajando || abierta(t.estado);
+  $("#msg-nota").textContent = (t.trabajando || abierta(t.estado)) ? "El agente está trabajando…" : "Ctrl+Enter para enviar";
+  if (!cerrada) temporizador = setTimeout(() => refrescarTarea(id), (t.trabajando || abierta(t.estado)) ? 1000 : 5000);
+}
+function pintarCabecera(t) {
+  const trabajando = t.trabajando || abierta(t.estado), cerrada = t.estado === "fusionada" || t.estado === "descartada";
+  $("#cab").innerHTML = `
+    <div class="fila" style="justify-content:space-between">
+      <h1 style="font-size:20px">${esc(t.titulo)}</h1>${estadoHtml(t.estado)}
+    </div>
+    <dl class="datos" style="margin:0">
+      <dt>Proyecto</dt><dd>${esc(t.proyecto)}${t.sensible ? ' <span class="badge">sensible</span>' : ""}</dd>
+      <dt>Rama</dt><dd>${t.rama ? `<code>${esc(t.rama)}</code> desde <code>${esc(t.base)}</code>` : "—"}</dd>
+      <dt>Modelo</dt><dd>${esc(t.modelo)} · ${esc(t.esfuerzo)} · ${t.eleccion === "manual" ? "a mano" : `Weave (clase ${esc(t.clase)})`}</dd>
+      <dt>Coste <span class="badge">estimación</span></dt><dd><b>${usd(t.coste_usd)}</b> en ${num(t.llamadas)} llamada(s)${t.sin_precio ? ` · ${t.sin_precio} sin precio` : ""}</dd>
+      <dt>Tests</dt><dd>${t.tests_ok === 1 ? '<span class="pos">en verde</span>' : t.tests_ok === 0 ? '<span class="neg">en rojo</span>' : "sin correr"}</dd>
+    </dl>
+    ${t.error && !trabajando ? `<p class="error-txt" style="margin:0">${esc(t.error)}</p>` : ""}
+    <div class="fila">
+      ${trabajando ? '<button class="peligro" id="b-parar">Parar</button>' : ""}
+      ${!cerrada && t.rama ? '<button id="b-diff">Ver cambios</button>' : ""}
+      ${!cerrada && !trabajando && t.rama ? '<button id="b-tests">Correr tests</button>' : ""}
+      ${!cerrada && !trabajando && t.rama ? `<button class="bien" id="b-merge">Visto bueno → merge a ${esc(t.base)}</button>` : ""}
+      ${!cerrada && !trabajando ? '<button class="peligro" id="b-descartar">Descartar</button>' : ""}
+      <a class="boton" href="#/tareas" style="margin-left:auto">← Tareas</a>
+    </div>`;
+  const b = id => $("#" + id);
+  if (b("b-parar")) b("b-parar").onclick = e => accion(e.currentTarget, async () => { await api("POST", `/api/tareas/${t.id}/parar`); toast("Parando…"); });
+  if (b("b-diff")) b("b-diff").onclick = e => accion(e.currentTarget, () => verDiff(t.id));
+  if (b("b-tests")) b("b-tests").onclick = e => accion(e.currentTarget, async () => {
+    e.currentTarget.textContent = "Corriendo tests…";
+    const r = await api("POST", `/api/tareas/${t.id}/tests`); toast(r.ok ? "Tests en verde" : "Tests en rojo"); await refrescarTarea(t.id); });
+  if (b("b-merge")) b("b-merge").onclick = e => accion(e.currentTarget, async () => {
+    if (!confirm(`¿Fusionar ${t.rama} en ${t.base}? Después se borra la rama.` + (t.tests_ok === 1 ? "" : "\n\nOjo: los tests no están en verde (o no se corrieron).") )) return;
+    await api("POST", `/api/tareas/${t.id}/fusionar`); toast("Fusionada en " + t.base); await refrescarTarea(t.id); });
+  if (b("b-descartar")) b("b-descartar").onclick = e => accion(e.currentTarget, async () => {
+    if (!confirm("¿Descartar la tarea? Se borran su rama y su carpeta; main no cambia.")) return;
+    await api("POST", `/api/tareas/${t.id}/descartar`); toast("Descartada"); await refrescarTarea(t.id); });
+}
+async function verDiff(id) {
+  const d = await api("GET", `/api/tareas/${id}/diff`), s = $("#sec-diff");
+  s.classList.remove("oculto");
+  const lineas = (d.diff || "").split("\n").map(l => {
+    const c = l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : l.startsWith("@@") ? "hun" : "";
+    return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n");
+  $("#diff").innerHTML = (d.commits.length ? `<p class="meta" style="margin:0">Commits: ${d.commits.map(esc).join(" · ")}</p>` : `<p class="meta" style="margin:0">Todavía no hay commits en la rama.</p>`) +
+    (d.stat ? `<pre>${esc(d.stat)}</pre><pre class="diff">${lineas}</pre>` : "") + (d.recortado ? `<p class="nota">Diff recortado: es muy largo.</p>` : "");
+  s.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function resumenHerramienta(nombre, entrada) {
+  if (!entrada || typeof entrada !== "object") return "";
+  const v = entrada.command || entrada.path || entrada.pattern || entrada.query || entrada.url || entrada.code || "";
+  return String(v).split("\n")[0].slice(0, 140);
+}
+function eventoHtml(e) {
+  const d = e.datos || {};
+  switch (e.tipo) {
+    case "usuario": return `<div class="ev usuario">${esc(e.texto)}</div>`;
+    case "texto": return `<div class="ev texto">${md(e.texto)}</div>`;
+    case "herramienta": return `<details class="ev"><summary><b>${esc(e.texto)}</b> ${esc(resumenHerramienta(e.texto, d.input))}</summary><pre>${esc(JSON.stringify(d.input, null, 2))}</pre></details>`;
+    case "resultado": return `<details class="ev"><summary>resultado de <b>${esc(e.texto)}</b></summary><pre>${esc(d.output)}</pre></details>`;
+    case "tests": return `<details class="ev ${d.ok ? "tests-ok" : "tests-mal"}"><summary><b>${esc(e.texto)}</b></summary><pre>${esc(d.salida)}</pre></details>`;
+    case "fin": { const tk = d.tokens || {}; return `<div class="ev fin">Fin de la vuelta · ${num(tk.input)} tokens de entrada, ${num(tk.output)} de salida${d.duration_ms ? ` · ${(d.duration_ms / 1000).toFixed(0)} s` : ""}</div>`; }
+    case "error": return `<div class="ev error">${esc(e.texto)}</div>`;
+    default: return `<div class="ev sistema">${esc(e.texto)}</div>`;
+  }
+}
+
+/* ---------- Proyectos ---------- */
+async function vistaProyectos(v) {
+  const ps = await api("GET", "/api/proyectos");
+  v.innerHTML = `
+    <section>
+      <h1>Proyectos</h1>
+      <p class="nota">Un proyecto es un repositorio git con al menos un commit. Las tareas trabajan en ramas paralelas a su lado, en <code>.weave-ramas</code>.</p>
+      <div class="grid2" style="margin-top:12px">
+        <label>Ruta del repositorio<input id="p-ruta" placeholder="E:\\mis-proyectos\\app"></label>
+        <label>Comando de tests (opcional)<input id="p-tests" placeholder="python -m unittest"></label>
+      </div>
+      <div class="fila fin" style="margin-top:10px"><button class="prim" id="p-alta">Añadir proyecto</button></div>
+    </section>
+    <section><h2>Dados de alta</h2>${ps.length ? `<div class="tareas">${ps.map(p => `
+      <div class="card" style="padding:14px">
+        <div class="fila" style="justify-content:space-between"><b>${esc(p.nombre)}</b>
+          ${p.existe ? `<span class="badge">rama actual: ${esc(p.rama_actual || "?")}</span>` : '<span class="estado error">no se encuentra la carpeta</span>'}</div>
+        <div class="meta" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
+        <div class="grid2" style="margin-top:10px;align-items:end">
+          <label>Comando de tests<input data-tests="${p.id}" value="${esc(p.comando_tests || "")}" placeholder="sin tests"></label>
+          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-sensible="${p.id}" ${p.sensible ? "checked" : ""} style="width:auto">
+            Sensible: nunca sale a DeepSeek</label>
+        </div>
+      </div>`).join("")}</div>` : `<p class="vacio">Ninguno todavía.</p>`}</section>`;
+  $("#p-alta").onclick = e => accion(e.currentTarget, async () => {
+    await api("POST", "/api/proyectos", { ruta: $("#p-ruta").value, comando_tests: $("#p-tests").value });
+    toast("Proyecto añadido"); await vistaProyectos(v); });
+  $$("[data-tests]").forEach(i => i.addEventListener("change", async () => {
+    try { await api("POST", `/api/proyectos/${i.dataset.tests}/tests`, { comando: i.value }); toast("Comando de tests guardado"); }
+    catch (err) { toast("⚠ " + err.message, 6000); } }));
+  $$("[data-sensible]").forEach(c => c.addEventListener("change", async () => {
+    try { await api("POST", `/api/proyectos/${c.dataset.sensible}/sensible`, { sensible: c.checked });
+      toast(c.checked ? "Marcado sensible: solo Claude" : "Ya no es sensible"); }
+    catch (err) { c.checked = !c.checked; toast("⚠ " + err.message, 6000); } }));
+}
+
+/* ---------- Gasto (el panel de antes) ---------- */
+let excluidos = new Set(["weave-pruebas"]), datos = null, preguntado = false;
+async function vistaGasto(v) {
+  v.innerHTML = `
+    <div id="fugas" class="aviso fuga oculto" role="alert"></div>
+    <div id="aviso" class="aviso oculto"></div>
+    <div class="fila" style="justify-content:space-between"><div class="meta">Todas las cifras de coste son <span class="badge">ESTIMACIÓN</span> · <span id="generado"></span></div>
+      <button id="btn-recargar" type="button">Actualizar</button></div>
+    <div class="tiles" id="tiles"></div>
+    <section id="sec-comparativa"><h2>Comparativa</h2><div class="pelis" id="pelis"></div><p class="nota" id="veredicto"></p></section>
+    <section><h2>Proyectos (últimos 7 días)</h2><div class="tabla"><table id="tabla-proyectos"></table></div></section>
+    <section id="sec-sombra"><h2>Informe sombra</h2>
+      <p class="nota" style="margin-top:-6px">Pulsa un proyecto para dejarlo fuera del informe.</p>
+      <div class="chips" id="chips"></div><div class="tabla"><table id="tabla-sombra"></table></div>
+      <p id="resumen-sombra"></p>
+      <p class="nota">Es una <b>cota</b>: reprecia los mismos tokens con el modelo sombra y supone que habría acertado igual.
+        No mide reintentos ni respuestas peores. Ahorro negativo = ahí la sombra habría salido más cara.</p></section>`;
+  $("#btn-recargar").onclick = cargarGasto;
+  await cargarGasto();
+  if (!preguntado) { preguntado = true; setTimeout(abrirDialogo, 600); }
+}
+async function cargarGasto() {
+  const q = excluidos.size ? "?excluir=" + encodeURIComponent([...excluidos].join(",")) : "";
+  datos = await api("GET", "/api/resumen" + q);
+  if (vistaActual === "gasto") pintarGasto();
+}
+function pintarGasto() {
   const d = datos;
-  $("#generado").textContent = "actualizado " + new Date(d.generado).toLocaleString("es-CO") +
-    " · precios " + d.version_precios;
-  const fg = $("#fugas");
-  fg.classList.toggle("oculto", !d.fugas.length);
+  $("#generado").textContent = "actualizado " + new Date(d.generado).toLocaleString("es-CO") + " · precios " + d.version_precios;
+  const fg = $("#fugas"); fg.classList.toggle("oculto", !d.fugas.length);
   fg.innerHTML = d.fugas.length ? `<b>Fuga:</b> proyectos marcados <code>.weave-sensible</code> enviaron datos fuera de Anthropic.<ul>` +
     d.fugas.map(f => `<li>${esc(f.proyecto)}: ${num(f.llamadas)} llamada(s) a ${esc(f.modelo.startsWith(f.proveedor + "/") ? f.modelo : f.proveedor + "/" + f.modelo)} (${esc(f.tarea)}), la última ${esc(f.ultima.slice(0, 16).replace("T", " "))} UTC</li>`).join("") +
     `</ul>Usa Claude como modelo principal en esos proyectos: así la visión auxiliar también va a Claude.` : "";
-  const av = $("#aviso");
-  av.classList.toggle("oculto", !d.aviso_precios);
-  av.textContent = d.aviso_precios || "";
-
+  const av = $("#aviso"); av.classList.toggle("oculto", !d.aviso_precios); av.textContent = d.aviso_precios || "";
   $("#tiles").innerHTML = [
     ["Hoy", usd(d.hoy.total), d.hoy.filas.reduce((a, r) => a + r.llamadas, 0) + " llamadas"],
     ["Últimos 7 días", usd(d.semana.total), "todos los proyectos"],
     ["Saldo DeepSeek", d.saldo ? usd(d.saldo.total) : "—", d.saldo ? "lectura " + d.saldo.ts.slice(0, 16).replace("T", " ") + " UTC" : "python -m weave saldo"],
     ["Paquetes de bugs", d.paquetes, "en bugs/"],
   ].map(([k, v, s]) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${esc(s)}</div></div>`).join("");
-
   const pelis = d.proyectos.filter(p => p.pelicula);
   $("#sec-comparativa").classList.toggle("oculto", pelis.length === 0);
   $("#pelis").innerHTML = pelis.map(p => `
-    <div class="card peli">
-      <h3>${esc(p.proyecto)}</h3>
-      <div class="meta">${esc(p.modelos)}</div>
-      <dl>
-        <dt>Coste</dt><dd><b>${usd(p.coste)}</b></dd>
-        <dt>Llamadas</dt><dd>${num(p.llamadas)}</dd>
+    <div class="card peli"><h3>${esc(p.proyecto)}</h3><div class="meta">${esc(p.modelos)}</div>
+      <dl class="datos"><dt>Coste</dt><dd><b>${usd(p.coste)}</b></dd><dt>Llamadas</dt><dd>${num(p.llamadas)}</dd>
         <dt>Tokens de entrada (sin caché)</dt><dd>${num(p.entrada)}</dd>
         <dt>Leídos de caché</dt><dd>${num(p.cache_lect)} (${p.acierto_cache == null ? "—" : Math.round(p.acierto_cache * 100) + " %"})</dd>
-        <dt>Salida (de ella, razonamiento)</dt><dd>${num(p.salida)} (${num(p.razon)})</dd>
-        <dt>Duración</dt><dd>${p.minutos} min</dd>
-      </dl>
-      <div class="marco" data-src="/peli/${encodeURIComponent(p.proyecto)}">
-        <button type="button" class="ver">Cargar película aquí</button>
-      </div>
-      <p class="fila" style="margin:10px 0 0"><a class="boton" target="_blank" href="/peli/${encodeURIComponent(p.proyecto)}">Abrir en pestaña nueva</a></p>
-    </div>`).join("");
-  document.querySelectorAll(".marco .ver").forEach(b => b.onclick = () => {
-    const m = b.parentElement; m.innerHTML = `<iframe src="${m.dataset.src}" title="Película" allow="autoplay"></iframe>`;
-  });
-  if (pelis.length >= 2) {
-    const [a, b] = [...pelis].sort((x, y) => x.coste - y.coste);
-    $("#veredicto").innerHTML = `<b>${esc(a.proyecto)}</b> costó ${usd(a.coste)}; <b>${esc(b.proyecto)}</b>, ${usd(b.coste)}` +
-      (a.coste > 0 ? ` (${(b.coste / a.coste).toFixed(1)} veces más).` : ".") + " La calidad la juzgas tú: valórala en «Reportar bugs».";
-  } else $("#veredicto").textContent = "";
-
+        <dt>Salida (de ella, razonamiento)</dt><dd>${num(p.salida)} (${num(p.razon)})</dd><dt>Duración</dt><dd>${p.minutos} min</dd></dl>
+      <div class="marco" data-src="/peli/${encodeURIComponent(p.proyecto)}"><button type="button" class="ver">Cargar película aquí</button></div>
+      <p class="fila" style="margin:10px 0 0"><a class="boton" target="_blank" href="/peli/${encodeURIComponent(p.proyecto)}">Abrir en pestaña nueva</a></p></div>`).join("");
+  $$(".marco .ver").forEach(b => b.onclick = () => { const m = b.parentElement; m.innerHTML = `<iframe src="${m.dataset.src}" title="Película" allow="autoplay"></iframe>`; });
+  if (pelis.length >= 2) { const [a, b] = [...pelis].sort((x, y) => x.coste - y.coste);
+    $("#veredicto").innerHTML = `<b>${esc(a.proyecto)}</b> costó ${usd(a.coste)}; <b>${esc(b.proyecto)}</b>, ${usd(b.coste)}` + (a.coste > 0 ? ` (${(b.coste / a.coste).toFixed(1)} veces más).` : "."); }
+  else $("#veredicto").textContent = "";
   $("#tabla-proyectos").innerHTML = `<thead><tr><th>Proyecto</th><th class="izq">Modelos</th><th>Tareas</th><th>Llamadas</th><th>Coste</th><th>Sombra</th></tr></thead><tbody>` +
     d.proyectos.map(p => `<tr><td>${esc(p.proyecto)}</td><td class="izq">${esc(p.modelos)}</td><td>${num(p.tareas)}</td><td>${num(p.llamadas)}</td><td>${usd(p.coste)}</td><td>${usd(p.coste_sombra)}</td></tr>`).join("") + "</tbody>";
-
   $("#chips").innerHTML = d.proyectos.map(p => p.proyecto).concat([...excluidos].filter(x => !d.proyectos.some(p => p.proyecto === x)))
     .map(n => `<button type="button" class="chip" aria-pressed="${excluidos.has(n)}" data-p="${esc(n)}">${esc(n)}</button>`).join("");
-  document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
-    const n = c.dataset.p; excluidos.has(n) ? excluidos.delete(n) : excluidos.add(n); cargar();
-  });
-
+  $$(".chip").forEach(c => c.onclick = () => { const n = c.dataset.p; excluidos.has(n) ? excluidos.delete(n) : excluidos.add(n); cargarGasto(); });
   const s = d.sombra;
   $("#tabla-sombra").innerHTML = s.filas.length ? `<thead><tr><th>Clase</th><th>Tareas</th><th>Llamadas</th><th>Real</th><th>Sombra</th><th>Ahorro</th><th class="izq">Sombra elige</th></tr></thead><tbody>` +
     s.filas.map(r => { const ah = r.real - r.sombra; return `<tr><td>${esc(r.clase_tarea)}</td><td>${num(r.tareas)}</td><td>${num(r.llamadas)}</td><td>${usd(r.real)}</td><td>${usd(r.sombra)}</td><td class="${ah >= 0 ? "pos" : "neg"}">${ah >= 0 ? "+" : ""}${usd(ah)}</td><td class="izq">${esc(r.elecciones)}</td></tr>`; }).join("") + "</tbody>"
@@ -228,56 +499,46 @@ function pintar() {
     (s.fuera.llamadas ? ` Fuera del informe: ${s.fuera.llamadas} llamada(s) sin clasificar o sin precio (${usd(s.fuera.coste)}).` : "");
 }
 
-/* ---------- diálogo de bugs ---------- */
+/* ---------- diálogo de bugs (en todas las vistas) ---------- */
 const dlg = $("#dlg");
+const DONDE = ["tareas", "conversación de una tarea", "proyectos", "gasto", "informe sombra", "comparativa", "otro"];
 function filaBug() {
   const pelis = (datos?.proyectos || []).filter(p => p.pelicula).map(p => "película " + p.proyecto);
-  const div = document.createElement("div");
-  div.className = "bug";
-  div.innerHTML = `
-    <label>Dónde<select class="donde">${["panel", "informe sombra", "comparativa", ...pelis, "otro"].map(o => `<option>${esc(o)}</option>`).join("")}</select></label>
+  const sitio = vistaActual === "tarea" ? "conversación de una tarea" : vistaActual;
+  const div = document.createElement("div"); div.className = "bug";
+  div.innerHTML = `<label>Dónde<select class="donde">${[...DONDE, ...pelis].map(o => `<option ${o === sitio ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
     <label>Gravedad<select class="gravedad"><option>baja</option><option selected>media</option><option>alta</option></select></label>
     <textarea class="que" aria-label="Qué pasó" placeholder="Qué pasó y cómo verlo. La primera línea es el título."></textarea>`;
-  $("#lista-bugs").append(div);
-  div.querySelector("textarea").focus();
+  $("#lista-bugs").append(div); div.querySelector("textarea").focus();
 }
 function abrirDialogo() {
   if (dlg.open) return;
-  $("#pregunta").classList.remove("oculto");
-  $("#cuerpo").classList.add("oculto");
-  $("#enviado").classList.add("oculto");
-  $("#lista-bugs").innerHTML = "";
+  $("#dlg-titulo").textContent = "¿Viste algún bug?";
+  $("#pregunta").classList.remove("oculto"); $("#cuerpo").classList.add("oculto"); $("#enviado").classList.add("oculto");
+  $("#lista-bugs").innerHTML = ""; $("#notas").value = "";
   const pelis = (datos?.proyectos || []).filter(p => p.pelicula);
-  $("#valoraciones").innerHTML = pelis.length ? pelis.map(p => `
-    <div class="valor" data-p="${esc(p.proyecto)}">
+  $("#bloque-valor").classList.toggle("oculto", !pelis.length);
+  $("#valoraciones").innerHTML = pelis.map(p => `<div class="valor" data-p="${esc(p.proyecto)}">
       <label>${esc(p.proyecto)}<input class="coment" placeholder="Qué tal se ve, suena y se mueve"></label>
-      <label>Nota<select class="nota-p"><option value="">—</option>${[1,2,3,4,5].map(n => `<option>${n}</option>`).join("")}</select></label>
-    </div>`).join("") : `<p class="nota">Aún no hay películas que valorar.</p>`;
+      <label>Nota<select class="nota-p"><option value="">—</option>${[1,2,3,4,5].map(n => `<option>${n}</option>`).join("")}</select></label></div>`).join("");
   $("#preferida").innerHTML = `<option value="">—</option>` + pelis.map(p => `<option>${esc(p.proyecto)}</option>`).join("") + `<option>empate</option>`;
   dlg.showModal();
 }
 $("#btn-bugs").onclick = abrirDialogo;
-$("#btn-recargar").onclick = cargar;
 $("#si-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); filaBug(); };
-$("#no-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); $("#dlg-titulo").textContent = "Sin bugs · ¿y la calidad?"; };
+$("#no-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); $("#dlg-titulo").textContent = "Sin bugs · ¿algo más?"; };
 $("#mas-bug").onclick = filaBug;
 $("#cancelar").onclick = () => dlg.close();
-$("#enviar").onclick = async () => {
-  const bugs = [...document.querySelectorAll(".bug")].map(b => ({
-    donde: b.querySelector(".donde").value, gravedad: b.querySelector(".gravedad").value, que: b.querySelector(".que").value }));
-  const valoraciones = {};
-  document.querySelectorAll(".valor").forEach(v => valoraciones[v.dataset.p] = {
-    nota: v.querySelector(".nota-p").value, comentario: v.querySelector(".coment").value });
-  const r = await fetch("/api/paquete", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ bugs, valoraciones, preferida: $("#preferida").value, notas: $("#notas").value }) });
-  const j = await r.json();
+$("#enviar").onclick = e => accion(e.currentTarget, async () => {
+  const bugs = $$(".bug").map(b => ({ donde: $(".donde", b).value, gravedad: $(".gravedad", b).value, que: $(".que", b).value }));
+  const valoraciones = {}; $$(".valor").forEach(v => valoraciones[v.dataset.p] = { nota: $(".nota-p", v).value, comentario: $(".coment", v).value });
+  const j = await api("POST", "/api/paquete", { bugs, valoraciones, preferida: $("#preferida").value, notas: $("#notas").value });
   $("#cuerpo").classList.add("oculto");
-  const ok = $("#enviado");
-  ok.classList.remove("oculto");
-  ok.textContent = j.ok ? `Guardado en ${j.paquete}. Ya puedes cerrar; Claude lo lee de ahí.` : "No se pudo guardar: " + (j.error || r.status);
-  setTimeout(() => { dlg.close(); $("#dlg-titulo").textContent = "¿Viste algún bug?"; cargar(); }, 2500);
-};
-cargar();
+  const ok = $("#enviado"); ok.classList.remove("oculto"); ok.textContent = `Guardado en ${j.paquete}. Claude lo lee de ahí.`;
+  setTimeout(() => { dlg.close(); if (vistaActual === "gasto") cargarGasto(); }, 2200);
+});
+
+irA();
 </script>
 </body>
 </html>
