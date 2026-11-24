@@ -47,6 +47,36 @@ class TestConsulta(unittest.TestCase):
         self.assertIn("1 llamada(s) con un modelo que no está", texto)
         self.assertEqual(consulta.tabla_gasto([]), "Sin llamadas registradas en este periodo.")
 
+    def test_informe_sombra(self):
+        con = registro.conectar(":memory:")
+        base = {"ts_utc": "2026-11-24T12:00:00", "proyecto": "p", "proveedor": "anthropic",
+                "modelo": "claude-opus-5-5"}
+        filas = [
+            # mecánica: 2 llamadas en el mismo turno, la sombra ahorra 0.80
+            dict(base, clase_tarea="mecanica", turno_id="t1", coste_usd=0.60, coste_sombra=0.10,
+                 eleccion_sombra="deepseek-v4-pro/medium", api_request_id="1"),
+            dict(base, clase_tarea="mecanica", turno_id="t1", coste_usd=0.40, coste_sombra=0.10,
+                 eleccion_sombra="deepseek-v4-pro/medium", api_request_id="2"),
+            # auxiliar: la sombra sale más cara
+            dict(base, clase_tarea="auxiliar", turno_id="t2", coste_usd=0.01, coste_sombra=0.02,
+                 eleccion_sombra="claude-haiku-5-5/low", api_request_id="3"),
+            # sin clasificar: fuera del informe
+            dict(base, clase_tarea="sin_clasificar", coste_usd=0.05, api_request_id="4"),
+        ]
+        for f in filas:
+            registro.insertar(con, f)
+        res = {r["clase_tarea"]: r for r in registro.sombra_por_clase(con, "2026-11-24")}
+        self.assertEqual(set(res), {"mecanica", "auxiliar"})
+        self.assertEqual((res["mecanica"]["tareas"], res["mecanica"]["llamadas"]), (1, 2))
+        texto = consulta.tabla_sombra(list(res.values()), registro.sin_sombra(con, "2026-11-24"))
+        # 0.79 / 1.01 = 78.2 %
+        self.assertIn("La sombra habría ahorrado +0.7900 USD (+78.2% del real) en 2 tarea(s)", texto)
+        self.assertIn("+0.8000", texto)  # ahorro de mecánica (real - sombra)
+        self.assertIn("-0.0100", texto)  # auxiliar: la sombra sale más cara
+        self.assertIn("COTA", texto)
+        self.assertIn("Fuera del informe: 1 llamada(s)", texto)
+        self.assertEqual(consulta.tabla_sombra([]), "Sin llamadas clasificadas en este periodo.")
+
     def test_leer_saldo(self):
         r = {"is_available": True, "balance_infos": [
             {"currency": "USD", "total_balance": "9.87", "granted_balance": "0.00",

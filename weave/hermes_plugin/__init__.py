@@ -1,12 +1,13 @@
-"""Plugin de Hermes: registra cada post_api_request en data/weave.db.
+"""Plugin de Hermes: registra cada llamada al modelo en data/weave.db.
 
 Se instala como plugin de USUARIO: un enlace (junction) desde
 %LOCALAPPDATA%\\hermes\\plugins\\weave-registro hasta esta carpeta, más
 `weave-registro` en `plugins.enabled` del config.yaml de Hermes. El gateway
 de Hermes no carga plugins de proyecto.
 
-Registra todas las llamadas de Hermes, de cualquier proyecto. Nunca lanza
-excepciones: un fallo aquí no debe romper la llamada al modelo.
+Registra todas las llamadas de Hermes, de cualquier proyecto. Ningún hook
+lanza excepciones ni devuelve nada: un fallo aquí no debe romper la llamada,
+y un valor devuelto en pre_llm_call se metería en el prompt.
 """
 
 import logging
@@ -29,16 +30,37 @@ def _version_hermes():
         return None
 
 
-def _on_post_api_request(**evento):
+def _cap():
     global _capturador
+    if _capturador is None:
+        from weave.captura import Capturador
+        _capturador = Capturador(version_hermes=_version_hermes())
+    return _capturador
+
+
+def _on_pre_llm_call(**evento):
     try:
-        if _capturador is None:
-            from weave.captura import Capturador
-            _capturador = Capturador(version_hermes=_version_hermes())
-        _capturador.registrar(evento)
+        _cap().turno(evento)
+    except Exception:
+        log.exception("weave: no se pudo clasificar el turno")
+    return None
+
+
+def _on_post_api_request(**evento):
+    try:
+        _cap().registrar(evento)
     except Exception:
         log.exception("weave: no se pudo registrar la llamada")
 
 
+def _on_post_auxiliary_call(**evento):
+    try:
+        _cap().registrar(evento, auxiliar=True)
+    except Exception:
+        log.exception("weave: no se pudo registrar la llamada auxiliar")
+
+
 def register(ctx):
+    ctx.register_hook("pre_llm_call", _on_pre_llm_call)
     ctx.register_hook("post_api_request", _on_post_api_request)
+    ctx.register_hook("post_auxiliary_call", _on_post_auxiliary_call)

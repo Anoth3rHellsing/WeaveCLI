@@ -1,4 +1,4 @@
-"""Consultas sobre el registro. Uso: python -m weave [hoy|dias N|saldo|cuadre]
+"""Consultas sobre el registro. Uso: python -m weave [hoy|dias N|saldo|cuadre|sombra]
 
 Todas las cifras de coste son ESTIMACIONES a partir de precios.yaml.
 """
@@ -61,6 +61,40 @@ def tabla_gasto(filas):
     return "\n".join(out)
 
 
+def tabla_sombra(filas, fuera=(0, 0.0)):
+    """Texto del informe: gasto real contra la elección sombra, por clase."""
+    if not filas:
+        return "Sin llamadas clasificadas en este periodo."
+    cab = ("Clase", "Tareas", "Llamadas", "Real USD", "Sombra USD", "Ahorro", "Sombra elige")
+    datos, real, sombra, tareas = [], 0.0, 0.0, 0
+    for r in filas:
+        real += r["real"]
+        sombra += r["sombra"]
+        tareas += r["tareas"]
+        datos.append((r["clase_tarea"], str(r["tareas"]), str(r["llamadas"]),
+                      f"{r['real']:.4f}", f"{r['sombra']:.4f}", f"{r['real'] - r['sombra']:+.4f}",
+                      r["elecciones"] or ""))
+    anchos = [max(len(x) for x in col) for col in zip(cab, *datos)]
+    izq = {0, 6}
+    linea = lambda fila: "  ".join(
+        v.ljust(a) if i in izq else v.rjust(a) for i, (v, a) in enumerate(zip(fila, anchos)))
+    out = [linea(cab), linea(["-" * a for a in anchos])] + [linea(d) for d in datos]
+    ahorro = real - sombra
+    pct = f" ({ahorro / real:+.1%} del real)" if real else ""
+    out += [
+        "",
+        f"Real: {real:.4f} USD · Sombra: {sombra:.4f} USD · "
+        f"La sombra habría ahorrado {ahorro:+.4f} USD{pct} en {tareas} tarea(s).",
+        "Es una COTA: reprecia los mismos tokens con el otro modelo y supone que habría",
+        "acertado igual. No mide reintentos ni respuestas peores. Ahorro negativo en una",
+        "clase = ahí la sombra habría salido más cara.",
+    ]
+    if fuera[0]:
+        out.append(f"Fuera del informe: {fuera[0]} llamada(s) sin clasificar o sin precio "
+                   f"({fuera[1]:.4f} USD).")
+    return "\n".join(out)
+
+
 def clave_deepseek(env_file=None):
     """La clave desde el entorno o desde el .env de Hermes. Nunca se imprime."""
     if os.environ.get("DEEPSEEK_API_KEY"):
@@ -91,6 +125,12 @@ def cmd_gasto(con, dias):
     titulo = "hoy" if dias == 0 else f"desde el {desde:%d-%m-%Y}"
     print(f"Gasto {titulo} (hora local), por proyecto y modelo. ESTIMACIÓN.\n")
     print(tabla_gasto(_registro.gasto(con, _iso(desde))))
+
+
+def cmd_sombra(con, dias):
+    desde = _iso(inicio_del_dia_local(dias))
+    print(f"Modo sombra desde el {inicio_del_dia_local(dias):%d-%m-%Y} (hora local). ESTIMACIÓN.\n")
+    print(tabla_sombra(_registro.sombra_por_clase(con, desde), _registro.sin_sombra(con, desde)))
 
 
 def cmd_saldo(con):
@@ -168,6 +208,8 @@ def main(argv=None):
     sub.add_parser("saldo", help="saldo de DeepSeek y cuadre contra el registro")
     c = sub.add_parser("cuadre", help="coste por sesión: Weave contra Hermes")
     c.add_argument("--dias", type=int, default=0)
+    s = sub.add_parser("sombra", help="gasto real contra la elección sombra, por clase")
+    s.add_argument("--dias", type=int, default=7)
     a = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -181,6 +223,8 @@ def main(argv=None):
             return cmd_saldo(con)
         if a.cmd == "cuadre":
             return cmd_cuadre(con, a.dias)
+        if a.cmd == "sombra":
+            return cmd_sombra(con, a.dias)
         return cmd_gasto(con, a.n if a.cmd == "dias" else 0)
     finally:
         con.close()

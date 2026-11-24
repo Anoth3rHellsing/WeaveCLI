@@ -51,13 +51,22 @@ CREATE TABLE IF NOT EXISTS saldos (
 );
 """
 
+# Columnas añadidas después de crear la tabla (fase 2). conectar() las agrega
+# a una base existente con ALTER TABLE.
+NUEVAS = {
+    "turno_id": "TEXT",       # turno de Hermes: una tarea del usuario
+    "tarea_aux": "TEXT",      # aux_task de Hermes si es una llamada auxiliar
+    "motivo_clase": "TEXT",   # palabra clave que decidió la clase
+    "coste_sombra": "REAL",   # coste de eleccion_sombra con los mismos tokens
+}
+
 COLUMNAS = (
     "ts_utc", "proyecto", "tarjeta", "clase_tarea", "proveedor", "modelo",
     "esfuerzo", "tokens_entrada", "tokens_cache_escr_5m", "tokens_cache_escr_1h",
     "tokens_cache_lect", "tokens_salida", "tokens_razon", "coste_usd",
     "version_precios", "hora_pico", "tests_ok", "reintentos", "escalada_de",
     "eleccion_sombra", "duracion_s", "sensible", "sesion_id", "api_request_id",
-    "version_hermes", "finish_reason",
+    "version_hermes", "finish_reason", *NUEVAS,
 )
 
 
@@ -68,6 +77,12 @@ def conectar(ruta=RUTA_DB):
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(ESQUEMA)
+    existentes = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
+    with con:
+        for col, tipo in NUEVAS.items():
+            if col not in existentes:
+                con.execute(f"ALTER TABLE runs ADD COLUMN {col} {tipo}")
+        con.execute("CREATE INDEX IF NOT EXISTS runs_turno ON runs(turno_id)")
     return con
 
 
@@ -101,6 +116,31 @@ def gasto(con, desde_utc, hasta_utc=None):
            ORDER BY coste_usd DESC""",
         (desde_utc, hasta_utc),
     ).fetchall()
+
+
+def sombra_por_clase(con, desde_utc, hasta_utc=None):
+    """Gasto real contra gasto sombra por clase, solo filas con las dos cifras."""
+    return con.execute(
+        """SELECT clase_tarea,
+                  COUNT(DISTINCT turno_id) AS tareas,
+                  COUNT(*) AS llamadas,
+                  SUM(coste_usd) AS real,
+                  SUM(coste_sombra) AS sombra,
+                  GROUP_CONCAT(DISTINCT eleccion_sombra) AS elecciones
+           FROM runs
+           WHERE ts_utc >= ? AND ts_utc < ?
+             AND coste_usd IS NOT NULL AND coste_sombra IS NOT NULL
+           GROUP BY clase_tarea ORDER BY real DESC""",
+        (desde_utc, hasta_utc or "9999"),
+    ).fetchall()
+
+
+def sin_sombra(con, desde_utc, hasta_utc=None):
+    """(llamadas, coste) que quedan fuera del informe sombra."""
+    f = con.execute(
+        "SELECT COUNT(*), COALESCE(SUM(coste_usd), 0) FROM runs WHERE ts_utc >= ? AND ts_utc < ? "
+        "AND (coste_usd IS NULL OR coste_sombra IS NULL)", (desde_utc, hasta_utc or "9999")).fetchone()
+    return f[0], f[1]
 
 
 def gasto_proveedor(con, proveedor, desde_utc, hasta_utc=None):

@@ -130,11 +130,16 @@ CREATE TABLE runs (
 
 Objetivo: tener una línea base antes de cambiar nada.
 
-- [ ] Clasificador por reglas que asigna `clase_tarea` (tabla de enrutado abajo).
-- [ ] El enrutador **solo anota** en `eleccion_sombra` lo que habría elegido.
-      El trabajo se sigue haciendo como siempre.
-- [ ] Usarlo una semana en trabajo real.
-- [ ] Informe: gasto real contra gasto que habría tenido la elección sombra.
+- [x] Clasificador por reglas que asigna `clase_tarea`. La tabla y las
+      palabras clave están en `Instructions/enrutado.md`; el código en
+      `weave/enrutado.py`.
+- [x] El enrutador **solo anota** en `eleccion_sombra` lo que habría elegido,
+      y en `coste_sombra` cuánto habría costado. El trabajo se sigue haciendo
+      como siempre.
+- [ ] Usarlo una semana en trabajo real. **Empieza el 24-11-2026.** Hay que
+      trabajar con Hermes, que es lo único que registra Weave.
+- [x] Informe: gasto real contra gasto que habría tenido la elección sombra:
+      `python -m weave sombra` (por defecto, los últimos 7 días).
 
 Hecho cuando: hay un número de "cuánto habría ahorrado" con al menos unas
 decenas de tareas registradas. Si el número es pequeño, repensar antes de seguir.
@@ -350,5 +355,36 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   suma. Si el cuadre empieza a fallar, la causa más probable es esa.
 - **No sabe de festivos chinos:** esos días la hora pico se cobra doble en
   la estimación, que entonces sobreestima.
-- **Saldo de DeepSeek: $0.87** el 24-11-2026. Da para pruebas, no para una
-  semana de modo sombra.
+- **Saldo de DeepSeek: $0.87** el 24-11-2026. Da para pruebas. El modo
+  sombra no gasta DeepSeek (solo anota), pero el cuadre de la fase 1 sí
+  necesita trabajo real con DeepSeek.
+
+### 24-11-2026, fase 2
+
+- **Cómo se clasifica:** `pre_llm_call` (una vez por turno) clasifica el
+  mensaje del usuario y guarda la clase en memoria por `turn_id`. Cada
+  `post_api_request` de ese turno la recoge. Comprobado en vivo: los
+  `turn_id` de los dos hooks coinciden. El hook devuelve siempre `None`: si
+  devolviera texto, Hermes lo metería en el prompt y rompería la caché.
+- **Las llamadas auxiliares** (`post_auxiliary_call`: títulos, compresión,
+  etc.) ahora también se registran, como clase `auxiliar` y con `tarea_aux`.
+  Con esto se cierra el hueco del cuadre contra Hermes.
+- **Columnas nuevas** en `runs`: `turno_id`, `tarea_aux`, `motivo_clase` (la
+  palabra clave que decidió) y `coste_sombra`. `conectar()` migra sola una
+  base de la fase 1.
+- **Si se reinicia el gateway a mitad de un turno**, las llamadas que quedan
+  de ese turno salen `sin_clasificar` y no entran en el informe.
+- **El informe es una cota, y puede salir negativo.** Reprecia los mismos
+  tokens con el modelo sombra; no sabe si ese modelo habría necesitado más
+  turnos o reintentos. En la primera prueba en vivo, una tarea `mecanica`
+  hecha con Haiku habría costado **más** en DeepSeek V4 Pro ($0.0103 contra
+  $0.0019): Haiku con caché es más barato que V4 Pro sin ella. Escribir en la
+  caché de Claude se reprecia como entrada en DeepSeek, que no cobra por
+  escribir pero tampoco tendría ese prefijo guardado la primera vez.
+- **Lo que más pesará probablemente:** `principal` tiene como sombra Sonnet
+  5.5, y el modelo por defecto es Opus 5.5. Eso es la mitad del precio en
+  cada turno normal, siempre que Sonnet baste. Esa duda es justo la que
+  resuelve la fase 3 con los tests.
+- **Revisar las palabras clave a mitad de semana:** `python -m weave sombra`
+  enseña qué clases salen. Si casi todo cae en `principal`, el clasificador
+  no está diciendo nada.

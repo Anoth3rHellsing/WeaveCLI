@@ -113,6 +113,60 @@ class TestCapturaYProyecto(unittest.TestCase):
         (self.repo / ".weave-sensible").write_text("", encoding="utf-8")
         self.assertEqual(proyecto.describir(str(self.repo)), ("mi-repo", True))
 
+    def test_migra_una_base_de_la_fase_1(self):
+        db = self.dir / "vieja.db"
+        con = sqlite3.connect(db)
+        con.executescript(registro.ESQUEMA)  # el esquema de la fase 1, sin NUEVAS
+        con.execute("INSERT INTO runs (ts_utc, proyecto, clase_tarea, proveedor, modelo) "
+                    "VALUES ('2026-11-24', 'p', 'x', 'deepseek', 'deepseek-flash')")
+        con.commit()
+        con.close()
+        con = registro.conectar(db)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
+        self.assertLessEqual(set(registro.NUEVAS), cols)
+        self.assertEqual(con.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 1)
+        con.close()
+
+    def test_clase_del_turno_y_sombra(self):
+        db = self.dir / "weave.db"
+        cap = captura.Capturador(ruta_db=db, state_db=self.state)
+        evento = dict(EVENTO_DEEPSEEK, turn_id="t1")
+        self.assertIsNone(cap.turno({"turn_id": "t1", "session_id": "local-21a1",
+                                     "user_message": "Renombra la función calcular"}))
+        cap.registrar(evento)
+        con = registro.conectar(db)
+        f = con.execute("SELECT clase_tarea, motivo_clase, eleccion_sombra, coste_sombra, "
+                        "coste_usd, turno_id FROM runs").fetchone()
+        con.close()
+        self.assertEqual((f["clase_tarea"], f["motivo_clase"]), ("mecanica", "renombra"))
+        self.assertEqual(f["eleccion_sombra"], "deepseek-v4-pro/medium")
+        # 11602 * 0.66 + 2 * 1.98 por millón, en valle
+        self.assertAlmostEqual(f["coste_sombra"], (11602 * 0.66 + 2 * 1.98) / 1e6)
+        self.assertEqual(f["turno_id"], "t1")
+
+    def test_turno_sin_clasificar_no_tiene_sombra(self):
+        f = captura.fila(EVENTO_DEEPSEEK, D, enrutado=__import__("weave.enrutado").enrutado.leer())
+        self.assertEqual(f["clase_tarea"], "sin_clasificar")
+        self.assertIsNone(f["eleccion_sombra"])
+
+    def test_mensaje_multimodal(self):
+        self.assertEqual(captura.texto_usuario(
+            [{"type": "text", "text": "busca"}, {"type": "image_url"}, "esto"]), "busca esto")
+        self.assertEqual(captura.texto_usuario(None), "")
+
+    def test_auxiliares(self):
+        db = self.dir / "weave.db"
+        cap = captura.Capturador(ruta_db=db, state_db=self.state)
+        aux = dict(EVENTO_DEEPSEEK, aux_task="title_generation", api_request_id="")
+        self.assertFalse(cap.registrar(dict(aux, usage=None), auxiliar=True))  # streaming
+        self.assertTrue(cap.registrar(aux, auxiliar=True))
+        self.assertTrue(cap.registrar(aux, auxiliar=True))  # sin id: no se deduplica
+        con = registro.conectar(db)
+        filas = con.execute("SELECT clase_tarea, tarea_aux, api_request_id FROM runs").fetchall()
+        con.close()
+        self.assertEqual([tuple(f) for f in filas],
+                         [("auxiliar", "title_generation", None)] * 2)
+
     def test_capturador_extremo_a_extremo(self):
         (self.repo / ".weave-sensible").write_text("", encoding="utf-8")
         db = self.dir / "weave.db"

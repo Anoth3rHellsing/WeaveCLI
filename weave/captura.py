@@ -1,20 +1,30 @@
-"""Convierte un evento post_api_request de Hermes en una fila de `runs`.
+"""Convierte los eventos de Hermes en filas de `runs`.
 
 Lo usa el plugin (weave/hermes_plugin). Separado del plugin para poder
 probarlo sin Hermes.
+
+- pre_llm_call (una vez por turno): clasifica el mensaje del usuario y guarda
+  la clase en memoria por turn_id. No devuelve nada: si devolviera algo,
+  Hermes lo metería en el prompt y rompería la caché.
+- post_api_request y post_auxiliary_call: una fila por llamada, con la clase
+  de su turno y la elección sombra.
 """
 
 import logging
+from collections import OrderedDict
 from datetime import datetime, timezone
+from pathlib import Path
 
 from weave import coste as _coste
+from weave import enrutado as _enrutado
 from weave import precios as _precios
 from weave import proyecto as _proyecto
 from weave import registro as _registro
 
 log = logging.getLogger("weave")
 
-CLASE_SIN_CLASIFICAR = "sin_clasificar"  # el clasificador llega en la fase 2
+CLASE_SIN_CLASIFICAR = "sin_clasificar"
+MAX_TURNOS = 5000
 
 
 def _ts(evento):
@@ -24,18 +34,38 @@ def _ts(evento):
     return datetime.now(timezone.utc)
 
 
+def texto_usuario(mensaje):
+    """El texto de user_message, sea str o lista de partes multimodales."""
+    if isinstance(mensaje, str):
+        return mensaje
+    if isinstance(mensaje, list):
+        partes = []
+        for p in mensaje:
+            if isinstance(p, str):
+                partes.append(p)
+            elif isinstance(p, dict) and isinstance(p.get("text"), str):
+                partes.append(p["text"])
+        return " ".join(partes)
+    return ""
+
+
 def fila(evento, datos_precios, proyecto=_proyecto.DESCONOCIDO, sensible=False,
-         version_hermes=None):
+         version_hermes=None, clase=None, motivo=None, enrutado=None, auxiliar=False):
     usage = evento.get("usage") or {}
     proveedor = (evento.get("provider") or "").lower() or "desconocido"
     modelo = evento.get("response_model") or evento.get("model") or "desconocido"
     ts = _ts(evento)
     c = _coste.coste(datos_precios, proveedor, modelo, usage, ts)
     duracion = evento.get("api_duration")
+    clase = clase or CLASE_SIN_CLASIFICAR
+    s = None
+    if enrutado is not None and clase != CLASE_SIN_CLASIFICAR:
+        s = _enrutado.sombra(enrutado, datos_precios, clase, usage, ts, sensible)
     return {
         "ts_utc": ts.isoformat(timespec="milliseconds"),
         "proyecto": proyecto,
-        "clase_tarea": CLASE_SIN_CLASIFICAR,
+        "clase_tarea": clase,
+        "motivo_clase": motivo,
         "proveedor": proveedor,
         "modelo": modelo,
         "tokens_entrada": usage.get("input_tokens"),
@@ -47,38 +77,53 @@ def fila(evento, datos_precios, proyecto=_proyecto.DESCONOCIDO, sensible=False,
         "coste_usd": c["coste_usd"],
         "version_precios": str(datos_precios.get("version")),
         "hora_pico": int(c["hora_pico"]),
+        "eleccion_sombra": s["eleccion"] if s else None,
+        "coste_sombra": s["coste_usd"] if s else None,
         "duracion_s": float(duracion) if duracion is not None else None,
         "sensible": int(bool(sensible)),
-        "sesion_id": evento.get("session_id"),
-        "api_request_id": evento.get("api_request_id"),
+        "sesion_id": evento.get("session_id") or None,
+        "turno_id": evento.get("turn_id") or None,
+        "api_request_id": evento.get("api_request_id") or None,
+        "tarea_aux": (evento.get("aux_task") or None) if auxiliar else None,
         "version_hermes": version_hermes,
         "finish_reason": evento.get("finish_reason"),
     }
 
 
-class Capturador:
-    """Estado de larga vida del plugin: precios en caché, proyecto por sesión."""
+class _Cacheado:
+    """Archivo leído de nuevo solo cuando cambia su fecha de modificación."""
 
-    def __init__(self, ruta_db=None, ruta_precios=None, state_db=None, version_hermes=None):
+    def __init__(self, ruta, lector):
+        self.ruta, self.lector, self.valor, self.mtime = Path(ruta), lector, None, None
+
+    def __call__(self):
+        mtime = self.ruta.stat().st_mtime
+        if self.valor is None or mtime != self.mtime:
+            self.valor, self.mtime = self.lector(self.ruta), mtime
+        return self.valor
+
+
+class Capturador:
+    """Estado de larga vida del plugin: precios, enrutado, proyectos y turnos."""
+
+    def __init__(self, ruta_db=None, ruta_precios=None, ruta_enrutado=None, state_db=None,
+                 version_hermes=None):
         self.ruta_db = ruta_db or _registro.RUTA_DB
-        self.ruta_precios = ruta_precios or _precios.RUTA
+        self._precios = _Cacheado(ruta_precios or _precios.RUTA, _precios.leer)
+        self._enrutado = _Cacheado(ruta_enrutado or _enrutado.RUTA, _enrutado.leer)
         self.state_db = state_db
         self.version_hermes = version_hermes
-        self._precios = None
-        self._mtime = None
         self._sesiones = {}
+        self._turnos = OrderedDict()
         self._avisado = False
 
     def precios(self):
-        from pathlib import Path
-        mtime = Path(self.ruta_precios).stat().st_mtime
-        if self._precios is None or mtime != self._mtime:
-            self._precios, self._mtime = _precios.leer(self.ruta_precios), mtime
-        dias = _precios.dias_sin_verificar(self._precios)
+        datos = self._precios()
+        dias = _precios.dias_sin_verificar(datos)
         if dias > 30 and not self._avisado:
             log.warning("weave: precios.yaml lleva %d días sin verificarse", dias)
             self._avisado = True
-        return self._precios
+        return datos
 
     def proyecto(self, session_id):
         if session_id not in self._sesiones:
@@ -88,9 +133,27 @@ class Capturador:
             self._sesiones[session_id] = _proyecto.describir(carpeta)
         return self._sesiones[session_id]
 
-    def registrar(self, evento):
+    def turno(self, evento):
+        """pre_llm_call: clasifica el turno. Devuelve None a propósito."""
+        turn_id = evento.get("turn_id")
+        if not turn_id:
+            return None
+        self._turnos[turn_id] = _enrutado.clasificar(
+            self._enrutado(), texto_usuario(evento.get("user_message")))
+        while len(self._turnos) > MAX_TURNOS:
+            self._turnos.popitem(last=False)
+        return None
+
+    def registrar(self, evento, auxiliar=False):
+        if auxiliar and not evento.get("usage"):
+            return False  # streaming o error: Hermes no da tokens, no se inventan
         nombre, sensible = self.proyecto(evento.get("session_id"))
-        f = fila(evento, self.precios(), nombre, sensible, self.version_hermes)
+        if auxiliar:
+            clase, motivo = _enrutado.clasificar(None, "", auxiliar=True)
+        else:
+            clase, motivo = self._turnos.get(evento.get("turn_id"), (None, None))
+        f = fila(evento, self.precios(), nombre, sensible, self.version_hermes,
+                 clase, motivo, self._enrutado(), auxiliar)
         con = _registro.conectar(self.ruta_db)
         try:
             return _registro.insertar(con, f)
