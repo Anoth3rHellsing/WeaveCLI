@@ -1,0 +1,129 @@
+"""Registro SQLite, proyecto por sesión y captura de eventos de Hermes."""
+
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from weave import captura, precios, proyecto, registro
+
+D = precios.leer()
+
+# Evento real de post_api_request (24-11-2026), recortado.
+EVENTO_DEEPSEEK = {
+    "session_id": "local-21a1",
+    "api_request_id": "local-21a1:t:api:1",
+    "model": "deepseek-flash",
+    "response_model": "deepseek-flash",
+    "provider": "deepseek",
+    "api_duration": 2.1059699058532715,
+    "started_at": 1795542910.5177143,
+    "ended_at": 1795542912.6236842,
+    "finish_reason": "stop",
+    "usage": {"input_tokens": 11602, "output_tokens": 2, "cache_read_tokens": 0,
+              "cache_write_tokens": 0, "reasoning_tokens": 0, "request_count": 1,
+              "cache_write_by_ttl": [], "prompt_tokens": 11602, "total_tokens": 11604},
+}
+
+
+class TestRegistro(unittest.TestCase):
+    def setUp(self):
+        self.con = registro.conectar(":memory:")
+
+    def test_insertar_y_no_duplicar(self):
+        f = captura.fila(EVENTO_DEEPSEEK, D, "weave")
+        self.assertTrue(registro.insertar(self.con, f))
+        self.assertFalse(registro.insertar(self.con, f))
+        self.assertEqual(self.con.execute("SELECT COUNT(*) FROM runs").fetchone()[0], 1)
+
+    def test_columna_desconocida(self):
+        with self.assertRaises(KeyError):
+            registro.insertar(self.con, {"ts_utc": "x", "inventada": 1})
+
+    def test_gasto_por_proyecto_y_modelo(self):
+        base = {"clase_tarea": "x", "proveedor": "deepseek", "modelo": "deepseek-flash"}
+        filas = [
+            dict(base, ts_utc="2026-11-24T10:00:00", proyecto="a", coste_usd=0.10,
+                 tokens_entrada=100, tokens_salida=10, api_request_id="1"),
+            dict(base, ts_utc="2026-11-24T11:00:00", proyecto="a", coste_usd=0.20,
+                 tokens_entrada=200, tokens_cache_lect=50, tokens_salida=20, api_request_id="2"),
+            dict(base, ts_utc="2026-11-24T12:00:00", proyecto="b", coste_usd=None,
+                 tokens_entrada=1, api_request_id="3"),
+            dict(base, ts_utc="2026-11-23T23:59:59", proyecto="a", coste_usd=9.0,
+                 api_request_id="4"),  # ayer: fuera del rango
+        ]
+        for f in filas:
+            registro.insertar(self.con, f)
+        res = {r["proyecto"]: r for r in registro.gasto(self.con, "2026-11-24", "2026-11-25")}
+        self.assertEqual(set(res), {"a", "b"})
+        self.assertAlmostEqual(res["a"]["coste_usd"], 0.30)
+        self.assertEqual(res["a"]["llamadas"], 2)
+        self.assertEqual(res["a"]["tokens_entrada"], 350)
+        self.assertEqual(res["b"]["sin_precio"], 1)
+        total, n = registro.gasto_proveedor(self.con, "deepseek", "2026-11-24", "2026-11-25")
+        self.assertAlmostEqual(total, 0.30)
+        self.assertEqual(n, 3)
+
+    def test_saldos(self):
+        registro.guardar_saldo(self.con, "2026-11-24T10:00:00", "deepseek", "USD", 10.0)
+        registro.guardar_saldo(self.con, "2026-11-24T12:00:00", "deepseek", "USD", 9.5)
+        self.assertEqual(tuple(registro.ultimo_saldo(self.con, "deepseek", "USD")),
+                         ("2026-11-24T12:00:00", 9.5))
+        self.assertIsNone(registro.ultimo_saldo(self.con, "deepseek", "CNY"))
+
+
+class TestCapturaYProyecto(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.state = self.dir / "state.db"
+        con = sqlite3.connect(self.state)
+        con.execute("CREATE TABLE sessions (id TEXT, cwd TEXT, git_repo_root TEXT)")
+        self.repo = self.dir / "mi-repo"
+        (self.repo / "sub").mkdir(parents=True)
+        con.executemany("INSERT INTO sessions VALUES (?, ?, ?)", [
+            ("local-21a1", str(self.repo / "sub"), str(self.repo)),
+            ("sin-git", str(self.dir / "suelto"), None),
+        ])
+        con.commit()
+        con.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_fila_desde_evento_real(self):
+        f = captura.fila(EVENTO_DEEPSEEK, D, "weave", version_hermes="0.23.4")
+        self.assertEqual(f["proveedor"], "deepseek")
+        self.assertEqual(f["tokens_entrada"], 11602)
+        self.assertAlmostEqual(f["coste_usd"], 0.0017415)  # igual que Hermes
+        self.assertEqual(f["hora_pico"], 0)
+        self.assertEqual(f["ts_utc"][:19], "2026-11-24T17:55:12")
+        self.assertEqual(f["clase_tarea"], "sin_clasificar")
+        self.assertEqual(f["version_precios"], "2026-11-24")
+
+    def test_proyecto_por_git_o_cwd(self):
+        self.assertEqual(proyecto.carpeta_de_sesion("local-21a1", self.state), str(self.repo))
+        self.assertEqual(proyecto.describir(proyecto.carpeta_de_sesion("sin-git", self.state)),
+                         ("suelto", False))
+        self.assertIsNone(proyecto.carpeta_de_sesion("no-existe", self.state))
+        self.assertEqual(proyecto.describir(None), ("desconocido", False))
+
+    def test_marca_sensible(self):
+        self.assertEqual(proyecto.describir(str(self.repo)), ("mi-repo", False))
+        (self.repo / ".weave-sensible").write_text("", encoding="utf-8")
+        self.assertEqual(proyecto.describir(str(self.repo)), ("mi-repo", True))
+
+    def test_capturador_extremo_a_extremo(self):
+        (self.repo / ".weave-sensible").write_text("", encoding="utf-8")
+        db = self.dir / "weave.db"
+        cap = captura.Capturador(ruta_db=db, state_db=self.state, version_hermes="0.23.4")
+        self.assertTrue(cap.registrar(EVENTO_DEEPSEEK))
+        self.assertFalse(cap.registrar(EVENTO_DEEPSEEK))  # reintento del mismo evento
+        con = registro.conectar(db)
+        fila = con.execute("SELECT proyecto, sensible, version_hermes FROM runs").fetchone()
+        con.close()
+        self.assertEqual(tuple(fila), ("mi-repo", 1, "0.23.4"))
+
+
+if __name__ == "__main__":
+    unittest.main()
