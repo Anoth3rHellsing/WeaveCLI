@@ -63,7 +63,7 @@ Objetivo: Hermes corriendo con los dos proveedores y un repositorio limpio.
       entorno. En DeepSeek, cargar un saldo prepago pequeño: sirve de tope duro.
 - [ ] Hacer una llamada de prueba a cada proveedor desde Hermes y guardar la
       respuesta cruda, para ver qué campos de uso devuelve cada uno.
-- [ ] `git init`, `.gitignore` con `data/`, `.env` y cachés.
+- [x] `git init`, `.gitignore` con `data/`, `.env` y cachés.
 - [x] Crear `Instructions/precios.yaml` con la tabla del final de este archivo,
       revisándola contra las páginas oficiales. Revisada el 24-11-2026: la
       tabla coincide. Se añadió la escritura de caché de 1 hora. Lo leen
