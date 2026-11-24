@@ -90,6 +90,44 @@ class TestRamas(unittest.TestCase):
         ok, _ = ramas.correr_tests(self.repo, "python -c \"import sys; sys.exit(3)\"")
         self.assertFalse(ok)
 
+    def test_ignorados_se_detectan_y_se_copian(self):
+        ruta, rama, base = ramas.crear(self.repo, 8)
+        (ruta / ".gitignore").write_text("dist/\n*.spec\n__pycache__/\n", encoding="utf-8")
+        (ruta / "dist").mkdir()
+        (ruta / "dist" / "app.exe").write_bytes(b"MZ" * 100)
+        (ruta / "app.spec").write_text("spec", encoding="utf-8")
+        (ruta / "__pycache__").mkdir()
+        (ruta / "__pycache__" / "x.cpython-315.pyc").write_bytes(b"0")
+        ramas.guardar(ruta, "build")
+        ign = dict(ramas.ignorados(ruta))
+        self.assertEqual(set(ign), {"dist/app.exe", "app.spec"})  # sin cachés
+        self.assertEqual(ign["dist/app.exe"], 200)
+        ok, _ = ramas.fusionar(self.repo, rama, base, "m")
+        self.assertTrue(ok)
+        self.assertFalse((self.repo / "dist" / "app.exe").exists())  # el merge no lo lleva
+        self.assertEqual(ramas.copiar(ruta, self.repo, list(ign) + ["../fuera.txt"]), 2)
+        self.assertTrue((self.repo / "dist" / "app.exe").exists())
+        self.assertEqual(ramas.descartar(self.repo, ruta, rama), [])
+        self.assertFalse((self.dir / ".weave-ramas" / "t8").exists())
+
+    def test_barrer_restos_de_tareas_cerradas(self):
+        ruta, rama, _ = ramas.crear(self.repo, 9)
+        viva = ruta
+        resto = self.dir / ".weave-ramas" / "t5" / "mi-app"
+        (resto / "dist").mkdir(parents=True)
+        (resto / "dist" / "app.exe").write_bytes(b"x")
+        borradas, fallidas = ramas.barrer(self.repo)
+        self.assertEqual((borradas, fallidas), ([str(resto)], []))
+        self.assertFalse((self.dir / ".weave-ramas" / "t5").exists())
+        self.assertTrue(viva.exists())  # un worktree vivo no se toca
+        ramas.descartar(self.repo, ruta, rama)
+        self.assertEqual(ramas.barrer(self.repo), ([], []))
+
+    def test_tests_sin_colores(self):
+        self.assertEqual(ramas.sin_ansi("\x1b[32mOK\x1b[0m"), "OK")
+        ok, salida = ramas.correr_tests(self.repo, "python -c \"print('\\x1b[32mverde\\x1b[0m')\"")
+        self.assertEqual(salida, "verde")
+
     def test_worktree_cuenta_como_su_proyecto(self):
         ruta, rama, _ = ramas.crear(self.repo, 4)
         self.assertEqual(proyecto.carpeta_principal(ruta).resolve(), self.repo.resolve())

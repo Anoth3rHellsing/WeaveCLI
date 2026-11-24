@@ -143,6 +143,28 @@ class TestAPI(unittest.TestCase):
         st, _ = self.pedir("GET", "/api/tareas/9999")
         self.assertEqual(st, 400)
 
+    def test_merge_avisa_y_copia_lo_que_git_ignora(self):
+        p = self.proyecto()
+        st, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "escribe fuente"})
+        tid = r["id"]
+        t = self.esperar(tid)
+        w = Path(t["worktree"])
+        (w / ".gitignore").write_text("dist/\n", encoding="utf-8")
+        (w / "dist").mkdir()
+        (w / "dist" / "app.exe").write_bytes(b"MZ")
+        from weave import ramas
+        ramas.guardar(w, "ignora dist")
+        st, d = self.pedir("GET", f"/api/tareas/{tid}/diff")
+        self.assertEqual([x["ruta"] for x in d["ignorados"]], ["dist/app.exe"])
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/fusionar", {"copiar_ignorados": True})
+        self.assertEqual((st, r["copiados"], r["restos"]), (200, 1, []))
+        self.assertTrue((self.repo / "dist" / "app.exe").exists())
+        self.assertFalse(w.exists())
+        st, d = self.pedir("GET", f"/api/tareas/{tid}/diff")  # cerrada: diff vacío, sin error
+        self.assertEqual((st, d["ignorados"]), (200, []))
+        st, r = self.pedir("POST", f"/api/proyectos/{p['id']}/limpiar")
+        self.assertEqual(r["fallidas"], [])
+
     def test_manual_y_sensible(self):
         p = self.proyecto()
         self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": True})

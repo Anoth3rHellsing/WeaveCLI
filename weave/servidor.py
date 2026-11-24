@@ -244,11 +244,13 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_diff(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
-        if not t["rama"]:
-            return self._json(200, {"stat": "", "diff": "", "commits": []})
+        if not t["rama"] or t["estado"] in _tareas.CERRADAS:
+            return self._json(200, {"stat": "", "diff": "", "commits": [], "ignorados": []})
         stat, diff = _ramas.resumen_diff(t["proyecto_ruta"], t["rama"], t["base"])
+        ign = _ramas.ignorados(t["worktree"]) if t["worktree"] and Path(t["worktree"]).is_dir() else []
         return self._json(200, {"stat": stat, "diff": diff[:MAX_DIFF], "recortado": len(diff) > MAX_DIFF,
-                                "commits": _ramas.commits(t["proyecto_ruta"], t["rama"], t["base"])})
+                                "commits": _ramas.commits(t["proyecto_ruta"], t["rama"], t["base"]),
+                                "ignorados": [{"ruta": r, "bytes": b} for r, b in ign]})
 
     def api_mensaje(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
@@ -280,7 +282,7 @@ class Manejador(BaseHTTPRequestHandler):
         _tareas.evento(con, t["id"], "tests", "Tests en verde" if ok else "Tests en rojo", {"ok": ok, "salida": salida})
         return self._json(200, {"ok": ok, "salida": salida})
 
-    def api_fusionar(self, con, url, _, tid):
+    def api_fusionar(self, con, url, datos, tid):
         t = self._tarea_o_404(con, tid)
         self._revisable(t)
         ok, texto = _ramas.fusionar(t["proyecto_ruta"], t["rama"], t["base"],
@@ -288,10 +290,24 @@ class Manejador(BaseHTTPRequestHandler):
         if not ok:
             _tareas.evento(con, t["id"], "error", texto)
             raise ErrorUsuario(texto)
-        _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"])
+        copiados = 0
+        if (datos or {}).get("copiar_ignorados"):
+            rutas = [r for r, _ in _ramas.ignorados(t["worktree"])]
+            copiados = _ramas.copiar(t["worktree"], t["proyecto_ruta"], rutas)
+            _tareas.evento(con, t["id"], "sistema",
+                           f"Copiados a {t['base']} {copiados} archivo(s) que git ignora: "
+                           + ", ".join(rutas[:8]) + ("…" if len(rutas) > 8 else ""))
+        restos = _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"])
         _tareas.actualizar(con, t["id"], estado="fusionada")
         _tareas.evento(con, t["id"], "sistema", f"Fusionada en {t['base']} y rama borrada.")
-        return self._json(200, {"ok": True})
+        self._avisar_restos(con, t["id"], restos)
+        return self._json(200, {"ok": True, "copiados": copiados, "restos": restos})
+
+    def _avisar_restos(self, con, tid, restos):
+        if restos:
+            _tareas.evento(con, tid, "error", "No se pudo borrar " + ", ".join(restos) +
+                           ": algo la tiene abierta (¿un programa o una terminal en esa carpeta?). "
+                           "Ciérralo y usa «Limpiar ramas viejas» en Proyectos.")
 
     def api_descartar(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
@@ -299,11 +315,16 @@ class Manejador(BaseHTTPRequestHandler):
             raise ErrorUsuario("Para la tarea antes de descartarla.")
         if t["estado"] in _tareas.CERRADAS:
             raise ErrorUsuario(f"La tarea ya está {t['estado']}.")
-        if t["worktree"]:
-            _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"])
+        restos = _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"]) if t["worktree"] else []
         _tareas.actualizar(con, t["id"], estado="descartada")
-        _tareas.evento(con, t["id"], "sistema", "Descartada: la rama y su carpeta se borraron.")
-        return self._json(200, {"ok": True})
+        _tareas.evento(con, t["id"], "sistema", "Descartada: se borraron la rama y su carpeta.")
+        self._avisar_restos(con, t["id"], restos)
+        return self._json(200, {"ok": True, "restos": restos})
+
+    def api_proyecto_limpiar(self, con, url, _, pid):
+        p = self._proyecto_o_404(con, pid)
+        borradas, fallidas = _ramas.barrer(p["ruta"])
+        return self._json(200, {"borradas": borradas, "fallidas": fallidas})
 
 
 RUTAS = [
@@ -315,6 +336,7 @@ RUTAS = [
     ("POST", r"/api/proyectos", "api_proyecto_alta"),
     ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),
     ("POST", r"/api/proyectos/(\d+)/tests", "api_proyecto_tests"),
+    ("POST", r"/api/proyectos/(\d+)/limpiar", "api_proyecto_limpiar"),
     ("POST", r"/api/enrutar", "api_enrutar"),
     ("GET", r"/api/tareas", "api_tareas"),
     ("POST", r"/api/tareas", "api_tarea_nueva"),
@@ -338,6 +360,13 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
         for t in con.execute("SELECT id FROM tareas WHERE estado IN ('preparando', 'trabajando')").fetchall():
             _tareas.actualizar(con, t["id"], estado="parada", error="El servidor se reinició mientras trabajaba.")
             _tareas.evento(con, t["id"], "error", "El servidor se reinició mientras trabajaba.")
+        for p in _tareas.proyectos(con):  # restos de ramas que no se pudieron borrar antes
+            if Path(p["ruta"]).is_dir():
+                borradas, fallidas = _ramas.barrer(p["ruta"])
+                for x in borradas:
+                    print(f"Limpiada: {x}")
+                for x in fallidas:
+                    print(f"No se pudo limpiar (en uso): {x}")
     finally:
         con.close()
     srv = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)

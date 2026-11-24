@@ -6,7 +6,12 @@ La carpeta final se llama igual que el repo para que el proyecto se reconozca
 (ver proyecto.carpeta_principal).
 """
 
+import os
+import re
+import shutil
+import stat
 import subprocess
+import time
 from pathlib import Path
 
 RAMA_PREFIJO = "weave/t"
@@ -100,26 +105,135 @@ def fusionar(repo, rama, base, mensaje):
     return True, r.stdout.strip()
 
 
+def _borrar_arbol(ruta, intentos=4):
+    """Borra una carpeta entera. En Windows reintenta y quita el 'solo lectura'
+    (git marca así algunos objetos). Devuelve True si ya no existe."""
+    ruta = Path(ruta)
+
+    def quitar_lectura(func, p, *_):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            func(p)
+        except OSError:
+            pass
+
+    for i in range(intentos):
+        if not ruta.exists():
+            return True
+        try:
+            shutil.rmtree(ruta, onexc=quitar_lectura)
+        except OSError:
+            pass
+        if not ruta.exists():
+            return True
+        time.sleep(.3 * (i + 1))
+    return not ruta.exists()
+
+
 def descartar(repo, ruta, rama, borrar_rama=True):
-    """Quita el worktree y, si se pide, la rama (aunque no esté fusionada)."""
-    if Path(ruta).exists():
+    """Quita el worktree y, si se pide, la rama (aunque no esté fusionada).
+    Devuelve las carpetas que no se pudieron borrar (algo las tiene abiertas)."""
+    ruta = Path(ruta)
+    if ruta.exists():
         git("worktree", "remove", "--force", str(ruta), cwd=repo, check=False)
     git("worktree", "prune", cwd=repo, check=False)
     if borrar_rama:
         git("branch", "-D", rama, cwd=repo, check=False)
-    padre = Path(ruta).parent
+    restos = []
+    if ruta.exists() and not _borrar_arbol(ruta):
+        restos.append(str(ruta))
     try:
-        padre.rmdir()  # t<id> vacía
+        ruta.parent.rmdir()  # t<id> vacía
     except OSError:
         pass
+    return restos
+
+
+def worktrees(repo):
+    """Rutas (resueltas) de los worktrees que git tiene registrados para el repo."""
+    salida = git("worktree", "list", "--porcelain", cwd=repo, check=False).stdout
+    return {Path(l[len("worktree "):]).resolve() for l in salida.splitlines() if l.startswith("worktree ")}
+
+
+def barrer(repo):
+    """Borra carpetas de .weave-ramas de este repo que ya no son worktrees de git
+    (restos de tareas cerradas). Devuelve (borradas, no_borradas)."""
+    repo = Path(repo)
+    base = repo.parent / CARPETA
+    if not base.is_dir():
+        return [], []
+    vivos = worktrees(repo)
+    borradas, fallidas = [], []
+    for t in base.glob("t*"):
+        carpeta = t / repo.name
+        if not carpeta.exists() or carpeta.resolve() in vivos:
+            continue
+        (borradas if _borrar_arbol(carpeta) else fallidas).append(str(carpeta))
+        try:
+            t.rmdir()
+        except OSError:
+            pass
+    try:
+        base.rmdir()  # .weave-ramas vacía
+    except OSError:
+        pass
+    return borradas, fallidas
+
+
+# Lo que git ignora y no vale la pena llevar a main.
+_CACHES = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules", ".venv", "venv", ".tox")
+
+
+def ignorados(ruta, limite=500):
+    """Archivos que la tarea dejó en su carpeta pero que git ignora (p. ej. un
+    dist/app.exe): el merge NO los lleva a main. Sin cachés. [(ruta relativa, bytes)]"""
+    ruta = Path(ruta)
+    salida = git("status", "--porcelain", "--ignored", "--untracked-files=all", cwd=ruta, check=False).stdout
+    archivos = []
+    for linea in salida.splitlines():
+        if not linea.startswith("!! "):
+            continue
+        rel = linea[3:].strip().strip('"')
+        p = ruta / rel
+        candidatos = [p] if p.is_file() else (sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else [])
+        for f in candidatos:
+            r = f.relative_to(ruta)
+            if any(parte in _CACHES for parte in r.parts) or r.suffix in (".pyc", ".pyo"):
+                continue
+            archivos.append((r.as_posix(), f.stat().st_size))
+            if len(archivos) >= limite:
+                return archivos
+    return archivos
+
+
+def copiar(origen, destino, rutas_relativas):
+    """Copia esos archivos de la carpeta de la tarea a la del repo, con sus subcarpetas."""
+    hechos = 0
+    for rel in rutas_relativas:
+        src, dst = Path(origen) / rel, Path(destino) / rel
+        if not src.is_file() or ".." in Path(rel).parts:
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        hechos += 1
+    return hechos
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def sin_ansi(texto):
+    return _ANSI.sub("", texto or "")
 
 
 def correr_tests(ruta, comando, timeout=600):
-    """(ok, salida recortada) de correr el comando de tests del proyecto en el worktree."""
+    """(ok, salida recortada) de correr el comando de tests del proyecto en el worktree.
+    Sin colores: Python 3.15 colorea unittest y en la interfaz se vería basura."""
+    entorno = dict(os.environ, NO_COLOR="1", PYTHON_COLORS="0", FORCE_COLOR="0", TERM="dumb")
     try:
         r = subprocess.run(comando, cwd=str(ruta), shell=True, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout)
+                           encoding="utf-8", errors="replace", timeout=timeout, env=entorno)
     except subprocess.TimeoutExpired:
         return False, f"Los tests pasaron de {timeout} s y se cortaron."
-    salida = (r.stdout + "\n" + r.stderr).strip()
+    salida = sin_ansi(r.stdout + "\n" + r.stderr).strip()
     return r.returncode == 0, salida[-12000:]

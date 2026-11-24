@@ -149,8 +149,9 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
       a los 30 s.
 - [x] Interfaz: lista de tareas, conversación en vivo, coste, diff, tests,
       visto bueno → merge, y el gasto con el informe sombra que ya existía.
-- [ ] Prueba completa en el navegador y paquete de bugs para arreglarlos en
-      lote.
+- [x] Prueba completa en el navegador y paquete de bugs para arreglarlos en
+      lote. Probado con dos tareas reales en `notas-app`; el lote (6 hallazgos
+      míos y 1 del usuario) está en `bugs/hallazgos-claude-20261124.md`.
 
 ## Fase 2 — Una semana en modo sombra
 

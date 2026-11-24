@@ -136,6 +136,17 @@ dialog h2 { font-size: 19px; }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
          padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100vw - 32px); }
 .vacio { color: var(--muted); text-align: center; padding: 26px 10px; }
+/* pantallas estrechas: barra en una línea, cabecera de tarea compacta y caja de mensaje sin fijar */
+@media (max-width: 700px) {
+  header.top { padding: 10px 16px; gap: 6px 10px; flex-wrap: nowrap; }
+  header.top .marca { font-size: 17px; } nav a { padding: 5px 8px; font-size: 14px; }
+  #btn-bugs { padding: 5px 9px; font-size: 13px; white-space: nowrap; }
+  main { padding-top: 14px; gap: 14px; }
+  .cabecera-tarea { padding: 14px; gap: 8px; } .cabecera-tarea h1 { font-size: 17px !important; }
+  .cabecera-tarea dl.datos { gap: 0 10px; font-size: 13px; line-height: 1.4; }
+  .compositor { position: static; }
+}
+@media (max-width: 380px) { #btn-bugs { font-size: 0; padding: 5px 8px; } #btn-bugs::after { content: "Bugs"; font-size: 13px; } }
 @media (max-width: 560px) { .bug, .valor { grid-template-columns: 1fr; } .tile .v { font-size: 22px; }
   .tarea-fila { grid-template-columns: minmax(0, 1fr) auto; } .tarea-fila .estado { grid-row: 1; grid-column: 2; }
   .tarea-fila .tit { grid-column: 1; grid-row: 1; } .tarea-fila .cst { grid-column: 2; } .tarea-fila .sub { grid-column: 1 / 3; } }
@@ -255,7 +266,7 @@ async function vistaTareas(v) {
       <div class="eleccion" id="t-eleccion">Escribe la tarea y Weave te dice qué modelo usaría.</div>
       <details id="t-manual" style="margin-top:10px"><summary class="meta" style="cursor:pointer">Elegir el modelo a mano</summary>
         <div class="grid2" style="margin-top:8px">
-          <label>Modelo<select id="t-modelo">${modelosCache.modelos.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)} · ${esc(m.proveedor)}</option>`).join("")}</select></label>
+          <label>Modelo<select id="t-modelo">${modelosCache.modelos.map(m => `<option value="${esc(m.id)}" ${m.id === "claude-sonnet-5-5" ? "selected" : ""}>${esc(m.nombre)} · ${esc(m.proveedor)}</option>`).join("")}</select></label>
           <label>Esfuerzo<select id="t-esfuerzo">${modelosCache.esfuerzos.map(e => `<option ${e === "medium" ? "selected" : ""}>${e}</option>`).join("")}</select></label>
         </div></details>
       <div class="fila fin" style="margin-top:12px">
@@ -269,6 +280,9 @@ async function vistaTareas(v) {
     const texto = $("#t-texto").value.trim(), pid = $("#t-proy").value;
     if (!texto || !pid) { $("#t-eleccion").textContent = "Escribe la tarea y Weave te dice qué modelo usaría."; return; }
     try { const e = await api("POST", "/api/enrutar", { proyecto_id: +pid, texto });
+      /* lo elegido a mano parte de lo que elige Weave, no del primer modelo de la lista (el más caro) */
+      if (!$("#t-manual").open) { $("#t-modelo").value = e.modelo; $("#t-esfuerzo").value = e.esfuerzo; }
+      $$("#t-modelo option").forEach(o => o.disabled = e.sensible && o.textContent.includes("deepseek"));
       $("#t-eleccion").innerHTML = `Weave elige <b>${esc(e.modelo)}</b> · esfuerzo <b>${esc(e.esfuerzo)}</b> — clase <b>${esc(e.clase)}</b>` +
         (e.motivo === "por defecto" ? " (ninguna palabra clave: clase por defecto)" : ` (por «${esc(e.motivo)}»)`) +
         (e.sensible ? ` · <span class="badge">proyecto sensible: solo Claude</span>` : "");
@@ -301,7 +315,7 @@ async function pintarListaTareas() {
 /* ---------- Tarea ---------- */
 let ultimoEvento = 0;
 async function vistaTarea(v, id) {
-  ultimoEvento = 0;
+  ultimoEvento = 0; firmaCabecera = "";
   v.innerHTML = `
     <section class="cabecera-tarea" id="cab"></section>
     <section id="sec-diff" class="oculto"><h2>Cambios en la rama</h2><div id="diff"></div></section>
@@ -331,7 +345,12 @@ async function refrescarTarea(id) {
   $("#msg-nota").textContent = (t.trabajando || abierta(t.estado)) ? "El agente está trabajando…" : "Ctrl+Enter para enviar";
   if (!cerrada) temporizador = setTimeout(() => refrescarTarea(id), (t.trabajando || abierta(t.estado)) ? 1000 : 5000);
 }
+let firmaCabecera = "";
 function pintarCabecera(t) {
+  /* solo se repinta si algo cambió: repintar reemplaza los botones y se comía clics */
+  const firma = JSON.stringify([t.estado, t.trabajando, t.coste_usd, t.llamadas, t.sin_precio, t.tests_ok, t.error, t.rama]);
+  if (firma === firmaCabecera && $("#cab").childElementCount) return;
+  firmaCabecera = firma;
   const trabajando = t.trabajando || abierta(t.estado), cerrada = t.estado === "fusionada" || t.estado === "descartada";
   $("#cab").innerHTML = `
     <div class="fila" style="justify-content:space-between">
@@ -361,10 +380,19 @@ function pintarCabecera(t) {
     const r = await api("POST", `/api/tareas/${t.id}/tests`); toast(r.ok ? "Tests en verde" : "Tests en rojo"); await refrescarTarea(t.id); });
   if (b("b-merge")) b("b-merge").onclick = e => accion(e.currentTarget, async () => {
     if (!confirm(`¿Fusionar ${t.rama} en ${t.base}? Después se borra la rama.` + (t.tests_ok === 1 ? "" : "\n\nOjo: los tests no están en verde (o no se corrieron).") )) return;
-    await api("POST", `/api/tareas/${t.id}/fusionar`); toast("Fusionada en " + t.base); await refrescarTarea(t.id); });
+    const d = await api("GET", `/api/tareas/${t.id}/diff`);
+    let copiar = false;
+    if (d.ignorados.length) {
+      const lista = d.ignorados.slice(0, 8).map(x => "  · " + x.ruta).join("\n") + (d.ignorados.length > 8 ? `\n  · y ${d.ignorados.length - 8} más` : "");
+      copiar = confirm(`La tarea dejó ${d.ignorados.length} archivo(s) que git ignora, así que el merge NO los lleva a ${t.base}:\n\n${lista}\n\n¿Copiarlos también a la carpeta de ${t.base}?\n(Aceptar = copiar · Cancelar = fusionar sin ellos; se borran con la rama)`);
+    }
+    const r = await api("POST", `/api/tareas/${t.id}/fusionar`, { copiar_ignorados: copiar });
+    toast(`Fusionada en ${t.base}` + (r.copiados ? ` · ${r.copiados} archivo(s) copiados` : "") + (r.restos.length ? " · quedó una carpeta en uso: mira la conversación" : ""), 6000);
+    await refrescarTarea(t.id); });
   if (b("b-descartar")) b("b-descartar").onclick = e => accion(e.currentTarget, async () => {
     if (!confirm("¿Descartar la tarea? Se borran su rama y su carpeta; main no cambia.")) return;
-    await api("POST", `/api/tareas/${t.id}/descartar`); toast("Descartada"); await refrescarTarea(t.id); });
+    const r = await api("POST", `/api/tareas/${t.id}/descartar`);
+    toast("Descartada" + (r.restos.length ? " · quedó una carpeta en uso: mira la conversación" : ""), 5000); await refrescarTarea(t.id); });
 }
 async function verDiff(id) {
   const d = await api("GET", `/api/tareas/${id}/diff`), s = $("#sec-diff");
@@ -372,7 +400,10 @@ async function verDiff(id) {
   const lineas = (d.diff || "").split("\n").map(l => {
     const c = l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : l.startsWith("@@") ? "hun" : "";
     return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n");
+  const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB";
   $("#diff").innerHTML = (d.commits.length ? `<p class="meta" style="margin:0">Commits: ${d.commits.map(esc).join(" · ")}</p>` : `<p class="meta" style="margin:0">Todavía no hay commits en la rama.</p>`) +
+    (d.ignorados.length ? `<div class="aviso" style="margin-top:10px"><b>${d.ignorados.length} archivo(s) que git ignora</b> (no entran en el merge; al fusionar te pregunto si copiarlos):
+      <ul style="margin:6px 0 0;padding-left:20px">${d.ignorados.slice(0, 12).map(x => `<li><code>${esc(x.ruta)}</code> · ${kb(x.bytes)}</li>`).join("")}${d.ignorados.length > 12 ? `<li>y ${d.ignorados.length - 12} más</li>` : ""}</ul></div>` : "") +
     (d.stat ? `<pre>${esc(d.stat)}</pre><pre class="diff">${lineas}</pre>` : "") + (d.recortado ? `<p class="nota">Diff recortado: es muy largo.</p>` : "");
   s.scrollIntoView({ behavior: "smooth", block: "start" });
 }
@@ -413,6 +444,8 @@ async function vistaProyectos(v) {
         <div class="fila" style="justify-content:space-between"><b>${esc(p.nombre)}</b>
           ${p.existe ? `<span class="badge">rama actual: ${esc(p.rama_actual || "?")}</span>` : '<span class="estado error">no se encuentra la carpeta</span>'}</div>
         <div class="meta" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
+        <div class="fila" style="margin-top:8px"><button data-limpiar="${p.id}">Limpiar ramas viejas</button>
+          <span class="nota" style="margin:0">Borra las carpetas de tareas ya cerradas que quedaron en <code>.weave-ramas</code>.</span></div>
         <div class="grid2" style="margin-top:10px;align-items:end">
           <label>Comando de tests<input data-tests="${p.id}" value="${esc(p.comando_tests || "")}" placeholder="sin tests"></label>
           <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-sensible="${p.id}" ${p.sensible ? "checked" : ""} style="width:auto">
@@ -425,6 +458,10 @@ async function vistaProyectos(v) {
   $$("[data-tests]").forEach(i => i.addEventListener("change", async () => {
     try { await api("POST", `/api/proyectos/${i.dataset.tests}/tests`, { comando: i.value }); toast("Comando de tests guardado"); }
     catch (err) { toast("⚠ " + err.message, 6000); } }));
+  $$("[data-limpiar]").forEach(b => b.onclick = e => accion(e.currentTarget, async () => {
+    const r = await api("POST", `/api/proyectos/${b.dataset.limpiar}/limpiar`);
+    toast(r.fallidas.length ? `Limpiadas ${r.borradas.length}; ${r.fallidas.length} siguen en uso (cierra lo que las use): ${r.fallidas.join(", ")}`
+      : r.borradas.length ? `Limpiadas ${r.borradas.length} carpeta(s) viejas` : "No había nada que limpiar", 7000); }));
   $$("[data-sensible]").forEach(c => c.addEventListener("change", async () => {
     try { await api("POST", `/api/proyectos/${c.dataset.sensible}/sensible`, { sensible: c.checked });
       toast(c.checked ? "Marcado sensible: solo Claude" : "Ya no es sensible"); }

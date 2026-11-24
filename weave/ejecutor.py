@@ -46,6 +46,14 @@ def elegir_modelo(texto, sensible, enrutado=None, datos_precios=None, manual=Non
             "esfuerzo": esfuerzo, "origen": "weave"}
 
 
+def texto_eleccion(e):
+    if e["origen"] != "weave":
+        return f"Elegido a mano: {e['modelo']} · {e['esfuerzo']}"
+    porque = ("ninguna palabra clave: clase por defecto" if e["motivo"] == "por defecto"
+              else f"por «{e['motivo']}»")
+    return f"Weave elige {e['modelo']} · {e['esfuerzo']} (clase {e['clase']}; {porque})"
+
+
 def comando(tarea, archivo_prompt, hermes=HERMES):
     base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
     cmd = [*base, "chat", "--query-file", str(archivo_prompt), "--provider", tarea["proveedor"],
@@ -105,10 +113,7 @@ class Ejecutor:
             eleccion = elegir_modelo(texto, sensible, manual=manual)
             tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible)
             _tareas.evento(con, tid, "usuario", texto)
-            _tareas.evento(con, tid, "sistema",
-                           f"Weave elige {eleccion['modelo']} · {eleccion['esfuerzo']} "
-                           f"(clase {eleccion['clase']}, por «{eleccion['motivo']}»)" if eleccion["origen"] == "weave"
-                           else f"Elegido a mano: {eleccion['modelo']} · {eleccion['esfuerzo']}")
+            _tareas.evento(con, tid, "sistema", texto_eleccion(eleccion))
         finally:
             con.close()
         self._lanzar(tid, texto, esperar)

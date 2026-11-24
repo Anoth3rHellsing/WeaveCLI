@@ -1,5 +1,9 @@
 # Hallazgos de Claude · prueba del cliente · 24-11-2026
 
+> **Estado: todo arreglado el 24-11-2026**, junto con el reporte del usuario
+> (abajo, el 7). Commit «Cliente: merge con archivos ignorados, limpieza
+> robusta y lote de arreglos».
+
 Encontrados en la primera prueba completa del cliente: alta de `notas-app`,
 una tarea real con Sonnet 5.5 ($0.07, 5 llamadas), tests, diff y merge. Se
 arreglan en lote junto con el paquete del usuario.
@@ -51,3 +55,19 @@ que queden.
 en uso como directorio de trabajo de la sesión de Hermes y no se puede
 borrar. Hace falta un barrido de carpetas huérfanas al arrancar el servidor
 y al cerrar una tarea.
+
+### 7. (Del usuario) "Al fusionar no llega a main ni se limpian t1 y t2"
+- Gravedad: alta
+- Dónde: tarea → visto bueno
+
+En realidad el merge sí se hacía: `main` tenía los dos merges. Pero la tarea
+t2 ("crea un ejecutable") añadió `dist/` al `.gitignore`, así que
+`dist/notas-app.exe` nunca entró en git y se quedó en la carpeta de la rama.
+Además, `git worktree remove` fallaba en Windows sin que nadie se enterara.
+Arreglo:
+- el diff muestra los archivos que git ignora, y al fusionar el cliente
+  pregunta si copiarlos a main;
+- el borrado tiene reintentos, avisa en la conversación si algo quedó en uso,
+  y hay un barrido de carpetas huérfanas al arrancar el servidor y con el
+  botón «Limpiar ramas viejas» de Proyectos;
+- el `.exe` de t2 se copió a mano a `notas-app\dist\`, y t1/t2 se barrieron.
