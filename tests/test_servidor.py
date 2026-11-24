@@ -143,23 +143,25 @@ class TestAPI(unittest.TestCase):
         st, _ = self.pedir("GET", "/api/tareas/9999")
         self.assertEqual(st, 400)
 
-    def test_merge_avisa_y_copia_lo_que_git_ignora(self):
+    def test_merge_lleva_todo_y_pregunta_por_la_rama(self):
         p = self.proyecto()
         st, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "escribe fuente"})
         tid = r["id"]
         t = self.esperar(tid)
         w = Path(t["worktree"])
+        # el usuario o el agente dejan un build ignorado DESPUÉS de la vuelta
         (w / ".gitignore").write_text("dist/\n", encoding="utf-8")
         (w / "dist").mkdir()
         (w / "dist" / "app.exe").write_bytes(b"MZ")
-        from weave import ramas
-        ramas.guardar(w, "ignora dist")
         st, d = self.pedir("GET", f"/api/tareas/{tid}/diff")
         self.assertEqual([x["ruta"] for x in d["ignorados"]], ["dist/app.exe"])
-        st, r = self.pedir("POST", f"/api/tareas/{tid}/fusionar", {"copiar_ignorados": True})
-        self.assertEqual((st, r["copiados"], r["restos"]), (200, 1, []))
-        self.assertTrue((self.repo / "dist" / "app.exe").exists())
-        self.assertFalse(w.exists())
+        st, r = self.pedir("POST", f"/api/tareas/{tid}/fusionar", {"borrar_rama": False})
+        self.assertEqual((st, r["rama_borrada"], r["restos"]), (200, False, []), r)
+        self.assertTrue((self.repo / "dist" / "app.exe").exists())  # llegó a main con el merge
+        self.assertFalse(w.exists())  # la carpeta de trabajo se limpia siempre
+        from weave import ramas
+        self.assertIn(t["rama"], ramas.git("branch", cwd=self.repo).stdout)  # la rama se conservó
+        ramas.git("branch", "-D", t["rama"], cwd=self.repo)
         st, d = self.pedir("GET", f"/api/tareas/{tid}/diff")  # cerrada: diff vacío, sin error
         self.assertEqual((st, d["ignorados"]), (200, []))
         st, r = self.pedir("POST", f"/api/proyectos/{p['id']}/limpiar")

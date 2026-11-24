@@ -46,6 +46,19 @@ def elegir_modelo(texto, sensible, enrutado=None, datos_precios=None, manual=Non
             "esfuerzo": esfuerzo, "origen": "weave"}
 
 
+def nota_rama(rama, base, proyecto):
+    """Reglas que se anteponen a la primera vuelta de cada tarea. Sin palabras
+    clave del clasificador (ver enrutado.md) para no cambiar la clase de la tarea."""
+    return (f"[Weave] Trabajas en la rama {rama} del proyecto {proyecto}, en una carpeta aparte. "
+            f"Cuando el usuario dé el visto bueno, todo se fusionará en {base}.\n"
+            "Reglas:\n"
+            "- Deja en esta carpeta todo lo que produzcas: código, builds, ejecutables, datos. "
+            "Weave lo guarda todo en la rama, también lo que esté en .gitignore.\n"
+            f"- No hagas commit, push ni merge, y no cambies de rama: Weave guarda tu trabajo en {rama}.\n"
+            "- Al acabar, di qué hiciste y cómo se prueba.\n\n"
+            "Encargo del usuario:\n")
+
+
 def texto_eleccion(e):
     if e["origen"] != "weave":
         return f"Elegido a mano: {e['modelo']} · {e['esfuerzo']}"
@@ -178,10 +191,11 @@ class Ejecutor:
             _tareas.actualizar(con, tarea_id, worktree=str(ruta), rama=rama, base=base)
             _tareas.evento(con, tarea_id, "sistema", f"Rama {rama} desde {base}, en {ruta}")
             t = _tareas.tarea(con, tarea_id)
+        primera = not (t["vueltas"] or 0)
         _tareas.actualizar(con, tarea_id, estado="trabajando", error=None, vueltas=(t["vueltas"] or 0) + 1)
 
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
-            f.write(texto)
+            f.write((nota_rama(t["rama"], t["base"], t["proyecto"]) if primera else "") + texto)
             archivo = f.name
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         try:

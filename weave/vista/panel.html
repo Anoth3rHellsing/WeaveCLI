@@ -379,15 +379,10 @@ function pintarCabecera(t) {
     e.currentTarget.textContent = "Corriendo tests…";
     const r = await api("POST", `/api/tareas/${t.id}/tests`); toast(r.ok ? "Tests en verde" : "Tests en rojo"); await refrescarTarea(t.id); });
   if (b("b-merge")) b("b-merge").onclick = e => accion(e.currentTarget, async () => {
-    if (!confirm(`¿Fusionar ${t.rama} en ${t.base}? Después se borra la rama.` + (t.tests_ok === 1 ? "" : "\n\nOjo: los tests no están en verde (o no se corrieron).") )) return;
-    const d = await api("GET", `/api/tareas/${t.id}/diff`);
-    let copiar = false;
-    if (d.ignorados.length) {
-      const lista = d.ignorados.slice(0, 8).map(x => "  · " + x.ruta).join("\n") + (d.ignorados.length > 8 ? `\n  · y ${d.ignorados.length - 8} más` : "");
-      copiar = confirm(`La tarea dejó ${d.ignorados.length} archivo(s) que git ignora, así que el merge NO los lleva a ${t.base}:\n\n${lista}\n\n¿Copiarlos también a la carpeta de ${t.base}?\n(Aceptar = copiar · Cancelar = fusionar sin ellos; se borran con la rama)`);
-    }
-    const r = await api("POST", `/api/tareas/${t.id}/fusionar`, { copiar_ignorados: copiar });
-    toast(`Fusionada en ${t.base}` + (r.copiados ? ` · ${r.copiados} archivo(s) copiados` : "") + (r.restos.length ? " · quedó una carpeta en uso: mira la conversación" : ""), 6000);
+    if (!confirm(`¿Fusionar ${t.rama} en ${t.base}? Entra todo lo que hizo la tarea.` + (t.tests_ok === 1 ? "" : "\n\nOjo: los tests no están en verde (o no se corrieron).") )) return;
+    const borrar = confirm(`¿Borrar la rama ${t.rama} después del merge?\n\nAceptar = borrarla · Cancelar = conservarla (su carpeta de trabajo se limpia igual).`);
+    const r = await api("POST", `/api/tareas/${t.id}/fusionar`, { borrar_rama: borrar });
+    toast(`Fusionada en ${t.base}` + (r.rama_borrada ? " · rama borrada" : ` · rama ${t.rama} conservada`) + (r.restos.length ? " · quedó una carpeta en uso: mira la conversación" : ""), 6000);
     await refrescarTarea(t.id); });
   if (b("b-descartar")) b("b-descartar").onclick = e => accion(e.currentTarget, async () => {
     if (!confirm("¿Descartar la tarea? Se borran su rama y su carpeta; main no cambia.")) return;
@@ -402,7 +397,7 @@ async function verDiff(id) {
     return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n");
   const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB";
   $("#diff").innerHTML = (d.commits.length ? `<p class="meta" style="margin:0">Commits: ${d.commits.map(esc).join(" · ")}</p>` : `<p class="meta" style="margin:0">Todavía no hay commits en la rama.</p>`) +
-    (d.ignorados.length ? `<div class="aviso" style="margin-top:10px"><b>${d.ignorados.length} archivo(s) que git ignora</b> (no entran en el merge; al fusionar te pregunto si copiarlos):
+    (d.ignorados.length ? `<div class="aviso" style="margin-top:10px"><b>${d.ignorados.length} archivo(s) que git ignora y aún no están en la rama</b> (entran solos al guardar la vuelta o al fusionar):
       <ul style="margin:6px 0 0;padding-left:20px">${d.ignorados.slice(0, 12).map(x => `<li><code>${esc(x.ruta)}</code> · ${kb(x.bytes)}</li>`).join("")}${d.ignorados.length > 12 ? `<li>y ${d.ignorados.length - 12} más</li>` : ""}</ul></div>` : "") +
     (d.stat ? `<pre>${esc(d.stat)}</pre><pre class="diff">${lineas}</pre>` : "") + (d.recortado ? `<p class="nota">Diff recortado: es muy largo.</p>` : "");
   s.scrollIntoView({ behavior: "smooth", block: "start" });

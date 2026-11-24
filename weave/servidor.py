@@ -285,23 +285,23 @@ class Manejador(BaseHTTPRequestHandler):
     def api_fusionar(self, con, url, datos, tid):
         t = self._tarea_o_404(con, tid)
         self._revisable(t)
+        borrar_rama = (datos or {}).get("borrar_rama", True) is not False
+        # lo último que haya en la carpeta (también lo que git ignora) entra en la rama antes del merge
+        h = _ramas.guardar(t["worktree"], f"Weave t{t['id']}: lo que quedaba en la carpeta", autor=self.ejecutor.autor)
+        if h:
+            _tareas.evento(con, t["id"], "sistema", f"Guardado lo que faltaba antes del merge: commit {h}")
         ok, texto = _ramas.fusionar(t["proyecto_ruta"], t["rama"], t["base"],
                                     f"Weave t{t['id']}: {t['titulo']} (visto bueno del usuario)")
         if not ok:
             _tareas.evento(con, t["id"], "error", texto)
             raise ErrorUsuario(texto)
-        copiados = 0
-        if (datos or {}).get("copiar_ignorados"):
-            rutas = [r for r, _ in _ramas.ignorados(t["worktree"])]
-            copiados = _ramas.copiar(t["worktree"], t["proyecto_ruta"], rutas)
-            _tareas.evento(con, t["id"], "sistema",
-                           f"Copiados a {t['base']} {copiados} archivo(s) que git ignora: "
-                           + ", ".join(rutas[:8]) + ("…" if len(rutas) > 8 else ""))
-        restos = _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"])
+        restos = _ramas.descartar(t["proyecto_ruta"], t["worktree"], t["rama"], borrar_rama=borrar_rama)
         _tareas.actualizar(con, t["id"], estado="fusionada")
-        _tareas.evento(con, t["id"], "sistema", f"Fusionada en {t['base']} y rama borrada.")
+        _tareas.evento(con, t["id"], "sistema",
+                       f"Fusionada en {t['base']}. " + ("Rama borrada." if borrar_rama
+                                                        else f"La rama {t['rama']} se conserva; su carpeta de trabajo se limpió."))
         self._avisar_restos(con, t["id"], restos)
-        return self._json(200, {"ok": True, "copiados": copiados, "restos": restos})
+        return self._json(200, {"ok": True, "rama_borrada": borrar_rama, "restos": restos})
 
     def _avisar_restos(self, con, tid, restos):
         if restos:

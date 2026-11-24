@@ -34,6 +34,14 @@ class TestInterpretar(unittest.TestCase):
         e = ejecutor.elegir_modelo("x", sensible=False, manual={"modelo": "claude-haiku-5-5", "esfuerzo": "low"})
         self.assertEqual((e["proveedor"], e["origen"]), ("anthropic", "manual"))
 
+    def test_la_nota_de_rama_no_cambia_la_clase(self):
+        from weave import enrutado
+        e = enrutado.leer()
+        nota = ejecutor.nota_rama("weave/t1", "main", "app")
+        self.assertEqual(enrutado.clasificar(e, nota), ("principal", "por defecto"))
+        self.assertEqual(enrutado.clasificar(e, nota + "Renombra la función x")[0], "mecanica")
+        self.assertIn("No hagas commit, push ni merge", nota)
+
     def test_comando(self):
         t = {"proveedor": "deepseek", "modelo": "deepseek-flash", "esfuerzo": "low", "sesion_id": None}
         c = ejecutor.comando(t, "p.md", "hermes")

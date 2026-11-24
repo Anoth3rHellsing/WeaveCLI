@@ -69,9 +69,15 @@ def crear(repo, tarea_id, base=None):
     return ruta, rama, base
 
 
-def guardar(ruta, mensaje, autor=None):
-    """Commit de todo lo que cambió en el worktree. Devuelve el hash o None si no hubo cambios."""
+def guardar(ruta, mensaje, autor=None, incluir_ignorados=True):
+    """Commit de TODO lo que cambió en el worktree, también lo que git ignora
+    (builds, ejecutables…) salvo cachés: todo lo que hace una tarea tiene que
+    poder llegar a main con el merge. Devuelve el hash o None si no hubo cambios."""
     git("add", "-A", cwd=ruta)
+    if incluir_ignorados:
+        rutas = [r for r, _ in ignorados(ruta, limite=5000)]
+        for i in range(0, len(rutas), 100):  # por tandas: la línea de comandos de Windows es corta
+            git("add", "-f", "--", *rutas[i:i + 100], cwd=ruta)
     if git("diff", "--cached", "--quiet", cwd=ruta, check=False).returncode == 0:
         return None
     extra = ["--author", autor] if autor else []
@@ -91,17 +97,21 @@ def commits(repo, rama, base):
 
 
 def fusionar(repo, rama, base, mensaje):
-    """Merge --no-ff de la rama en `base`. Solo si el repo está en `base` y limpio.
+    """Merge --no-ff de la rama en `base` (aunque el cambio sea mínimo o no haya
+    ninguno). Solo exige que el repo esté en `base`; si `base` tiene cambios sin
+    guardar, git decide: solo se niega si el merge los pisaría.
     Devuelve (ok, texto). Si hay conflicto, se aborta y el repo queda como estaba."""
     actual = rama_actual(repo)
     if actual != base:
         return False, f"El repo está en '{actual}', no en '{base}'. Cámbialo a '{base}' y vuelve a intentarlo."
-    if not limpio(repo):
-        return False, f"'{base}' tiene cambios sin guardar. Guárdalos o descártalos antes del merge."
     r = git("merge", "--no-ff", "-m", mensaje, rama, cwd=repo, check=False)
     if r.returncode != 0:
+        salida = (r.stdout + r.stderr).strip()
+        if "would be overwritten" in salida or "sobrescrit" in salida:
+            return False, (f"'{base}' tiene cambios sin guardar en archivos que la tarea también toca; "
+                           "guárdalos o descártalos y vuelve a intentarlo.\n" + salida)
         git("merge", "--abort", cwd=repo, check=False)
-        return False, "Conflicto al fusionar; se deshizo el merge.\n" + (r.stdout + r.stderr).strip()
+        return False, "Conflicto al fusionar; se deshizo el merge.\n" + salida
     return True, r.stdout.strip()
 
 
@@ -182,11 +192,16 @@ def barrer(repo):
 
 # Lo que git ignora y no vale la pena llevar a main.
 _CACHES = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules", ".venv", "venv", ".tox")
+# Lo que NUNCA se mete a la fuerza: secretos (regla de AGENTS.md) y archivos enormes.
+_SECRETO = re.compile(r"(^|/)(\.env(\..*)?|.*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|"
+                      r"credentials(\..*)?|secrets?(\..*)?)$", re.IGNORECASE)
+MAX_BYTES_FORZADO = 50 * 1024 * 1024
 
 
 def ignorados(ruta, limite=500):
-    """Archivos que la tarea dejó en su carpeta pero que git ignora (p. ej. un
-    dist/app.exe): el merge NO los lleva a main. Sin cachés. [(ruta relativa, bytes)]"""
+    """Archivos de la carpeta que git ignora y no sigue (p. ej. un dist/app.exe).
+    guardar() los mete en la rama a la fuerza para que el merge los lleve a main.
+    Sin cachés. [(ruta relativa, bytes)]"""
     ruta = Path(ruta)
     salida = git("status", "--porcelain", "--ignored", "--untracked-files=all", cwd=ruta, check=False).stdout
     archivos = []
@@ -200,23 +215,15 @@ def ignorados(ruta, limite=500):
             r = f.relative_to(ruta)
             if any(parte in _CACHES for parte in r.parts) or r.suffix in (".pyc", ".pyo"):
                 continue
-            archivos.append((r.as_posix(), f.stat().st_size))
+            if _SECRETO.search(r.as_posix()):
+                continue
+            tam = f.stat().st_size
+            if tam > MAX_BYTES_FORZADO:
+                continue
+            archivos.append((r.as_posix(), tam))
             if len(archivos) >= limite:
                 return archivos
     return archivos
-
-
-def copiar(origen, destino, rutas_relativas):
-    """Copia esos archivos de la carpeta de la tarea a la del repo, con sus subcarpetas."""
-    hechos = 0
-    for rel in rutas_relativas:
-        src, dst = Path(origen) / rel, Path(destino) / rel
-        if not src.is_file() or ".." in Path(rel).parts:
-            continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
-        hechos += 1
-    return hechos
 
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")

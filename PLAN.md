@@ -153,6 +153,26 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
       lote. Probado con dos tareas reales en `notas-app`; el lote (6 hallazgos
       míos y 1 del usuario) está en `bugs/hallazgos-claude-20261124.md`.
 
+### 24-11-2026, cliente: todo en la rama y siempre fusionable (pedido del usuario)
+
+- **Todo lo que hace una tarea entra en su rama**, también lo que está en
+  `.gitignore` (builds, ejecutables, datos). `ramas.guardar` lo añade con
+  `git add -f`. Nunca entran las cachés (`__pycache__`, `node_modules`…),
+  los secretos (`.env*`, `*.key`, `*.pem`, claves SSH, credenciales;
+  regla de AGENTS.md) ni los archivos de más de 50 MB.
+- **El agente lo sabe desde el principio:** la primera vuelta lleva una nota
+  (`ejecutor.nota_rama`) con la rama, el destino del merge y las reglas (no
+  hacer commit, push ni merge). Está escrita sin palabras clave para no cambiar
+  la clase de la tarea; hay un test que lo comprueba.
+- **El merge siempre se puede**, aunque el cambio sea mínimo o no haya
+  ninguno. Antes guarda lo que quede en la carpeta. Solo se niega si el repo no
+  está en la rama base, si pisaría cambios locales o si hay conflicto (en ese
+  caso lo deshace).
+- **El botón de merge pregunta si borrar la rama.** La carpeta de trabajo se
+  limpia siempre.
+- Probado con una tarea real (t3, Sonnet 5.5, 0.06 USD): el CSV generado
+  llegó a `main`.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.

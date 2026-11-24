@@ -50,14 +50,15 @@ class TestRamas(unittest.TestCase):
         self.assertFalse(ruta.exists())
         self.assertNotIn("weave/t7", ramas.git("branch", cwd=self.repo).stdout)
 
-    def test_merge_rechazado_si_main_esta_sucio_o_en_otra_rama(self):
+    def test_merge_rechazado_si_pisaria_cambios_locales_o_en_otra_rama(self):
         ruta, rama, base = ramas.crear(self.repo, 1)
-        (ruta / "a.txt").write_text("a", encoding="utf-8")
+        (ruta / "app.py").write_text("de la tarea\n", encoding="utf-8")
         ramas.guardar(ruta, "a")
         (self.repo / "app.py").write_text("sucio\n", encoding="utf-8")
         ok, msg = ramas.fusionar(self.repo, rama, base, "m")
         self.assertFalse(ok)
         self.assertIn("cambios sin guardar", msg)
+        self.assertEqual((self.repo / "app.py").read_text(encoding="utf-8"), "sucio\n")  # no se pisó
         ramas.git("checkout", "-q", "--", "app.py", cwd=self.repo)
         ramas.git("checkout", "-q", "-b", "otra", cwd=self.repo)
         ok, msg = ramas.fusionar(self.repo, rama, base, "m")
@@ -90,25 +91,48 @@ class TestRamas(unittest.TestCase):
         ok, _ = ramas.correr_tests(self.repo, "python -c \"import sys; sys.exit(3)\"")
         self.assertFalse(ok)
 
-    def test_ignorados_se_detectan_y_se_copian(self):
+    def test_todo_entra_en_la_rama_y_llega_a_main(self):
         ruta, rama, base = ramas.crear(self.repo, 8)
-        (ruta / ".gitignore").write_text("dist/\n*.spec\n__pycache__/\n", encoding="utf-8")
+        (ruta / ".gitignore").write_text("dist/\n*.spec\n__pycache__/\n.env\n", encoding="utf-8")
         (ruta / "dist").mkdir()
         (ruta / "dist" / "app.exe").write_bytes(b"MZ" * 100)
         (ruta / "app.spec").write_text("spec", encoding="utf-8")
         (ruta / "__pycache__").mkdir()
         (ruta / "__pycache__" / "x.cpython-315.pyc").write_bytes(b"0")
-        ramas.guardar(ruta, "build")
-        ign = dict(ramas.ignorados(ruta))
-        self.assertEqual(set(ign), {"dist/app.exe", "app.spec"})  # sin cachés
-        self.assertEqual(ign["dist/app.exe"], 200)
+        (ruta / ".env").write_text("CLAVE=secreta\n", encoding="utf-8")
+        self.assertEqual(dict(ramas.ignorados(ruta)), {"dist/app.exe": 200, "app.spec": 4})  # sin cachés ni secretos
+        self.assertTrue(ramas.guardar(ruta, "build"))
+        self.assertEqual(ramas.ignorados(ruta), [])  # ya están en la rama
+        seguidos = ramas.git("ls-files", cwd=ruta).stdout.split()
+        self.assertIn("dist/app.exe", seguidos)
+        self.assertNotIn(".env", seguidos)
+        self.assertFalse(any("__pycache__" in s for s in seguidos))
         ok, _ = ramas.fusionar(self.repo, rama, base, "m")
         self.assertTrue(ok)
-        self.assertFalse((self.repo / "dist" / "app.exe").exists())  # el merge no lo lleva
-        self.assertEqual(ramas.copiar(ruta, self.repo, list(ign) + ["../fuera.txt"]), 2)
-        self.assertTrue((self.repo / "dist" / "app.exe").exists())
+        self.assertTrue((self.repo / "dist" / "app.exe").exists())  # el merge lo lleva
+        self.assertFalse((self.repo / ".env").exists())
         self.assertEqual(ramas.descartar(self.repo, ruta, rama), [])
         self.assertFalse((self.dir / ".weave-ramas" / "t8").exists())
+
+    def test_merge_aunque_no_haya_cambios_y_conservando_la_rama(self):
+        ruta, rama, base = ramas.crear(self.repo, 11)
+        ok, _ = ramas.fusionar(self.repo, rama, base, "sin cambios")
+        self.assertTrue(ok)
+        ramas.descartar(self.repo, ruta, rama, borrar_rama=False)
+        self.assertFalse(ruta.exists())
+        self.assertIn("weave/t11", ramas.git("branch", cwd=self.repo).stdout)
+        ramas.git("branch", "-D", rama, cwd=self.repo)
+
+    def test_merge_con_main_sucio_en_otro_archivo(self):
+        ruta, rama, base = ramas.crear(self.repo, 12)
+        (ruta / "nuevo.txt").write_text("n", encoding="utf-8")
+        ramas.guardar(ruta, "nuevo")
+        (self.repo / "app.py").write_text("cambio local sin guardar\n", encoding="utf-8")
+        ok, msg = ramas.fusionar(self.repo, rama, base, "m")
+        self.assertTrue(ok, msg)  # no toca app.py: git deja fusionar
+        self.assertEqual((self.repo / "app.py").read_text(encoding="utf-8"), "cambio local sin guardar\n")
+        ramas.git("checkout", "--", "app.py", cwd=self.repo)
+        ramas.descartar(self.repo, ruta, rama)
 
     def test_barrer_restos_de_tareas_cerradas(self):
         ruta, rama, _ = ramas.crear(self.repo, 9)
