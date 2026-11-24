@@ -76,6 +76,21 @@ class TestConsulta(unittest.TestCase):
         self.assertIn("COTA", texto)
         self.assertIn("Fuera del informe: 1 llamada(s)", texto)
         self.assertEqual(consulta.tabla_sombra([]), "Sin llamadas clasificadas en este periodo.")
+        # excluir el único proyecto deja el informe vacío
+        self.assertEqual(registro.sombra_por_clase(con, "2026-11-24", excluir=["p"]), [])
+        self.assertEqual(registro.sin_sombra(con, "2026-11-24", excluir=["p"]), (0, 0))
+
+    def test_texto_cuadre_saldo(self):
+        t = consulta.texto_cuadre_saldo("2026-11-24T19:25:00", 5.87, 5.78, "USD", 0.0915, 22)
+        self.assertIn("bajó 0.09 USD", t)
+        self.assertIn("Diferencia: +0.0015 USD (+1.7%)", t)
+        self.assertIn("2 decimales", t)
+        recarga = consulta.texto_cuadre_saldo("2026-11-24T18:15:00", 0.87, 5.87, "USD", 0, 0)
+        self.assertIn("subió 5.00 USD", recarga)
+        self.assertIn("recarga", recarga)
+        self.assertNotIn("bajó", recarga)
+        cny = consulta.texto_cuadre_saldo("x", 10, 9, "CNY", 0.1, 1)
+        self.assertIn("No lo comparo", cny)
 
     def test_leer_saldo(self):
         r = {"is_available": True, "balance_infos": [

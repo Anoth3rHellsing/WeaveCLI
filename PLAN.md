@@ -95,9 +95,10 @@ son vistas o reglas sobre estos datos.
 
 Hecho cuando: tras una sesión de trabajo normal, el total del registro cuadra
 con la diferencia de saldo de DeepSeek (`GET /user/balance`) dentro de un margen
-razonable. **Pendiente:** hace falta una sesión real con DeepSeek. Pasos:
-`python -m weave saldo`, trabajar, y otra vez `python -m weave saldo`. El saldo
-viene con dos decimales: por debajo de unos $0.05 de gasto no se nota.
+razonable. **Cumplido el 24-11-2026:** en una sesión de 4 tareas reales con
+DeepSeek (22 llamadas) el saldo bajó $0.09 y el registro estimó $0.0915
+(+1.6 %, dentro del ±0.01 que da el saldo). Es poco dinero: conviene repetir
+el cuadre tras la semana de la fase 2.
 
 ```sql
 CREATE TABLE runs (
@@ -388,3 +389,33 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
 - **Revisar las palabras clave a mitad de semana:** `python -m weave sombra`
   enseña qué clases salen. Si casi todo cae en `principal`, el clasificador
   no está diciendo nada.
+
+### 24-11-2026, prueba con DeepSeek (4 tareas en una copia aislada)
+
+- **Dónde:** un clon del repo en el scratchpad (proyecto `weave-pruebas`),
+  porque con `-z` Hermes aprueba solo cualquier acción. En el informe sombra
+  hay que quitarlo con `--excluir weave-pruebas`.
+- **Cuadre:** contra Hermes, 8 de 8 sesiones exactas; contra el saldo de
+  DeepSeek, +1.6 %. DeepSeek tarda unos minutos en descontar, así que `saldo`
+  compara contra la primera lectura después de la última recarga, no contra
+  la lectura anterior.
+- **Subagentes:** `delegate_task` crea una sesión hija con su propio
+  `pre_llm_call`. Se registra y se clasifica aparte, con el proyecto de su
+  `cwd`. No se guarda el enlace con la sesión madre.
+- **V4 Pro revisó el código de Weave y encontró 4 fallos reales:**
+  `cache_write_by_ttl` como dict, ids con prefijo en el enrutador, verbos
+  conjugados que el clasificador no reconocía, y la falta de alternativa si un
+  modelo no tiene precio de hora pico. Los tres primeros están corregidos y
+  probados. El cuarto ya lo cubre `test_deepseek_pico_es_el_doble_del_valle`,
+  que exige esos precios en la tabla.
+- **Palabras clave con `*`** para las terminaciones ("fall*" casa con
+  "fallará").
+- **`--reasoning medium` en DeepSeek se convierte en `high`** (la tabla de
+  DeepSeek no tiene `medium`). En la tarea `dificil`, 17,000 de los 20,000
+  tokens de salida fueron razonamiento. Para la fase 3: `low` o `high`, no
+  `medium`.
+- **Dato para la fase 3, no para ahora:** la tarea `dificil` costó $0.063 en
+  V4 Pro; la sombra (Opus 5.5 high) habría costado $0.56, nueve veces más. Con
+  DeepSeek como modelo real, la sombra sale más cara en casi todas las clases.
+  La tabla de partida solo ahorra frente a un uso normal con Opus. Es un
+  único caso.

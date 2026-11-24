@@ -127,10 +127,12 @@ def cmd_gasto(con, dias):
     print(tabla_gasto(_registro.gasto(con, _iso(desde))))
 
 
-def cmd_sombra(con, dias):
+def cmd_sombra(con, dias, excluir=()):
     desde = _iso(inicio_del_dia_local(dias))
-    print(f"Modo sombra desde el {inicio_del_dia_local(dias):%d-%m-%Y} (hora local). ESTIMACIÓN.\n")
-    print(tabla_sombra(_registro.sombra_por_clase(con, desde), _registro.sin_sombra(con, desde)))
+    sin = f" Sin: {', '.join(excluir)}." if excluir else ""
+    print(f"Modo sombra desde el {inicio_del_dia_local(dias):%d-%m-%Y} (hora local).{sin} ESTIMACIÓN.\n")
+    print(tabla_sombra(_registro.sombra_por_clase(con, desde, excluir=excluir),
+                       _registro.sin_sombra(con, desde, excluir=excluir)))
 
 
 def cmd_saldo(con):
@@ -143,22 +145,32 @@ def cmd_saldo(con):
     for moneda, total in saldos.items():
         previo = _registro.ultimo_saldo(con, "deepseek", moneda)
         _registro.guardar_saldo(con, ahora, "deepseek", moneda, total)
-        print(f"Saldo DeepSeek: {total:.4f} {moneda}")
+        print(f"Saldo DeepSeek: {total:.2f} {moneda}")
         if previo is None:
             print("  Primera lectura: queda guardada como punto de partida del cuadre.")
             continue
-        gastado = previo["total"] - total
-        estimado, n = _registro.gasto_proveedor(con, "deepseek", previo["ts_utc"], ahora)
-        print(f"  Desde {previo['ts_utc'][:16]} UTC el saldo bajó {gastado:.4f} {moneda}.")
-        if moneda == "USD":
-            print(f"  El registro estima {estimado:.4f} USD en {n} llamada(s).")
-            if gastado > 0:
-                print(f"  Diferencia: {estimado - gastado:+.4f} USD "
-                      f"({(estimado - gastado) / gastado:+.1%} del gasto real).")
-        else:
-            print(f"  El registro estima {estimado:.4f} USD en {n} llamada(s); "
-                  f"no lo comparo porque el saldo está en {moneda} y no hay tipo de cambio en precios.yaml.")
+        if total > previo["total"]:
+            print(texto_cuadre_saldo(previo["ts_utc"], previo["total"], total, moneda, 0, 0))
+            continue
+        base = _registro.base_cuadre(con, "deepseek", moneda)
+        print(texto_cuadre_saldo(base["ts_utc"], base["total"], total, moneda,
+                                 *_registro.gasto_proveedor(con, "deepseek", base["ts_utc"], ahora)))
     return 0
+
+
+def texto_cuadre_saldo(desde, antes, ahora, moneda, estimado, llamadas):
+    gastado = antes - ahora
+    if gastado < 0:
+        return (f"  El saldo subió {-gastado:.2f} {moneda} desde {desde[:16]} UTC: parece una recarga.\n"
+                "  El cuadre vuelve a empezar desde esta lectura.")
+    out = [f"  Desde {desde[:16]} UTC el saldo bajó {gastado:.2f} {moneda}.",
+           f"  El registro estima {estimado:.4f} USD en {llamadas} llamada(s)."]
+    if moneda != "USD":
+        out.append(f"  No lo comparo: el saldo está en {moneda} y precios.yaml no tiene tipo de cambio.")
+    elif gastado > 0:
+        out.append(f"  Diferencia: {estimado - gastado:+.4f} USD ({(estimado - gastado) / gastado:+.1%}).")
+    out.append("  DeepSeek da el saldo con 2 decimales (±0.01) y puede tardar minutos en descontar.")
+    return "\n".join(out)
 
 
 def cuadre(con, state_db, desde_utc):
@@ -195,8 +207,8 @@ def cmd_cuadre(con, dias):
         print(f"{'ok ' if ok else 'DIF'} {r['sesion_id'][-12:]}  weave={w if w is None else round(w, 6)} "
               f"({r['llamadas_weave']} ll.)  hermes={h if h is None else round(h, 6)} "
               f"({r['llamadas_hermes']} ll.)")
-    print(f"\n{len(res) - dif} de {len(res)} sesiones cuadran (margen 1 %). "
-          "Hermes incluye llamadas auxiliares que Weave aún no registra.")
+    print(f"\n{len(res) - dif} de {len(res)} sesiones cuadran (margen 1 %). Si alguna no cuadra, "
+          "lo primero a mirar son llamadas auxiliares en streaming, que llegan sin tokens.")
 
 
 def main(argv=None):
@@ -210,6 +222,8 @@ def main(argv=None):
     c.add_argument("--dias", type=int, default=0)
     s = sub.add_parser("sombra", help="gasto real contra la elección sombra, por clase")
     s.add_argument("--dias", type=int, default=7)
+    s.add_argument("--excluir", action="append", default=[], metavar="PROYECTO",
+                   help="deja fuera un proyecto (repetible), p. ej. weave-pruebas")
     a = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
@@ -224,7 +238,7 @@ def main(argv=None):
         if a.cmd == "cuadre":
             return cmd_cuadre(con, a.dias)
         if a.cmd == "sombra":
-            return cmd_sombra(con, a.dias)
+            return cmd_sombra(con, a.dias, a.excluir)
         return cmd_gasto(con, a.n if a.cmd == "dias" else 0)
     finally:
         con.close()

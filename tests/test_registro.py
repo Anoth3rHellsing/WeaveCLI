@@ -72,6 +72,13 @@ class TestRegistro(unittest.TestCase):
                          ("2026-11-24T12:00:00", 9.5))
         self.assertIsNone(registro.ultimo_saldo(self.con, "deepseek", "CNY"))
 
+    def test_base_del_cuadre_es_la_primera_tras_la_recarga(self):
+        for ts, total in [("18:15", 0.87), ("19:25", 5.87), ("19:31", 5.82), ("19:33", 5.78)]:
+            registro.guardar_saldo(self.con, f"2026-11-24T{ts}", "deepseek", "USD", total)
+        base = registro.base_cuadre(self.con, "deepseek", "USD")
+        self.assertEqual(tuple(base), ("2026-11-24T19:25", 5.87))
+        self.assertIsNone(registro.base_cuadre(self.con, "deepseek", "CNY"))
+
 
 class TestCapturaYProyecto(unittest.TestCase):
     def setUp(self):
@@ -138,7 +145,7 @@ class TestCapturaYProyecto(unittest.TestCase):
         f = con.execute("SELECT clase_tarea, motivo_clase, eleccion_sombra, coste_sombra, "
                         "coste_usd, turno_id FROM runs").fetchone()
         con.close()
-        self.assertEqual((f["clase_tarea"], f["motivo_clase"]), ("mecanica", "renombra"))
+        self.assertEqual((f["clase_tarea"], f["motivo_clase"]), ("mecanica", "renombr*"))
         self.assertEqual(f["eleccion_sombra"], "deepseek-v4-pro/medium")
         # 11602 * 0.66 + 2 * 1.98 por millón, en valle
         self.assertAlmostEqual(f["coste_sombra"], (11602 * 0.66 + 2 * 1.98) / 1e6)

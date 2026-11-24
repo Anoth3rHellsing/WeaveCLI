@@ -46,13 +46,21 @@ def es_hora_pico(datos, ts):
     return any(a <= minuto < b for a, b in _franjas_pico(datos))
 
 
-def _id_limpio(modelo):
+def id_limpio(modelo):
+    """'anthropic/Claude-Opus-5-5' -> 'claude-opus-5-5'."""
     return (modelo or "").rsplit("/", 1)[-1].strip().lower()
+
+
+def _por_ttl(valor):
+    """Hermes manda pares [["5m", n], ["1h", n]]; se acepta también un dict."""
+    if isinstance(valor, dict):
+        return {str(k): v for k, v in valor.items()}
+    return {str(par[0]): par[1] for par in (valor or []) if len(par) == 2}
 
 
 def tarifa(datos, proveedor, modelo, tokens_prompt):
     """(clave, entrada de precios) para ese modelo y tamaño de prompt, o None."""
-    modelo = _id_limpio(modelo)
+    modelo = id_limpio(modelo)
     for clave, m in _precios.modelos(datos).items():
         if m.get("proveedor") != proveedor or m.get("id_api") != modelo:
             continue
@@ -70,7 +78,7 @@ def coste(datos, proveedor, modelo, usage, ts=None):
     lect = int(u.get("cache_read_tokens") or 0)
     escr = int(u.get("cache_write_tokens") or 0)
     salida = int(u.get("output_tokens") or 0)
-    por_ttl = dict(tuple(x) for x in (u.get("cache_write_by_ttl") or []))
+    por_ttl = _por_ttl(u.get("cache_write_by_ttl"))
     escr_1h = min(int(por_ttl.get("1h", 0)), escr)
     escr_5m = escr - escr_1h
 

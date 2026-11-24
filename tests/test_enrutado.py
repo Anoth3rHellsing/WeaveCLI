@@ -50,7 +50,26 @@ class TestClasificar(unittest.TestCase):
 
     def test_prioridad_dificil_sobre_exploracion(self):
         clase, motivo = enrutado.clasificar(E, "Busca por qué falla el cuadre")
-        self.assertEqual((clase, motivo), ("dificil", "por que falla"))
+        self.assertEqual((clase, motivo), ("dificil", "por que fall*"))
+
+    def test_terminaciones_con_asterisco(self):
+        casos = [
+            ("¿Por qué fallará el cuadre?", "dificil"),
+            ("Estoy depurando el plugin", "dificil"),
+            ("Arregla los tests rotos", "mecanica"),
+            ("Formatear todo el módulo", "mecanica"),
+            ("Buscando el origen del dato", "exploracion"),
+            ("Mejora el clasificador", "principal"),  # 'clasifica' sigue siendo exacta
+        ]
+        for mensaje, esperado in casos:
+            with self.subTest(mensaje=mensaje):
+                self.assertEqual(enrutado.clasificar(E, mensaje)[0], esperado)
+
+    def test_patron(self):
+        import re
+        self.assertTrue(re.search(enrutado._patron("fall*"), "fallara"))
+        self.assertFalse(re.search(enrutado._patron("fall*"), "sinfallas"))
+        self.assertFalse(re.search(enrutado._patron("find"), "findings"))
 
     def test_auxiliar_de_hermes_ignora_el_texto(self):
         self.assertEqual(enrutado.clasificar(E, "depura esto", auxiliar=True)[0], "auxiliar")
@@ -70,6 +89,9 @@ class TestElegir(unittest.TestCase):
     def test_prompt_largo(self):
         self.assertEqual(enrutado.elegir(E, D, "exploracion", 100_000)[1], "claude-haiku-5-5")
         self.assertEqual(enrutado.elegir(E, D, "exploracion", 100_001)[1], "deepseek-flash")
+
+    def test_id_con_prefijo_o_mayusculas(self):
+        self.assertEqual(enrutado._proveedor(D, "anthropic/Claude-Opus-5-5"), "anthropic")
 
     def test_clase_desconocida_usa_principal(self):
         self.assertEqual(enrutado.elegir(E, D, "sin_clasificar", 10)[1], "claude-sonnet-5-5")

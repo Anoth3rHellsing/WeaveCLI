@@ -118,8 +118,16 @@ def gasto(con, desde_utc, hasta_utc=None):
     ).fetchall()
 
 
-def sombra_por_clase(con, desde_utc, hasta_utc=None):
+def _excluir(proyectos):
+    proyectos = list(proyectos or ())
+    if not proyectos:
+        return "", []
+    return f" AND proyecto NOT IN ({', '.join('?' for _ in proyectos)})", proyectos
+
+
+def sombra_por_clase(con, desde_utc, hasta_utc=None, excluir=()):
     """Gasto real contra gasto sombra por clase, solo filas con las dos cifras."""
+    filtro, args = _excluir(excluir)
     return con.execute(
         """SELECT clase_tarea,
                   COUNT(DISTINCT turno_id) AS tareas,
@@ -129,17 +137,19 @@ def sombra_por_clase(con, desde_utc, hasta_utc=None):
                   GROUP_CONCAT(DISTINCT eleccion_sombra) AS elecciones
            FROM runs
            WHERE ts_utc >= ? AND ts_utc < ?
-             AND coste_usd IS NOT NULL AND coste_sombra IS NOT NULL
+             AND coste_usd IS NOT NULL AND coste_sombra IS NOT NULL""" + filtro + """
            GROUP BY clase_tarea ORDER BY real DESC""",
-        (desde_utc, hasta_utc or "9999"),
+        (desde_utc, hasta_utc or "9999", *args),
     ).fetchall()
 
 
-def sin_sombra(con, desde_utc, hasta_utc=None):
+def sin_sombra(con, desde_utc, hasta_utc=None, excluir=()):
     """(llamadas, coste) que quedan fuera del informe sombra."""
+    filtro, args = _excluir(excluir)
     f = con.execute(
         "SELECT COUNT(*), COALESCE(SUM(coste_usd), 0) FROM runs WHERE ts_utc >= ? AND ts_utc < ? "
-        "AND (coste_usd IS NULL OR coste_sombra IS NULL)", (desde_utc, hasta_utc or "9999")).fetchone()
+        "AND (coste_usd IS NULL OR coste_sombra IS NULL)" + filtro,
+        (desde_utc, hasta_utc or "9999", *args)).fetchone()
     return f[0], f[1]
 
 
@@ -162,3 +172,18 @@ def ultimo_saldo(con, proveedor, moneda):
     return con.execute(
         "SELECT ts_utc, total FROM saldos WHERE proveedor = ? AND moneda = ? "
         "ORDER BY ts_utc DESC, id DESC LIMIT 1", (proveedor, moneda)).fetchone()
+
+
+def base_cuadre(con, proveedor, moneda):
+    """Lectura desde la que se cuadra: la primera tras la última recarga.
+
+    Comparar con la base, y no con la lectura anterior, absorbe el retraso
+    con el que DeepSeek descuenta el saldo.
+    """
+    base, previo = None, None
+    for f in con.execute("SELECT ts_utc, total FROM saldos WHERE proveedor = ? AND moneda = ? "
+                         "ORDER BY ts_utc, id", (proveedor, moneda)):
+        if base is None or f["total"] > previo["total"]:
+            base = f
+        previo = f
+    return base

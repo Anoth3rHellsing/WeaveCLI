@@ -64,6 +64,11 @@ class TestCoste(unittest.TestCase):
         self.assertAlmostEqual(r["coste_usd"], 0.09)
         self.assertEqual((r["escr_5m"], r["escr_1h"]), (20_000, 10_000))
 
+    def test_desglose_por_ttl_como_dict(self):
+        r = c("anthropic", "claude-sonnet-5-5", cache_write_tokens=30_000,
+              cache_write_by_ttl={"5m": 20_000, "1h": 10_000})
+        self.assertAlmostEqual(r["coste_usd"], 0.09)
+
     def test_claude_escritura_sin_desglose_es_5m(self):
         r = c("anthropic", "claude-opus-5-5", cache_write_tokens=100_000)
         self.assertAlmostEqual(r["coste_usd"], 0.5)  # 100k * 5.00

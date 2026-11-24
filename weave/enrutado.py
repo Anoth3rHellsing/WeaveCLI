@@ -62,6 +62,13 @@ def leer(ruta=RUTA):
     return {"reglas": reglas, "senales": senales}
 
 
+def _patron(clave):
+    """Palabra completa ("format" no salta con "informacion"); un '*' al final
+    de una palabra acepta cualquier terminación ("fall*" casa con "fallara")."""
+    cuerpo = re.escape(clave).replace(r"\*", r"\w*")
+    return r"(?<!\w)" + cuerpo + r"(?!\w)"
+
+
 def clasificar(enrutado, mensaje, auxiliar=False):
     """(clase, motivo). El motivo es la palabra clave que decidió, para auditar."""
     if auxiliar:
@@ -69,13 +76,13 @@ def clasificar(enrutado, mensaje, auxiliar=False):
     texto = normalizar(mensaje)
     for clase, claves in enrutado["senales"]:
         for k in claves:
-            # Palabra completa: "format" no debe saltar con "informacion".
-            if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", texto):
+            if re.search(_patron(k), texto):
                 return clase, k
     return CLASE_POR_DEFECTO, "por defecto"
 
 
 def _proveedor(datos_precios, id_api):
+    id_api = _coste.id_limpio(id_api)
     for m in _precios.modelos(datos_precios).values():
         if m.get("id_api") == id_api:
             return m["proveedor"]
@@ -91,6 +98,7 @@ def elegir(enrutado, datos_precios, clase, tokens_prompt, sensible=False):
         modelo = r["si_largo"]
     else:
         modelo = r["modelo"]
+    modelo = _coste.id_limpio(modelo)
     proveedor = _proveedor(datos_precios, modelo)
     if sensible and proveedor == "deepseek":
         raise ValueError(f"clase '{clase}': la opción sensible no puede ser DeepSeek")

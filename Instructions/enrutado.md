@@ -33,9 +33,14 @@ coincidencia; si ninguna coincide, la clase es `principal`. Las llamadas
 auxiliares de Hermes (títulos, compresión de contexto y demás) son siempre
 `auxiliar`.
 
+Cada clave casa con palabras completas: `format` no salta con "información".
+Un `*` al final de una palabra acepta cualquier terminación: `fall*` casa con
+"falla", "fallará" y "fallando". Úsalo solo en verbos claros, porque
+`clasific*` también casaría con "el clasificador".
+
 | Clase | Palabras clave (separadas por coma) |
 |---|---|
-| dificil | por que falla, no se por que, depura, debug, bug intermitente, race condition, condicion de carrera, fuga de memoria, memory leak, arquitectura, disena el sistema, rediseña, rediseno, cuello de botella |
-| mecanica | renombra, rename, mueve el archivo, formatea, format, aplica el plan, implementa el plan, sigue el plan, arregla el test, haz que pase, fix the test, typo, errata, actualiza los imports, reemplaza, agrega tests, anade tests |
-| exploracion | busca, encuentra, donde esta, donde se, lista los, explora, que hace, explica el codigo, lee el, revisa como, find, search, where is |
+| dificil | por que fall*, no se por que, depur*, debug*, bug intermitente, race condition, condicion de carrera, fuga de memoria, memory leak, arquitectura, disena el sistema, redisen*, cuello de botella |
+| mecanica | renombr*, rename, mueve el archivo, mueve los archivos, formate*, aplica el plan, implementa el plan, sigue el plan, arregla* el test*, arregla* los test*, haz que pase*, fix the test*, typo, errata, actualiza los imports, reemplaz*, agrega tests, anade tests |
+| exploracion | busc*, encuentr*, donde esta, donde se, lista los, explor*, que hace, explica el codigo, lee el, revisa como, find, search, where is |
 | auxiliar | mensaje de commit, commit message, titula, pon titulo, resume, resumen, clasifica, extrae, traduce |
