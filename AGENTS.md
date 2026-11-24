@@ -28,8 +28,9 @@ y, más adelante, un panel web.
 - **Markdown para toda la documentación e instrucciones.** HTML solo como vista
   generada para personas, nunca como fuente.
 - **Secretos fuera del repositorio.** Las claves (`ANTHROPIC_API_KEY`,
-  `DEEPSEEK_API_KEY`) viven en variables de entorno. Nunca en archivos, logs ni
-  commits.
+  `DEEPSEEK_API_KEY`) viven en `%LOCALAPPDATA%\hermes\.env`, que está fuera del
+  repo. Nunca en archivos del repo, ni en logs, muestras o commits, y nunca
+  se imprimen.
 - **Nada marcado como sensible sale a DeepSeek.** Si un proyecto o carpeta
   lleva la marca `sensible`, solo se usa Claude.
 - **Cada tarea se cierra con tests.** Sin test que pase, la casilla no se marca.

@@ -270,7 +270,8 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
 - **Claves:** la doc indica `%LOCALAPPDATA%\hermes\.env`, que queda fuera del
   repo, y desaconseja ponerlas en variables de usuario de Windows. Esto choca
   con la letra de `AGENTS.md` ("variables de entorno, nunca en archivos").
-  **Decisión pendiente del usuario.**
+  **Decidido (24-11-2026):** las claves van en ese `.env`, y `AGENTS.md`
+  dice ahora "fuera del repositorio".
 - **Plugins:** se descubren en `~/.hermes/plugins/`, en `.hermes/plugins/`
   del proyecto o por entry point de pip. Llevan `plugin.yaml` y `__init__.py`
   con `register(ctx)`, y se activan con `hermes plugins enable <nombre>`.
@@ -318,4 +319,5 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   principio 1 (prefijo estable) es real y se puede medir.
 - **Ojo:** el modelo por defecto de Hermes es `anthropic/claude-opus-4.6`
   ($5/$25), más caro que Opus 5.5 ($4/$20) y más viejo. Si se usa `hermes` a
-  secas, conviene cambiarlo (`model.default` en `config.yaml`).
+  secas, conviene cambiarlo (`model.default` en `config.yaml`). **Hecho:**
+  ahora es `claude-opus-5-5`.
