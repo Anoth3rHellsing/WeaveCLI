@@ -42,9 +42,30 @@ def carpeta_de_sesion(session_id, state_db=None):
     return fila[0] or fila[1] or None
 
 
+def carpeta_principal(carpeta):
+    """Si `carpeta` es un git worktree (p. ej. una rama de tarea de Weave), la
+    raíz del repo principal; si no, la misma carpeta. Sin llamar a git: un
+    worktree tiene un archivo .git con 'gitdir: <repo>/.git/worktrees/<n>'."""
+    ruta = Path(carpeta)
+    punto_git = ruta / ".git"
+    if punto_git.is_file():
+        try:
+            linea = punto_git.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ruta
+        if linea.startswith("gitdir:"):
+            gitdir = Path(linea[len("gitdir:"):].strip())
+            if not gitdir.is_absolute():
+                gitdir = (ruta / gitdir).resolve()
+            if gitdir.parent.name == "worktrees" and gitdir.parent.parent.name == ".git":
+                return gitdir.parent.parent.parent
+    return ruta
+
+
 def describir(carpeta):
-    """(nombre_proyecto, sensible) a partir de la carpeta raíz."""
+    """(nombre_proyecto, sensible) a partir de la carpeta raíz. Una rama de
+    tarea cuenta como su proyecto, con la marca sensible del repo principal."""
     if not carpeta:
         return DESCONOCIDO, False
-    ruta = Path(carpeta)
+    ruta = carpeta_principal(carpeta)
     return (ruta.name or str(ruta)), (ruta / MARCA_SENSIBLE).exists()

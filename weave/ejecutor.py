@@ -1,0 +1,245 @@
+"""Lanza Hermes para una tarea y guarda lo que pasa, en vivo.
+
+Cada vuelta es `hermes chat --query-file F --format stream-json` en el
+worktree de la tarea (la primera crea la sesión; las siguientes la continúan
+con --resume). Los eventos JSON se guardan en la tabla `eventos`; los
+trozos de texto se juntan para no escribir uno por palabra.
+
+Sin terminal, Hermes aprueba solo los comandos peligrosos, y por eso se
+trabaja siempre en la rama paralela. La barrera del plugin
+(hermes_plugin) bloquea push, merge y cambios de rama allí.
+"""
+
+import json
+import os
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from weave import enrutado as _enrutado
+from weave import precios as _precios
+from weave import proyecto as _proyecto
+from weave import ramas as _ramas
+from weave import tareas as _tareas
+
+HERMES = os.environ.get("WEAVE_HERMES") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe")
+AUTOR = "Weave <weave@localhost>"
+JUNTAR_TEXTO_S = 0.4
+
+
+def elegir_modelo(texto, sensible, enrutado=None, datos_precios=None, manual=None):
+    """Lo que Weave elige para la tarea (o la elección manual, validada)."""
+    enrutado = enrutado or _enrutado.leer()
+    datos_precios = datos_precios or _precios.leer()
+    clase, motivo = _enrutado.clasificar(enrutado, texto)
+    if manual:
+        modelo = manual["modelo"]
+        proveedor = _enrutado._proveedor(datos_precios, modelo)
+        if sensible and proveedor == "deepseek":
+            raise ValueError("Este proyecto es sensible: no puede ir a DeepSeek.")
+        return {"clase": clase, "motivo": motivo, "proveedor": proveedor, "modelo": modelo,
+                "esfuerzo": manual.get("esfuerzo") or "medium", "origen": "manual"}
+    proveedor, modelo, esfuerzo = _enrutado.elegir(enrutado, datos_precios, clase, 0, sensible)
+    return {"clase": clase, "motivo": motivo, "proveedor": proveedor, "modelo": modelo,
+            "esfuerzo": esfuerzo, "origen": "weave"}
+
+
+def comando(tarea, archivo_prompt, hermes=HERMES):
+    base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
+    cmd = [*base, "chat", "--query-file", str(archivo_prompt), "--provider", tarea["proveedor"],
+           "-m", tarea["modelo"], "--reasoning", tarea["esfuerzo"], "--format", "stream-json"]
+    if tarea["sesion_id"]:
+        cmd += ["--resume", tarea["sesion_id"]]
+    return cmd
+
+
+def interpretar(linea):
+    """Una línea de la salida de Hermes → (tipo, texto, datos) o None si no aporta."""
+    linea = linea.rstrip("\r\n")
+    if not linea.strip():
+        return None
+    if linea.startswith("Session: ") or linea.startswith("session_id: "):
+        return ("sesion", linea.split(": ", 1)[1].strip(), None)
+    try:
+        ev = json.loads(linea)
+    except json.JSONDecodeError:
+        return ("sistema", linea[:2000], None)
+    tipo = ev.get("type")
+    if tipo == "text":
+        return ("texto", ev.get("text", ""), None)
+    if tipo == "tool_use":
+        return ("herramienta", ev.get("name", ""), {"input": ev.get("input"), "id": ev.get("tool_call_id")})
+    if tipo == "tool_result":
+        salida = ev.get("output")
+        salida = salida if isinstance(salida, str) else json.dumps(salida, ensure_ascii=False)
+        return ("resultado", ev.get("name", ""), {"output": salida[:6000], "id": ev.get("tool_call_id")})
+    if tipo == "result":
+        return ("fin", ev.get("text", ""), {k: ev.get(k) for k in ("session_id", "exit_code", "tokens", "duration_ms")})
+    if tipo == "system":
+        return ("sistema", f"{ev.get('subtype', '')} · {ev.get('model', '')}".strip(" ·"), None)
+    return ("sistema", linea[:2000], None)
+
+
+class Ejecutor:
+    def __init__(self, ruta_db=None, hermes=HERMES, autor=AUTOR):
+        self.ruta_db = ruta_db
+        self.hermes = hermes
+        self.autor = autor
+        self.procesos = {}
+        self.parar_pedido = set()
+        self.cerrojo = threading.Lock()
+
+    def _con(self):
+        return _tareas.conectar(self.ruta_db)
+
+    # ----- API -----
+    def nueva(self, proyecto_id, texto, manual=None, esperar=False):
+        con = self._con()
+        try:
+            p = _tareas.proyecto(con, proyecto_id)
+            if p is None:
+                raise ValueError("No existe ese proyecto.")
+            _, sensible = _proyecto.describir(p["ruta"])
+            eleccion = elegir_modelo(texto, sensible, manual=manual)
+            tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible)
+            _tareas.evento(con, tid, "usuario", texto)
+            _tareas.evento(con, tid, "sistema",
+                           f"Weave elige {eleccion['modelo']} · {eleccion['esfuerzo']} "
+                           f"(clase {eleccion['clase']}, por «{eleccion['motivo']}»)" if eleccion["origen"] == "weave"
+                           else f"Elegido a mano: {eleccion['modelo']} · {eleccion['esfuerzo']}")
+        finally:
+            con.close()
+        self._lanzar(tid, texto, esperar)
+        return tid
+
+    def continuar(self, tarea_id, texto, esperar=False):
+        con = self._con()
+        try:
+            t = _tareas.tarea(con, tarea_id)
+            if t is None:
+                raise ValueError("No existe esa tarea.")
+            if t["estado"] in _tareas.ABIERTAS:
+                raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
+            if t["estado"] in _tareas.CERRADAS:
+                raise ValueError(f"La tarea ya está {t['estado']}.")
+            _tareas.evento(con, tarea_id, "usuario", texto)
+        finally:
+            con.close()
+        self._lanzar(tarea_id, texto, esperar)
+
+    def parar(self, tarea_id):
+        with self.cerrojo:
+            proc = self.procesos.get(tarea_id)
+            self.parar_pedido.add(tarea_id)
+        if proc and proc.poll() is None:
+            proc.terminate()
+            return True
+        return False
+
+    def trabajando(self, tarea_id):
+        with self.cerrojo:
+            p = self.procesos.get(tarea_id)
+        return p is not None and p.poll() is None
+
+    # ----- interno -----
+    def _lanzar(self, tarea_id, texto, esperar):
+        h = threading.Thread(target=self._vuelta, args=(tarea_id, texto), daemon=True, name=f"weave-t{tarea_id}")
+        h.start()
+        if esperar:
+            h.join()
+
+    def _vuelta(self, tarea_id, texto):
+        con = self._con()
+        try:
+            self._vuelta_con(con, tarea_id, texto)
+        except Exception as e:  # cualquier fallo queda visible en la tarea
+            _tareas.evento(con, tarea_id, "error", f"{type(e).__name__}: {e}")
+            _tareas.actualizar(con, tarea_id, estado="error", error=str(e))
+        finally:
+            with self.cerrojo:
+                self.procesos.pop(tarea_id, None)
+                self.parar_pedido.discard(tarea_id)
+            con.close()
+
+    def _vuelta_con(self, con, tarea_id, texto):
+        t = _tareas.tarea(con, tarea_id)
+        if not t["worktree"]:
+            _tareas.actualizar(con, tarea_id, estado="preparando")
+            ruta, rama, base = _ramas.crear(t["proyecto_ruta"], tarea_id)
+            _tareas.actualizar(con, tarea_id, worktree=str(ruta), rama=rama, base=base)
+            _tareas.evento(con, tarea_id, "sistema", f"Rama {rama} desde {base}, en {ruta}")
+            t = _tareas.tarea(con, tarea_id)
+        _tareas.actualizar(con, tarea_id, estado="trabajando", error=None, vueltas=(t["vueltas"] or 0) + 1)
+
+        with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
+            f.write(texto)
+            archivo = f.name
+        entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        try:
+            proc = subprocess.Popen(comando(t, archivo, self.hermes), cwd=t["worktree"], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                                    encoding="utf-8", errors="replace", bufsize=1, env=entorno)
+            with self.cerrojo:
+                self.procesos[tarea_id] = proc
+            try:
+                resultado = self._leer(con, tarea_id, proc)
+            finally:
+                codigo = proc.wait()
+                proc.stdout.close()
+        finally:
+            try:
+                os.unlink(archivo)
+            except OSError:
+                pass
+
+        with self.cerrojo:
+            parada = tarea_id in self.parar_pedido
+        h = _ramas.guardar(t["worktree"], f"Weave t{tarea_id}: {t['titulo']}", autor=self.autor)
+        if h:
+            _tareas.evento(con, tarea_id, "sistema", f"Cambios guardados en la rama: commit {h}")
+        if parada:
+            estado, error = "parada", "Parada por el usuario."
+        elif codigo != 0 or (resultado and resultado.get("exit_code")):
+            estado, error = "error", f"Hermes terminó con código {codigo or resultado.get('exit_code')}."
+        else:
+            estado, error = "lista", None
+        _tareas.actualizar(con, tarea_id, estado=estado, error=error, ultimo_commit=h or t["ultimo_commit"])
+        if error:
+            _tareas.evento(con, tarea_id, "error", error)
+
+    def _leer(self, con, tarea_id, proc):
+        """Lee la salida de Hermes hasta que termina; devuelve los datos del evento final."""
+        buffer, desde, resultado = [], time.monotonic(), None
+
+        def volcar():
+            nonlocal buffer
+            if buffer:
+                _tareas.evento(con, tarea_id, "texto", "".join(buffer))
+                buffer = []
+
+        for linea in proc.stdout:
+            r = interpretar(linea)
+            if r is None:
+                continue
+            tipo, texto, datos = r
+            if tipo == "texto":
+                if not buffer:
+                    desde = time.monotonic()
+                buffer.append(texto)
+                if time.monotonic() - desde > JUNTAR_TEXTO_S:
+                    volcar()
+                continue
+            volcar()
+            if tipo == "sesion":
+                if not _tareas.tarea(con, tarea_id)["sesion_id"]:
+                    _tareas.actualizar(con, tarea_id, sesion_id=texto)
+                continue
+            if tipo == "fin":
+                resultado = datos or {}
+                if resultado.get("session_id"):
+                    _tareas.actualizar(con, tarea_id, sesion_id=resultado["session_id"])
+            _tareas.evento(con, tarea_id, tipo, texto, datos)
+        volcar()
+        return resultado

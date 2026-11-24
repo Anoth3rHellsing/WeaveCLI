@@ -1,0 +1,153 @@
+"""Tareas y ejecutor con un Hermes falso (sin gastar en modelos)."""
+
+import shutil
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from weave import ejecutor, ramas, tareas
+from tests.test_ramas import _repo
+
+FALSO = [sys.executable, str(Path(__file__).with_name("hermes_falso.py"))]
+
+
+class TestInterpretar(unittest.TestCase):
+    def test_lineas(self):
+        self.assertEqual(ejecutor.interpretar("Session: local-abc\n"), ("sesion", "local-abc", None))
+        self.assertEqual(ejecutor.interpretar('{"type": "text", "text": "ho"}'), ("texto", "ho", None))
+        t, n, d = ejecutor.interpretar('{"type": "tool_use", "name": "terminal", "input": {"command": "ls"}}')
+        self.assertEqual((t, n, d["input"]), ("herramienta", "terminal", {"command": "ls"}))
+        t, _, d = ejecutor.interpretar('{"type": "result", "session_id": "s", "exit_code": 0, "text": "x"}')
+        self.assertEqual((t, d["session_id"]), ("fin", "s"))
+        self.assertIsNone(ejecutor.interpretar("   \n"))
+        self.assertEqual(ejecutor.interpretar("aviso suelto")[0], "sistema")
+
+    def test_eleccion_de_weave_y_manual(self):
+        e = ejecutor.elegir_modelo("Renombra la función x", sensible=False)
+        self.assertEqual((e["clase"], e["modelo"], e["origen"]), ("mecanica", "deepseek-v4-pro", "weave"))
+        e = ejecutor.elegir_modelo("Renombra la función x", sensible=True)
+        self.assertEqual(e["proveedor"], "anthropic")
+        with self.assertRaises(ValueError):
+            ejecutor.elegir_modelo("x", sensible=True, manual={"modelo": "deepseek-flash"})
+        e = ejecutor.elegir_modelo("x", sensible=False, manual={"modelo": "claude-haiku-5-5", "esfuerzo": "low"})
+        self.assertEqual((e["proveedor"], e["origen"]), ("anthropic", "manual"))
+
+    def test_comando(self):
+        t = {"proveedor": "deepseek", "modelo": "deepseek-flash", "esfuerzo": "low", "sesion_id": None}
+        c = ejecutor.comando(t, "p.md", "hermes")
+        self.assertEqual(c[:4], ["hermes", "chat", "--query-file", "p.md"])
+        self.assertNotIn("--resume", c)
+        self.assertIn("--resume", ejecutor.comando(dict(t, sesion_id="s1"), "p.md", ["py", "f"]))
+
+
+class TestEjecutor(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.repo = _repo(self.dir)
+        self.db = self.dir / "weave.db"
+        self.ej = ejecutor.Ejecutor(self.db, hermes=FALSO)
+        con = tareas.conectar(self.db)
+        self.pid = tareas.alta_proyecto(con, self.repo, "python -c \"print('ok')\"")["id"]
+        con.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def t(self, tid):
+        con = tareas.conectar(self.db)
+        try:
+            return tareas.tarea(con, tid), tareas.eventos(con, tid)
+        finally:
+            con.close()
+
+    def test_tarea_completa_en_su_rama(self):
+        tid = self.ej.nueva(self.pid, "Por favor escribe informe", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "lista", ev)
+        self.assertEqual(t["rama"], f"weave/t{tid}")
+        self.assertTrue(t["sesion_id"].startswith("local-falsa"))
+        self.assertTrue(t["ultimo_commit"])
+        tipos = [e["tipo"] for e in ev]
+        self.assertEqual(tipos[0], "usuario")
+        self.assertIn("herramienta", tipos)
+        self.assertIn("fin", tipos)
+        texto = "".join(e["texto"] for e in ev if e["tipo"] == "texto")
+        self.assertEqual(texto, "Listo: ñandú y tildes.")  # trozos juntados y UTF-8 intacto
+        # el trabajo está en la rama, no en main
+        self.assertTrue((Path(t["worktree"]) / "informe.txt").exists())
+        self.assertFalse((self.repo / "informe.txt").exists())
+        ok, _ = ramas.fusionar(self.repo, t["rama"], t["base"], "merge")
+        self.assertTrue(ok)
+        self.assertTrue((self.repo / "informe.txt").exists())
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_continuar_usa_la_misma_sesion(self):
+        tid = self.ej.nueva(self.pid, "escribe uno", esperar=True)
+        sid = self.t(tid)[0]["sesion_id"]
+        self.ej.continuar(tid, "ahora escribe dos", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual((t["estado"], t["sesion_id"], t["vueltas"]), ("lista", sid, 2))
+        self.assertEqual([e["texto"] for e in ev if e["tipo"] == "usuario"], ["escribe uno", "ahora escribe dos"])
+        self.assertEqual(len(ramas.commits(self.repo, t["rama"], t["base"])), 2)
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_error_y_tarea_cerrada(self):
+        tid = self.ej.nueva(self.pid, "esto falla", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "error")
+        self.assertIn("código 1", t["error"])
+        con = tareas.conectar(self.db)
+        tareas.actualizar(con, tid, estado="fusionada")
+        con.close()
+        with self.assertRaises(ValueError):
+            self.ej.continuar(tid, "otra")
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_parar(self):
+        tid = self.ej.nueva(self.pid, "duerme un rato")
+        for _ in range(100):
+            if self.ej.trabajando(tid):
+                break
+            time.sleep(.1)
+        self.assertTrue(self.ej.parar(tid))
+        for _ in range(100):
+            if self.t(tid)[0]["estado"] not in tareas.ABIERTAS:
+                break
+            time.sleep(.1)
+        t, _ = self.t(tid)
+        self.assertEqual(t["estado"], "parada")
+        self.assertEqual(t["error"], "Parada por el usuario.")
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_no_se_continua_mientras_trabaja(self):
+        tid = self.ej.nueva(self.pid, "duerme")
+        for _ in range(100):
+            if self.ej.trabajando(tid):
+                break
+            time.sleep(.1)
+        with self.assertRaises(ValueError):
+            self.ej.continuar(tid, "otra cosa")
+        self.ej.parar(tid)
+        for _ in range(100):
+            if not self.ej.trabajando(tid) and self.t(tid)[0]["estado"] not in tareas.ABIERTAS:
+                break
+            time.sleep(.1)
+        t = self.t(tid)[0]
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_coste_de_la_sesion(self):
+        con = tareas.conectar(self.db)
+        from weave import registro
+        base = {"ts_utc": "2026", "proyecto": "p", "clase_tarea": "x", "proveedor": "deepseek", "modelo": "m"}
+        registro.insertar(con, dict(base, sesion_id="S", coste_usd=.5, api_request_id="1"))
+        registro.insertar(con, dict(base, sesion_id="hija", sesion_madre="S", coste_usd=.25, api_request_id="2"))
+        registro.insertar(con, dict(base, sesion_id="S", coste_usd=None, api_request_id="3"))
+        c = tareas.coste(con, "S")
+        con.close()
+        self.assertEqual((c["coste_usd"], c["llamadas"], c["sin_precio"]), (.75, 3, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

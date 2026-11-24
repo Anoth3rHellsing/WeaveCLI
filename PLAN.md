@@ -127,6 +127,31 @@ CREATE TABLE runs (
 );
 ```
 
+## Fase C — Cliente completo (adelantada por el usuario, 24-11-2026)
+
+Objetivo: una interfaz web donde se pide qué programar, se ve trabajar al
+agente y se decide qué entra en `main`. Va antes de la semana de la fase 2,
+y la semana se hace ya con el cliente. Decisiones del usuario:
+
+- **Cada tarea en su rama paralela** (`weave/t<id>`, con git worktree), con
+  aprobación automática. **`main` solo cambia a mano:** el usuario prueba la
+  rama, da el visto bueno y se hace el merge.
+- **Weave elige el modelo** con la tabla de enrutado (fase 3 activa en el
+  cliente). El ajuste fino se hace después de una semana.
+
+- [ ] Ramas: crear el worktree, guardar el trabajo en un commit, diff, merge
+      y descartar.
+- [ ] Proyectos: dar de alta un repo, comando de tests y marca sensible.
+- [ ] Tareas: lanzar Hermes con `--format stream-json`, guardar los
+      eventos, continuar con `--resume` y parar.
+- [ ] Barrera del plugin: en las ramas de tareas se bloquean `git push`,
+      `merge` y los cambios de rama. Es rápida, porque Hermes corta los hooks
+      a los 30 s.
+- [ ] Interfaz: lista de tareas, conversación en vivo, coste, diff, tests,
+      visto bueno → merge, y el gasto con el informe sombra que ya existía.
+- [ ] Prueba completa en el navegador y paquete de bugs para arreglarlos en
+      lote.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.
