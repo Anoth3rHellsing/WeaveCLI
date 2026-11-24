@@ -173,6 +173,39 @@ class TestCapturaYProyecto(unittest.TestCase):
         self.assertEqual(f["clase_tarea"], "sin_clasificar")
         self.assertIsNone(f["eleccion_sombra"])
 
+    def test_skill_invocada_clasifica_solo_la_instruccion(self):
+        cuerpo = "Busca si ya existe un decorado. " * 50  # el texto de la skill, con 'busca'
+        mensaje = (f'{captura._SKILL_PREFIJO}"sumi-e-canvas-film" skill, indicating they want you to '
+                   f"follow its instructions. {captura._SKILL_MARCA}\n\n{cuerpo}\n\n"
+                   f"{captura._SKILL_INSTRUCCION}auto. Haz una pelea de Ramiro."
+                   f"{captura._SKILL_NOTA} algo]")
+        self.assertEqual(captura.texto_usuario(mensaje), "auto. Haz una pelea de Ramiro.")
+        self.assertEqual(captura.instruccion_de_skill("depura esto"), "depura esto")
+        self.assertEqual(captura.instruccion_de_skill(captura._SKILL_PREFIJO + "x " + captura._SKILL_MARCA), "")
+        # el extractor de Hermes, si está, manda
+        self.assertEqual(captura.texto_usuario(mensaje, lambda t: "de hermes"), "de hermes")
+        self.assertEqual(captura.texto_usuario("x", lambda t: None), "")
+        # extremo a extremo: ya no sale 'exploracion' por el 'busca' de la skill
+        cap = captura.Capturador(ruta_db=self.dir / "w.db", state_db=self.state)
+        cap.turno({"turn_id": "t", "session_id": "local-21a1", "user_message": mensaje})
+        self.assertEqual(cap._turnos["t"][0], "principal")
+
+    def test_reclasificar_recalcula_la_sombra(self):
+        from weave import enrutado
+        db = self.dir / "weave.db"
+        cap = captura.Capturador(ruta_db=db, state_db=self.state)
+        cap.turno({"turn_id": "t1", "session_id": "local-21a1", "user_message": "busca el bug"})
+        cap.registrar(dict(EVENTO_DEEPSEEK, turn_id="t1"))
+        con = registro.conectar(db)
+        e = enrutado.leer()
+        n = registro.reclasificar(con, "mi-repo", "mecanica",
+                                  lambda c, u, ts, s: enrutado.sombra(e, D, c, u, ts, s))
+        f = con.execute("SELECT clase_tarea, motivo_clase, eleccion_sombra, coste_sombra FROM runs").fetchone()
+        con.close()
+        self.assertEqual(n, 1)
+        self.assertEqual(tuple(f)[:3], ("mecanica", "manual", "deepseek-v4-pro/medium"))
+        self.assertAlmostEqual(f["coste_sombra"], (11602 * 0.66 + 2 * 1.98) / 1e6)
+
     def test_mensaje_multimodal(self):
         self.assertEqual(captura.texto_usuario(
             [{"type": "text", "text": "busca"}, {"type": "image_url"}, "esto"]), "busca esto")

@@ -34,10 +34,39 @@ def _ts(evento):
     return datetime.now(timezone.utc)
 
 
-def texto_usuario(mensaje):
-    """El texto de user_message, sea str o lista de partes multimodales."""
+# Marcas con las que Hermes envuelve una invocación /skill (session_rules/turns.py,
+# v0.23.4). Si el usuario invoca una skill, user_message lleva TODO el texto de la
+# skill delante de su instrucción, y clasificar eso clasificaría la skill.
+_SKILL_PREFIJO = "[IMPORTANT: The user has invoked the "
+_SKILL_MARCA = "The full skill content is loaded below.]"
+_SKILL_INSTRUCCION = "The user has provided the following instruction alongside the skill invocation: "
+_SKILL_NOTA = "\n\n[Runtime note:"
+
+
+def instruccion_de_skill(texto):
+    """Versión de respaldo del extractor de Hermes: la instrucción del usuario
+    dentro de una invocación /skill; el texto tal cual si no es una; "" si es
+    una invocación sin instrucción."""
+    if not texto.startswith(_SKILL_PREFIJO):
+        return texto
+    if _SKILL_MARCA not in texto:
+        return ""  # p. ej. un lote de skills: mejor sin clase que con la de la skill
+    i = texto.rfind(_SKILL_INSTRUCCION)  # la última: el cuerpo de la skill puede citarla
+    if i < 0:
+        return ""
+    return texto[i + len(_SKILL_INSTRUCCION):].split(_SKILL_NOTA, 1)[0].strip()
+
+
+def texto_usuario(mensaje, extractor=None):
+    """El texto que escribió el usuario: sin el envoltorio de una /skill y sea
+    str o lista de partes multimodales. `extractor` es el de Hermes si está."""
     if isinstance(mensaje, str):
-        return mensaje
+        if extractor is not None:
+            try:
+                return extractor(mensaje) or ""
+            except Exception:
+                pass
+        return instruccion_de_skill(mensaje)
     if isinstance(mensaje, list):
         partes = []
         for p in mensaje:
@@ -109,7 +138,8 @@ class Capturador:
     """Estado de larga vida del plugin: precios, enrutado, proyectos y turnos."""
 
     def __init__(self, ruta_db=None, ruta_precios=None, ruta_enrutado=None, state_db=None,
-                 version_hermes=None):
+                 version_hermes=None, extractor=None):
+        self.extractor = extractor
         self.ruta_db = ruta_db or _registro.RUTA_DB
         self._precios = _Cacheado(ruta_precios or _precios.RUTA, _precios.leer)
         self._enrutado = _Cacheado(ruta_enrutado or _enrutado.RUTA, _enrutado.leer)
@@ -144,7 +174,7 @@ class Capturador:
         turn_id = evento.get("turn_id")
         if turn_id:
             self._turnos[turn_id] = _enrutado.clasificar(
-                self._enrutado(), texto_usuario(evento.get("user_message")))
+                self._enrutado(), texto_usuario(evento.get("user_message"), self.extractor))
         for d in (self._turnos, self._madres):
             while len(d) > MAX_TURNOS:
                 d.popitem(last=False)

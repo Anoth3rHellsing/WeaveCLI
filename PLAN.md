@@ -442,6 +442,13 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   `auxiliary.vision.provider`. Mientras no exista el bloqueo, Weave avisa de
   **fugas** (`sensible = 1` y proveedor distinto de Anthropic) en el panel y
   en `python -m weave hoy`.
+- **Resultado** (detalle en `docs/comparativa-almagre.md`): Claude $10.70 y
+  49 min; DeepSeek $0.47 y 17 min. La de Claude es mucho mejor. Esta es la
+  base para la semana de comparativa.
+- **Bug del clasificador corregido:** con `/skill`, Hermes mete el texto de
+  la skill en `user_message`. Ahora se clasifica solo la instrucción del
+  usuario. `python -m weave reclasificar PROYECTO CLASE` corrige a mano lo ya
+  registrado.
 - **Panel adelantado:** a petición del usuario, una versión mínima del panel
   de la fase 6 (`python -m weave panel`) para probar con interfaz. Sin canvas
   ni tutorial, que siguen en la fase 6.

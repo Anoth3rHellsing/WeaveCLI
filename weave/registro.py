@@ -155,6 +155,28 @@ def sin_sombra(con, desde_utc, hasta_utc=None, excluir=()):
     return f[0], f[1]
 
 
+def reclasificar(con, proyecto, clase, sombra):
+    """Corrige a mano la clase de las llamadas principales de un proyecto y
+    recalcula su sombra con los tokens guardados. `sombra(clase, usage, ts,
+    sensible)` devuelve {eleccion, coste_usd}. Devuelve cuántas filas cambió."""
+    from datetime import datetime
+    filas = con.execute(
+        "SELECT id, ts_utc, tokens_entrada, tokens_cache_lect, tokens_cache_escr_5m, "
+        "tokens_cache_escr_1h, tokens_salida, sensible FROM runs "
+        "WHERE proyecto = ? AND tarea_aux IS NULL", (proyecto,)).fetchall()
+    with con:
+        for f in filas:
+            escr_5m, escr_1h = f["tokens_cache_escr_5m"] or 0, f["tokens_cache_escr_1h"] or 0
+            usage = {"input_tokens": f["tokens_entrada"] or 0, "cache_read_tokens": f["tokens_cache_lect"] or 0,
+                     "cache_write_tokens": escr_5m + escr_1h,
+                     "cache_write_by_ttl": [["5m", escr_5m], ["1h", escr_1h]],
+                     "output_tokens": f["tokens_salida"] or 0}
+            s = sombra(clase, usage, datetime.fromisoformat(f["ts_utc"]), bool(f["sensible"]))
+            con.execute("UPDATE runs SET clase_tarea = ?, motivo_clase = 'manual', eleccion_sombra = ?, "
+                        "coste_sombra = ? WHERE id = ?", (clase, s["eleccion"], s["coste_usd"], f["id"]))
+    return len(filas)
+
+
 PROVEEDORES_SENSIBLES = ("anthropic",)  # los únicos permitidos para proyectos .weave-sensible
 
 

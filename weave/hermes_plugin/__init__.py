@@ -30,11 +30,20 @@ def _version_hermes():
         return None
 
 
+def _extractor_hermes():
+    """El extractor de Hermes para quitar el texto de una /skill del mensaje."""
+    try:
+        from session_rules.turns import extract_user_instruction_from_skill_message
+        return extract_user_instruction_from_skill_message
+    except Exception:
+        return None  # captura usa su versión de respaldo
+
+
 def _cap():
     global _capturador
     if _capturador is None:
         from weave.captura import Capturador
-        _capturador = Capturador(version_hermes=_version_hermes())
+        _capturador = Capturador(version_hermes=_version_hermes(), extractor=_extractor_hermes())
     return _capturador
 
 

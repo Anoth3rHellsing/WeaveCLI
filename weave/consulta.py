@@ -151,6 +151,18 @@ def cmd_sombra(con, dias, excluir=()):
                        _registro.sin_sombra(con, desde, excluir=excluir)))
 
 
+def cmd_reclasificar(con, proyecto, clase):
+    from weave import enrutado as _enrutado
+    e, d = _enrutado.leer(), _precios.leer()
+    if clase not in e["reglas"]:
+        print(f"Clase desconocida: {clase}. Valen: {', '.join(e['reglas'])}.")
+        return 1
+    n = _registro.reclasificar(con, proyecto, clase,
+                               lambda c, u, ts, s: _enrutado.sombra(e, d, c, u, ts, s))
+    print(f"{n} llamada(s) de {proyecto} pasan a '{clase}' (motivo: manual), con la sombra recalculada.")
+    return 0
+
+
 def cmd_saldo(con):
     clave = clave_deepseek()
     if not clave:
@@ -240,6 +252,9 @@ def main(argv=None):
     s.add_argument("--dias", type=int, default=7)
     s.add_argument("--excluir", action="append", default=[], metavar="PROYECTO",
                    help="deja fuera un proyecto (repetible), p. ej. weave-pruebas")
+    rc = sub.add_parser("reclasificar", help="corrige a mano la clase de un proyecto y recalcula su sombra")
+    rc.add_argument("proyecto")
+    rc.add_argument("clase")
     pn = sub.add_parser("panel", help="panel web local (solo 127.0.0.1)")
     pn.add_argument("--puerto", type=int, default=8765)
     pn.add_argument("--peliculas", default="E:/Weave-comparativa",
@@ -262,6 +277,8 @@ def main(argv=None):
             return cmd_cuadre(con, a.dias)
         if a.cmd == "sombra":
             return cmd_sombra(con, a.dias, a.excluir)
+        if a.cmd == "reclasificar":
+            return cmd_reclasificar(con, a.proyecto, a.clase)
         return cmd_gasto(con, a.n if a.cmd == "dias" else 0)
     finally:
         con.close()
