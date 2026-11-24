@@ -155,6 +155,22 @@ def sin_sombra(con, desde_utc, hasta_utc=None, excluir=()):
     return f[0], f[1]
 
 
+PROVEEDORES_SENSIBLES = ("anthropic",)  # los únicos permitidos para proyectos .weave-sensible
+
+
+def fugas_sensibles(con, desde_utc, hasta_utc=None):
+    """Llamadas de proyectos sensibles que salieron a otro proveedor (principal o auxiliar)."""
+    marcas = ", ".join("?" for _ in PROVEEDORES_SENSIBLES)
+    return con.execute(
+        f"""SELECT proyecto, proveedor, modelo, COALESCE(tarea_aux, 'principal') AS tarea,
+                   COUNT(*) AS llamadas, MIN(ts_utc) AS primera, MAX(ts_utc) AS ultima
+            FROM runs WHERE sensible = 1 AND proveedor NOT IN ({marcas})
+              AND ts_utc >= ? AND ts_utc < ?
+            GROUP BY proyecto, proveedor, modelo, tarea ORDER BY ultima DESC""",
+        (*PROVEEDORES_SENSIBLES, desde_utc, hasta_utc or "9999"),
+    ).fetchall()
+
+
 def gasto_proveedor(con, proveedor, desde_utc, hasta_utc=None):
     fila = con.execute(
         "SELECT COALESCE(SUM(coste_usd), 0), COUNT(*) FROM runs "

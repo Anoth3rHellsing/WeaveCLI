@@ -68,6 +68,29 @@ class TestResumen(unittest.TestCase):
         self.assertEqual(sin["excluidos"], ["weave-pruebas"])
         json.dumps(todo)  # serializable
 
+    def test_fugas_de_proyectos_sensibles(self):
+        base = {"ts_utc": "2026-11-24T19:30:00.000+00:00", "clase_tarea": "x", "proyecto": "secreto",
+                "sensible": 1}
+        registro.insertar(self.con, dict(base, proveedor="anthropic", modelo="claude-opus-5-5",
+                                         api_request_id="s1"))  # permitido
+        registro.insertar(self.con, dict(base, proveedor="nous", modelo="nous/welcome",
+                                         tarea_aux="vision", api_request_id="s2"))
+        registro.insertar(self.con, dict(base, proveedor="nous", modelo="nous/welcome",
+                                         tarea_aux="vision", api_request_id="s3"))
+        r = panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)
+        self.assertEqual(len(r["fugas"]), 1)
+        f = r["fugas"][0]
+        self.assertEqual((f["proyecto"], f["proveedor"], f["tarea"], f["llamadas"]),
+                         ("secreto", "nous", "vision", 2))
+        from weave import consulta
+        texto = consulta.texto_fugas(registro.fugas_sensibles(self.con, "2026"))
+        self.assertIn("FUGA", texto)
+        self.assertIn("secreto: 2 llamada(s) a nous/welcome (vision)", texto)
+        self.assertIsNone(consulta.texto_fugas([]))
+
+    def test_sin_fugas_si_no_hay_sensibles(self):
+        self.assertEqual(panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)["fugas"], [])
+
     def test_paquete_markdown(self):
         ruta = panel.escribir_paquete({
             "bugs": [{"donde": "panel", "gravedad": "alta", "que": "El botón no hace nada\nAl pulsar Enviar."},

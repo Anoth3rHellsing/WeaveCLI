@@ -120,9 +120,25 @@ def pedir_saldo_deepseek(clave):
         return json.load(r)
 
 
+def texto_fugas(fugas):
+    """Aviso en texto de llamadas de proyectos sensibles fuera de Anthropic, o None."""
+    if not fugas:
+        return None
+    out = ["FUGA: proyectos marcados .weave-sensible enviaron datos fuera de Anthropic:"]
+    for f in fugas:
+        destino = f["modelo"] if f["modelo"].startswith(f["proveedor"] + "/") else f"{f['proveedor']}/{f['modelo']}"
+        out.append(f"  - {f['proyecto']}: {f['llamadas']} llamada(s) a {destino} "
+                   f"({f['tarea']}), la última {f['ultima'][:16]} UTC")
+    out.append("  Usa Claude como modelo principal en esos proyectos: así la visión auxiliar también va a Claude.")
+    return "\n".join(out)
+
+
 def cmd_gasto(con, dias):
     desde = inicio_del_dia_local(dias)
     titulo = "hoy" if dias == 0 else f"desde el {desde:%d-%m-%Y}"
+    fugas = texto_fugas(_registro.fugas_sensibles(con, _iso(desde)))
+    if fugas:
+        print(fugas + "\n")
     print(f"Gasto {titulo} (hora local), por proyecto y modelo. ESTIMACIÓN.\n")
     print(tabla_gasto(_registro.gasto(con, _iso(desde))))
 

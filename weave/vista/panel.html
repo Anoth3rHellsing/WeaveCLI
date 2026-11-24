@@ -28,6 +28,8 @@ main > * { min-width: 0; }
          color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
 .aviso { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border: 1px solid var(--accent);
          padding: 10px 14px; border-radius: 10px; }
+.fuga { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
+.fuga ul { margin: 6px 0 0; padding-left: 20px; }
 section, .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
                  padding: 18px; box-shadow: var(--shadow); }
 .tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
@@ -91,6 +93,7 @@ textarea { min-height: 70px; resize: vertical; }
   </div>
 </header>
 <main>
+  <div id="fugas" class="aviso fuga oculto" role="alert"></div>
   <div id="aviso" class="aviso oculto"></div>
 
   <div class="tiles" id="tiles"></div>
@@ -163,6 +166,11 @@ function pintar() {
   const d = datos;
   $("#generado").textContent = "actualizado " + new Date(d.generado).toLocaleString("es-CO") +
     " · precios " + d.version_precios;
+  const fg = $("#fugas");
+  fg.classList.toggle("oculto", !d.fugas.length);
+  fg.innerHTML = d.fugas.length ? `<b>Fuga:</b> proyectos marcados <code>.weave-sensible</code> enviaron datos fuera de Anthropic.<ul>` +
+    d.fugas.map(f => `<li>${esc(f.proyecto)}: ${num(f.llamadas)} llamada(s) a ${esc(f.modelo.startsWith(f.proveedor + "/") ? f.modelo : f.proveedor + "/" + f.modelo)} (${esc(f.tarea)}), la última ${esc(f.ultima.slice(0, 16).replace("T", " "))} UTC</li>`).join("") +
+    `</ul>Usa Claude como modelo principal en esos proyectos: así la visión auxiliar también va a Claude.` : "";
   const av = $("#aviso");
   av.classList.toggle("oculto", !d.aviso_precios);
   av.textContent = d.aviso_precios || "";

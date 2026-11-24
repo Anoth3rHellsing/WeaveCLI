@@ -21,6 +21,14 @@ Reglas:
 
 - "Si sensible" gana siempre: un proyecto con `.weave-sensible` nunca va a
   DeepSeek.
+- **Auxiliares de Hermes (visión y demás):** no se fija
+  `auxiliary.vision.provider` en el `config.yaml` de Hermes. En `auto`, Hermes
+  usa primero el modelo principal, luego OpenRouter y luego Nous. Con Claude
+  como principal, las capturas las mira Claude; con DeepSeek, que no tiene
+  visión, van a `nous/welcome` (gratis). Eso vale para proyectos normales y
+  nunca para los sensibles, que por la regla de arriba siempre llevan Claude
+  como principal. Weave marca como **fuga** cualquier llamada de un proyecto
+  sensible que no vaya a Anthropic.
 - "Si prompt > 100k" se aplica por llamada y cuenta toda la entrada (sin caché,
   lectura y escritura). Existe porque por encima de 100k Haiku 5.5 cobra cinco
   veces más.

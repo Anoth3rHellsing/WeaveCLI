@@ -85,6 +85,7 @@ def resumen(con, excluir=(), dir_peliculas=DIR_PELICULAS, ahora=None, hoy=None):
         "sombra": {"filas": sombra, "real": real, "sombra": somb, "ahorro": real - somb,
                    "fuera": {"llamadas": fuera[0], "coste": fuera[1]}, "excluidos": list(excluir)},
         "proyectos": proyectos,
+        "fugas": [dict(f) for f in _registro.fugas_sensibles(con, desde_semana)],
         "paquetes": len(list(DIR_BUGS.glob("paquete-*.md"))) if DIR_BUGS.exists() else 0,
     }
 
