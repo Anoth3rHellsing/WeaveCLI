@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel de Weave</title>
+<style>
+:root {
+  --bg: #f6f4ef; --card: #ffffff; --ink: #1d1c1a; --muted: #6d6a63; --line: #e4e0d6;
+  --accent: #b5482b; --good: #2f7a4b; --bad: #b23a2e; --chip: #efebe2; --shadow: 0 1px 2px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --card: #1f1e1c; --ink: #ecebe6; --muted: #a29f96; --line: #33312d;
+          --accent: #e0754f; --good: #5fbf85; --bad: #ef7a6c; --chip: #2a2926; --shadow: none; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between;
+         padding: 20px clamp(16px, 4vw, 40px) 8px; }
+h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+main { padding: 8px clamp(16px, 4vw, 40px) 48px; display: grid; gap: 22px; max-width: 1200px;
+       grid-template-columns: minmax(0, 1fr); }
+main > * { min-width: 0; }
+.meta { color: var(--muted); font-size: 13px; }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip);
+         color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.aviso { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border: 1px solid var(--accent);
+         padding: 10px 14px; border-radius: 10px; }
+section, .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+                 padding: 18px; box-shadow: var(--shadow); }
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+.tile .k { color: var(--muted); font-size: 13px; }
+.tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tile .s { color: var(--muted); font-size: 12px; }
+.pelis { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+.pelis > * { min-width: 0; }
+.peli dd { overflow-wrap: anywhere; }
+.peli h3 { margin: 0 0 2px; font-size: 16px; }
+.peli dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0; font-size: 14px; }
+.peli dt { color: var(--muted); }
+.peli dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.marco { aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; display: grid;
+         place-items: center; }
+.marco iframe { width: 100%; height: 100%; border: 0; }
+.veredicto { margin-top: 12px; font-size: 14px; }
+.tabla { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
+         font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+th:first-child, td:first-child, td.izq, th.izq { text-align: left; }
+.pos { color: var(--good); } .neg { color: var(--bad); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 99px;
+        padding: 3px 10px; font-size: 13px; cursor: pointer; }
+.chip[aria-pressed="true"] { text-decoration: line-through; color: var(--muted); }
+.nota { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+button, .boton { font: inherit; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
+                 color: var(--ink); padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-block; }
+button.prim { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+button:focus-visible, .chip:focus-visible, .boton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink);
+         width: min(680px, calc(100vw - 32px)); padding: 22px; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog h2 { font-size: 19px; }
+.bug { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; border: 1px solid var(--line);
+       border-radius: 10px; padding: 10px; margin-bottom: 10px; }
+.bug textarea { grid-column: 1 / -1; }
+label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+                          border-radius: 8px; padding: 7px 9px; width: 100%; }
+textarea { min-height: 70px; resize: vertical; }
+.valor { display: grid; gap: 8px; grid-template-columns: 1fr 90px; align-items: end; margin-bottom: 8px; }
+.oculto { display: none !important; }
+.ok { color: var(--good); font-weight: 600; }
+@media (max-width: 560px) { .bug, .valor { grid-template-columns: 1fr; } .tile .v { font-size: 22px; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Weave</h1>
+    <div class="meta">Todas las cifras de coste son <span class="badge">ESTIMACIÓN</span> · <span id="generado">cargando…</span></div>
+  </div>
+  <div class="fila">
+    <button id="btn-recargar" type="button">Actualizar</button>
+    <button id="btn-bugs" type="button">Reportar bugs</button>
+  </div>
+</header>
+<main>
+  <div id="aviso" class="aviso oculto"></div>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section id="sec-comparativa">
+    <h2>Comparativa</h2>
+    <div class="pelis" id="pelis"></div>
+    <p class="veredicto" id="veredicto"></p>
+  </section>
+
+  <section>
+    <h2>Proyectos (últimos 7 días)</h2>
+    <div class="tabla"><table id="tabla-proyectos"></table></div>
+  </section>
+
+  <section id="sec-sombra">
+    <h2>Informe sombra</h2>
+    <p class="nota" style="margin-top:-6px">Pulsa un proyecto para dejarlo fuera del informe.</p>
+    <div class="chips" id="chips"></div>
+    <div class="tabla"><table id="tabla-sombra"></table></div>
+    <p id="resumen-sombra"></p>
+    <p class="nota">Es una <b>cota</b>: reprecia los mismos tokens con el modelo sombra y supone que habría
+      acertado igual. No mide reintentos ni respuestas peores. Ahorro negativo = ahí la sombra habría salido más cara.</p>
+  </section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlg-titulo">
+  <form id="form" method="dialog">
+    <h2 id="dlg-titulo">¿Viste algún bug?</h2>
+    <p class="nota" style="margin-top:-6px">En el panel, en el informe o en las películas. Todo lo que pongas aquí
+      se guarda junto, en un solo paquete.</p>
+    <div class="fila" id="pregunta">
+      <button type="button" class="prim" id="si-bugs">Sí, anotar bugs</button>
+      <button type="button" id="no-bugs">No vi ninguno</button>
+    </div>
+    <div id="cuerpo" class="oculto">
+      <div id="lista-bugs"></div>
+      <button type="button" id="mas-bug">+ Otro bug</button>
+      <h3 style="font-size:15px;margin:18px 0 8px">Calidad de las películas</h3>
+      <div id="valoraciones"></div>
+      <label>¿Cuál te gustó más?<select id="preferida"></select></label>
+      <label style="margin-top:10px">Notas<textarea id="notas" placeholder="Opcional"></textarea></label>
+      <div class="fila" style="margin-top:16px;justify-content:flex-end">
+        <button type="button" id="cancelar">Cancelar</button>
+        <button type="button" class="prim" id="enviar">Enviar paquete</button>
+      </div>
+    </div>
+    <p id="enviado" class="ok oculto" role="status"></p>
+  </form>
+</dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const usd = n => n == null ? "—" : (Math.abs(n) < 0.01 && n !== 0 ? n.toFixed(4) : n.toFixed(n < 1 ? 4 : 2)) + " $";
+const num = n => n == null ? "—" : Number(n).toLocaleString("es-CO");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let excluidos = new Set(["weave-pruebas"]);
+let datos = null;
+let preguntado = false;
+
+async function cargar() {
+  const q = excluidos.size ? "?excluir=" + encodeURIComponent([...excluidos].join(",")) : "";
+  const r = await fetch("/api/resumen" + q);
+  datos = await r.json();
+  pintar();
+  if (!preguntado) { preguntado = true; setTimeout(abrirDialogo, 600); }
+}
+
+function pintar() {
+  const d = datos;
+  $("#generado").textContent = "actualizado " + new Date(d.generado).toLocaleString("es-CO") +
+    " · precios " + d.version_precios;
+  const av = $("#aviso");
+  av.classList.toggle("oculto", !d.aviso_precios);
+  av.textContent = d.aviso_precios || "";
+
+  $("#tiles").innerHTML = [
+    ["Hoy", usd(d.hoy.total), d.hoy.filas.reduce((a, r) => a + r.llamadas, 0) + " llamadas"],
+    ["Últimos 7 días", usd(d.semana.total), "todos los proyectos"],
+    ["Saldo DeepSeek", d.saldo ? usd(d.saldo.total) : "—", d.saldo ? "lectura " + d.saldo.ts.slice(0, 16).replace("T", " ") + " UTC" : "python -m weave saldo"],
+    ["Paquetes de bugs", d.paquetes, "en bugs/"],
+  ].map(([k, v, s]) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${esc(s)}</div></div>`).join("");
+
+  const pelis = d.proyectos.filter(p => p.pelicula);
+  $("#sec-comparativa").classList.toggle("oculto", pelis.length === 0);
+  $("#pelis").innerHTML = pelis.map(p => `
+    <div class="card peli">
+      <h3>${esc(p.proyecto)}</h3>
+      <div class="meta">${esc(p.modelos)}</div>
+      <dl>
+        <dt>Coste</dt><dd><b>${usd(p.coste)}</b></dd>
+        <dt>Llamadas</dt><dd>${num(p.llamadas)}</dd>
+        <dt>Tokens de entrada (sin caché)</dt><dd>${num(p.entrada)}</dd>
+        <dt>Leídos de caché</dt><dd>${num(p.cache_lect)} (${p.acierto_cache == null ? "—" : Math.round(p.acierto_cache * 100) + " %"})</dd>
+        <dt>Salida (de ella, razonamiento)</dt><dd>${num(p.salida)} (${num(p.razon)})</dd>
+        <dt>Duración</dt><dd>${p.minutos} min</dd>
+      </dl>
+      <div class="marco" data-src="/peli/${encodeURIComponent(p.proyecto)}">
+        <button type="button" class="ver">Cargar película aquí</button>
+      </div>
+      <p class="fila" style="margin:10px 0 0"><a class="boton" target="_blank" href="/peli/${encodeURIComponent(p.proyecto)}">Abrir en pestaña nueva</a></p>
+    </div>`).join("");
+  document.querySelectorAll(".marco .ver").forEach(b => b.onclick = () => {
+    const m = b.parentElement; m.innerHTML = `<iframe src="${m.dataset.src}" title="Película" allow="autoplay"></iframe>`;
+  });
+  if (pelis.length >= 2) {
+    const [a, b] = [...pelis].sort((x, y) => x.coste - y.coste);
+    $("#veredicto").innerHTML = `<b>${esc(a.proyecto)}</b> costó ${usd(a.coste)}; <b>${esc(b.proyecto)}</b>, ${usd(b.coste)}` +
+      (a.coste > 0 ? ` (${(b.coste / a.coste).toFixed(1)} veces más).` : ".") + " La calidad la juzgas tú: valórala en «Reportar bugs».";
+  } else $("#veredicto").textContent = "";
+
+  $("#tabla-proyectos").innerHTML = `<thead><tr><th>Proyecto</th><th class="izq">Modelos</th><th>Tareas</th><th>Llamadas</th><th>Coste</th><th>Sombra</th></tr></thead><tbody>` +
+    d.proyectos.map(p => `<tr><td>${esc(p.proyecto)}</td><td class="izq">${esc(p.modelos)}</td><td>${num(p.tareas)}</td><td>${num(p.llamadas)}</td><td>${usd(p.coste)}</td><td>${usd(p.coste_sombra)}</td></tr>`).join("") + "</tbody>";
+
+  $("#chips").innerHTML = d.proyectos.map(p => p.proyecto).concat([...excluidos].filter(x => !d.proyectos.some(p => p.proyecto === x)))
+    .map(n => `<button type="button" class="chip" aria-pressed="${excluidos.has(n)}" data-p="${esc(n)}">${esc(n)}</button>`).join("");
+  document.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+    const n = c.dataset.p; excluidos.has(n) ? excluidos.delete(n) : excluidos.add(n); cargar();
+  });
+
+  const s = d.sombra;
+  $("#tabla-sombra").innerHTML = s.filas.length ? `<thead><tr><th>Clase</th><th>Tareas</th><th>Llamadas</th><th>Real</th><th>Sombra</th><th>Ahorro</th><th class="izq">Sombra elige</th></tr></thead><tbody>` +
+    s.filas.map(r => { const ah = r.real - r.sombra; return `<tr><td>${esc(r.clase_tarea)}</td><td>${num(r.tareas)}</td><td>${num(r.llamadas)}</td><td>${usd(r.real)}</td><td>${usd(r.sombra)}</td><td class="${ah >= 0 ? "pos" : "neg"}">${ah >= 0 ? "+" : ""}${usd(ah)}</td><td class="izq">${esc(r.elecciones)}</td></tr>`; }).join("") + "</tbody>"
+    : `<tbody><tr><td>Sin llamadas clasificadas con estos filtros.</td></tr></tbody>`;
+  const pct = s.real ? ` (${(s.ahorro / s.real * 100).toFixed(1)} % del real)` : "";
+  $("#resumen-sombra").innerHTML = `Real <b>${usd(s.real)}</b> · Sombra <b>${usd(s.sombra)}</b> · La sombra habría ahorrado <b class="${s.ahorro >= 0 ? "pos" : "neg"}">${s.ahorro >= 0 ? "+" : ""}${usd(s.ahorro)}</b>${pct}.` +
+    (s.fuera.llamadas ? ` Fuera del informe: ${s.fuera.llamadas} llamada(s) sin clasificar o sin precio (${usd(s.fuera.coste)}).` : "");
+}
+
+/* ---------- diálogo de bugs ---------- */
+const dlg = $("#dlg");
+function filaBug() {
+  const pelis = (datos?.proyectos || []).filter(p => p.pelicula).map(p => "película " + p.proyecto);
+  const div = document.createElement("div");
+  div.className = "bug";
+  div.innerHTML = `
+    <label>Dónde<select class="donde">${["panel", "informe sombra", "comparativa", ...pelis, "otro"].map(o => `<option>${esc(o)}</option>`).join("")}</select></label>
+    <label>Gravedad<select class="gravedad"><option>baja</option><option selected>media</option><option>alta</option></select></label>
+    <textarea class="que" aria-label="Qué pasó" placeholder="Qué pasó y cómo verlo. La primera línea es el título."></textarea>`;
+  $("#lista-bugs").append(div);
+  div.querySelector("textarea").focus();
+}
+function abrirDialogo() {
+  if (dlg.open) return;
+  $("#pregunta").classList.remove("oculto");
+  $("#cuerpo").classList.add("oculto");
+  $("#enviado").classList.add("oculto");
+  $("#lista-bugs").innerHTML = "";
+  const pelis = (datos?.proyectos || []).filter(p => p.pelicula);
+  $("#valoraciones").innerHTML = pelis.length ? pelis.map(p => `
+    <div class="valor" data-p="${esc(p.proyecto)}">
+      <label>${esc(p.proyecto)}<input class="coment" placeholder="Qué tal se ve, suena y se mueve"></label>
+      <label>Nota<select class="nota-p"><option value="">—</option>${[1,2,3,4,5].map(n => `<option>${n}</option>`).join("")}</select></label>
+    </div>`).join("") : `<p class="nota">Aún no hay películas que valorar.</p>`;
+  $("#preferida").innerHTML = `<option value="">—</option>` + pelis.map(p => `<option>${esc(p.proyecto)}</option>`).join("") + `<option>empate</option>`;
+  dlg.showModal();
+}
+$("#btn-bugs").onclick = abrirDialogo;
+$("#btn-recargar").onclick = cargar;
+$("#si-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); filaBug(); };
+$("#no-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); $("#dlg-titulo").textContent = "Sin bugs · ¿y la calidad?"; };
+$("#mas-bug").onclick = filaBug;
+$("#cancelar").onclick = () => dlg.close();
+$("#enviar").onclick = async () => {
+  const bugs = [...document.querySelectorAll(".bug")].map(b => ({
+    donde: b.querySelector(".donde").value, gravedad: b.querySelector(".gravedad").value, que: b.querySelector(".que").value }));
+  const valoraciones = {};
+  document.querySelectorAll(".valor").forEach(v => valoraciones[v.dataset.p] = {
+    nota: v.querySelector(".nota-p").value, comentario: v.querySelector(".coment").value });
+  const r = await fetch("/api/paquete", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bugs, valoraciones, preferida: $("#preferida").value, notas: $("#notas").value }) });
+  const j = await r.json();
+  $("#cuerpo").classList.add("oculto");
+  const ok = $("#enviado");
+  ok.classList.remove("oculto");
+  ok.textContent = j.ok ? `Guardado en ${j.paquete}. Ya puedes cerrar; Claude lo lee de ahí.` : "No se pudo guardar: " + (j.error || r.status);
+  setTimeout(() => { dlg.close(); $("#dlg-titulo").textContent = "¿Viste algún bug?"; cargar(); }, 2500);
+};
+cargar();
+</script>
+</body>
+</html>

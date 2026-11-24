@@ -66,5 +66,6 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Prueba de un proveedor: `hermes -z "hola" --provider deepseek -m deepseek-flash --reasoning none --ignore-rules --usage-file muestras\uso.json`
 - Plugin: `weave/hermes_plugin` (`weave-registro`), enlazado como plugin de usuario de Hermes; escribe en `data/weave.db`.
 - Gasto: `python -m weave hoy` · `python -m weave dias 7` · `python -m weave saldo` · `python -m weave cuadre` · `python -m weave sombra`
+- Panel: `python -m weave panel` → http://127.0.0.1:8765 (los bugs que envía el usuario quedan en `bugs/paquete-*.md`)
 - Recargar el plugin tras cambiar su código: `hermes gateway restart`
 - Pruebas con Hermes en `-z` (aprueba todo solo): siempre en un clon del repo, nunca en `E:\Weave`. Nunca con DeepSeek en un proyecto `.weave-sensible`.
