@@ -1,0 +1,290 @@
+# Weave — plan de arranque
+
+Escrito el 24 de noviembre de 2026. "Weave" es nombre provisional, tomado de la
+carpeta. Es un proyecto de prueba: el objetivo de este plan es llegar rápido a
+algo que mida ahorro real, no construir las diez piezas de la idea original.
+
+El porqué de cada decisión está en `docs/investigacion.md`.
+
+## Decisiones ya tomadas
+
+- **Base:** Hermes Agent, sin fork. Se extiende con plugins y configuración.
+- **Instrucciones:** Markdown. `AGENTS.md` es la fuente; `CLAUDE.md` solo lo importa.
+- **Enrutado:** reglas simples más escalada cuando fallan los tests. Sin
+  predictor de dificultad.
+- **Esfuerzo:** fijo por tipo de tarea, nunca cambia a mitad de conversación.
+- **Debate entre modelos:** último recurso, después de que fallen el intento
+  barato y la escalada.
+- **Interfaz visual:** panel web con canvas. La terminal es solo para desarrollo.
+- **Ponytail:** se prueba con medición propia antes de adoptarlo.
+- **Un solo agente por defecto.** El paralelismo queda aparcado.
+
+## Los cuatro principios de ahorro
+
+1. **Prefijo estable.** Herramientas, system prompt e instrucciones no cambian
+   dentro de una conversación, para que la caché acierte.
+2. **Salida corta.** Ediciones por diff, resúmenes breves de subagentes, salida
+   de tests filtrada a los fallos.
+3. **Barato primero.** El modelo barato intenta; se escala solo con tests rojos.
+4. **Un agente.** Más agentes compran tiempo, no ahorro.
+
+## Estructura prevista
+
+```
+Weave/
+  AGENTS.md            reglas para todos los agentes
+  CLAUDE.md            una línea: @AGENTS.md
+  PLAN.md              este archivo
+  Instructions/
+    precios.yaml       tabla de precios con fecha de verificación
+    enrutado.md        clases de tarea -> modelo -> esfuerzo
+    horarios.yaml      tareas programadas (fase 4)
+  weave/               plugin (Python, librería estándar)
+  tests/
+  bench/               banco de tareas propio
+  data/                weave.db (ignorado por git)
+  docs/investigacion.md
+```
+
+---
+
+## Fase 0 — Preparar el terreno
+
+Objetivo: Hermes corriendo con los dos proveedores y un repositorio limpio.
+
+- [x] Confirmar cómo corre Hermes Agent en esta máquina. Según la
+      documentación, Windows nativo está soportado sin WSL (y aquí WSL no está
+      instalado). Datos en `%LOCALAPPDATA%\hermes\`. Ver "Notas".
+- [ ] Instalar Hermes y **fijar la versión**: v0.23.4, commit
+      `8fc0374447313e276f6b9a2764bfc750190c966a` (el instalador no acepta
+      etiqueta, sí `-Commit`). Desactivar avisos con
+      `hermes config set updates.check false`. No usar `hermes update` a ciegas.
+- [ ] Configurar `ANTHROPIC_API_KEY` y `DEEPSEEK_API_KEY` como variables de
+      entorno. En DeepSeek, cargar un saldo prepago pequeño: sirve de tope duro.
+- [ ] Hacer una llamada de prueba a cada proveedor desde Hermes y guardar la
+      respuesta cruda, para ver qué campos de uso devuelve cada uno.
+- [ ] `git init`, `.gitignore` con `data/`, `.env` y cachés.
+- [x] Crear `Instructions/precios.yaml` con la tabla del final de este archivo,
+      revisándola contra las páginas oficiales. Revisada el 24-11-2026: la
+      tabla coincide. Se añadió la escritura de caché de 1 hora. Lo leen
+      `weave/precios.py` y `tests/test_precios.py`.
+
+Hecho cuando: una pregunta trivial funciona con Claude y con DeepSeek, y hay un
+primer commit.
+
+## Fase 1 — Registro y contador
+
+Objetivo: saber cuánto cuesta cada llamada. Es la pieza central; todo lo demás
+son vistas o reglas sobre estos datos.
+
+- [ ] Plugin mínimo de Hermes en `weave/` que se engancha a cada respuesta del
+      modelo. (Los plugins se descubren en `~/.hermes/plugins/`.)
+- [ ] Base `data/weave.db` con la tabla `runs` (esquema abajo).
+- [ ] Función de coste: tokens por precio de `precios.yaml`, con tres casos
+      especiales: lectura y escritura de caché, hora pico de DeepSeek, y el
+      escalón de Haiku 5.5 por encima de 100k tokens de prompt.
+- [ ] Comando de consulta: gasto de hoy, por proyecto y por modelo.
+- [ ] Tests de la función de coste con casos calculados a mano.
+- [ ] Aviso cuando `precios.yaml` lleve más de 30 días sin verificarse.
+
+Hecho cuando: tras una sesión de trabajo normal, el total del registro cuadra
+con la diferencia de saldo de DeepSeek (`GET /user/balance`) dentro de un margen
+razonable.
+
+```sql
+CREATE TABLE runs (
+  id                 INTEGER PRIMARY KEY,
+  ts_utc             TEXT NOT NULL,
+  proyecto           TEXT NOT NULL,
+  tarjeta            TEXT,
+  clase_tarea        TEXT NOT NULL,
+  proveedor          TEXT NOT NULL,
+  modelo             TEXT NOT NULL,
+  esfuerzo           TEXT,
+  tokens_entrada     INTEGER,
+  tokens_cache_escr  INTEGER,
+  tokens_cache_lect  INTEGER,
+  tokens_salida      INTEGER,
+  tokens_razon       INTEGER,
+  coste_usd          REAL,
+  version_precios    TEXT,
+  hora_pico          INTEGER,
+  tests_ok           INTEGER,
+  reintentos         INTEGER DEFAULT 0,
+  escalada_de        INTEGER REFERENCES runs(id),
+  eleccion_sombra    TEXT,
+  duracion_s         REAL,
+  sensible           INTEGER DEFAULT 0
+);
+```
+
+## Fase 2 — Una semana en modo sombra
+
+Objetivo: tener una línea base antes de cambiar nada.
+
+- [ ] Clasificador por reglas que asigna `clase_tarea` (tabla de enrutado abajo).
+- [ ] El enrutador **solo anota** en `eleccion_sombra` lo que habría elegido.
+      El trabajo se sigue haciendo como siempre.
+- [ ] Usarlo una semana en trabajo real.
+- [ ] Informe: gasto real contra gasto que habría tenido la elección sombra.
+
+Hecho cuando: hay un número de "cuánto habría ahorrado" con al menos unas
+decenas de tareas registradas. Si el número es pequeño, repensar antes de seguir.
+
+## Fase 3 — Enrutado real con escalada por tests
+
+- [ ] Activar el enrutado por reglas en la frontera de cada tarea (nunca a
+      mitad de una conversación: se pierde la caché).
+- [ ] Escalada: si los tests fallan, se pasa el mismo plan y el registro del
+      fallo al modelo siguiente. Se anota en `escalada_de`.
+- [ ] Regla de dos ejes: si el modelo no se esforzó (saltó archivos, no corrió
+      tests), sube el esfuerzo; si no sabía, cambia de modelo.
+- [ ] En DeepSeek, fijar siempre `thinking` y `reasoning_effort` de forma
+      explícita: por defecto razona en alto hasta para tareas triviales.
+- [ ] Respetar la marca `sensible`: esas tareas no salen a DeepSeek.
+- [ ] Tasa de éxito por (clase, modelo, esfuerzo) con conteo suavizado:
+      (éxitos + 1) / (intentos + 2).
+
+Hecho cuando: el gasto semanal baja respecto a la fase 2 sin que suban los
+reintentos.
+
+### Tabla de enrutado de partida
+
+| Clase de tarea | Modelo | Esfuerzo |
+|---|---|---|
+| Clasificar, extraer, titular, mensajes de commit | Haiku 5.5, o DeepSeek Flash sin razonamiento | `low` |
+| Exploración y búsqueda | Haiku 5.5 o DeepSeek Flash | `low` a `medium` |
+| Ediciones mecánicas, código desde un plan, arreglos con tests | DeepSeek V4-Pro o Sonnet 5.5 | `medium` |
+| Bucle principal de trabajo | Sonnet 5.5 u Opus 5.5 | `medium` |
+| Depuración difícil, arquitectura | Opus 5.5 | `high` |
+
+Haiku 5.5 se usa solo con prompts de hasta 100k tokens; por encima, DeepSeek
+Flash. Es una tabla inicial: los conteos de la fase 3 la corrigen.
+
+## Fase 4 — Cola, presupuestos y horarios
+
+- [ ] Presupuesto por tarjeta: tope en dólares y tope de turnos. Al llegar, el
+      agente para y pregunta.
+- [ ] Cola ordenada por afinidad de caché: las tareas del mismo proyecto y
+      mismas herramientas van seguidas.
+- [ ] La cola conoce la hora UTC y no suelta trabajo de DeepSeek en hora pico.
+- [ ] `Instructions/horarios.yaml` (tarea, modelo, cron, prompt) compilado a
+      jobs de cron de Hermes. Es convención propia, no un estándar.
+- [ ] Usar el kanban que Hermes ya trae en vez de construir uno.
+- [ ] Estimación previa de una cola: rango bajo, típico y alto, nunca una cifra.
+
+Horas pico de DeepSeek en hora de Bogotá (tarifa doble): domingo a jueves de
+20:00 a 23:00, y lunes a viernes de 01:00 a 05:00. El día laboral es valle.
+
+## Fase 5 — Banco de pruebas y ponytail
+
+- [ ] Reunir en `bench/` entre 20 y 30 tareas reales ya resueltas, con sus tests.
+- [ ] Corredor que ejecuta el banco con una configuración y guarda los resultados.
+- [ ] Probar ponytail en tres brazos: sin reglas, con reglas en Claude, con
+      reglas en DeepSeek. Varias ejecuciones por brazo.
+- [ ] Decidir por ruta dónde queda activo.
+
+Hasta terminar esta prueba, **no copiar reglas de ponytail en `AGENTS.md`**:
+contaminaría el brazo de control. No existe ninguna medición publicada de
+ponytail en DeepSeek ni en Hermes; esta sería la primera.
+
+## Fase 6 — Panel web y tutorial
+
+- [ ] Panel local que lee `data/weave.db`: gasto en vivo, proyectos, progreso,
+      cola y tablero.
+- [ ] Fondo de caracteres en canvas que reacciona al mouse.
+- [ ] Progreso calculado sobre tareas verificadas por tests, no sobre lo que
+      el agente dice haber terminado.
+- [ ] Tutorial guiado de "crea tu primer proyecto" con el coste visible.
+
+## Aparcado a propósito
+
+No se empieza nada de esto hasta que las fases 1 a 3 demuestren ahorro:
+
+- **Tarjetas de acceso exclusivo.** No resuelven nada mientras no haya dos
+  agentes a la vez sobre el mismo repositorio.
+- **Worktree por agente y cola de integración.**
+- **Evaluador de QA con modelo.** Antes van las puertas fijas (tests, linter).
+- **Debate entre modelos.**
+- **Animación en terminal.**
+
+---
+
+## Datos de partida: precios
+
+Leídos de la documentación oficial el 24 de noviembre de 2026. USD por millón
+de tokens. Verificar antes de usar.
+
+| Modelo | Entrada | Lectura de caché | Salida |
+|---|---|---|---|
+| Claude Fable 5.2 | 8.00 | 0.20 | 40.00 |
+| Claude Opus 5.5 | 4.00 | 0.20 | 20.00 |
+| Claude Sonnet 5.5 | 2.00 | 0.10 | 10.00 |
+| Claude Haiku 5.5, prompt hasta 100k | 0.10 | 0.01 | 0.50 |
+| Claude Haiku 5.5, prompt sobre 100k | 0.50 | 0.05 | 2.50 |
+| `deepseek-v4-pro`, valle | 0.66 | 0.022 | 1.98 |
+| `deepseek-v4-pro`, pico | 1.32 | 0.044 | 3.96 |
+| `deepseek-flash`, valle | 0.15 | 0.003 | 0.60 |
+| `deepseek-flash`, pico | 0.30 | 0.006 | 1.20 |
+
+- Escritura de caché en Claude: 1.25 veces la entrada (5 minutos) o 2 veces (1 hora).
+- Pico de DeepSeek: 01:00–04:00 y 06:00–10:00 UTC, lunes a viernes.
+- Páginas: https://platform.claude.com/en/docs/about-claude/pricing y
+  https://api-docs.deepseek.com/quick_start/pricing
+
+## Pendientes por verificar
+
+- ~~Si Hermes corre en Windows nativo o necesita WSL.~~ Nativo, según la doc.
+- ~~Qué hooks ofrece la API de plugins para capturar el uso.~~ `post_api_request`
+  (ver "Notas"). Falta: qué claves trae su diccionario `usage`.
+- ~~Si el kanban de Hermes guarda tokens o coste por tarea.~~ No, según la doc.
+- Si `post_api_request` se dispara dentro de subagentes y de jobs de cron.
+- Cómo pasa Hermes `thinking` y `reasoning_effort` a DeepSeek (la doc no lo dice).
+- Los `id_api` de Claude en `precios.yaml` (la página de precios no los da).
+- La sintaxis del cambio de esfuerzo por mensaje en Claude.
+- Si Antigravity puede bloquear ediciones con sus hooks.
+
+## Primera sesión sugerida
+
+Abrir esta carpeta con Claude Code y pedir:
+
+> Lee PLAN.md. Trabaja la fase 0: averigua en la documentación oficial cómo
+> instalar Hermes Agent en esta máquina y dame los pasos antes de ejecutar nada.
+
+## Notas
+
+### 24-11-2026, fase 0: lo que dice la documentación de Hermes
+
+Fuentes: páginas de instalación, Windows nativo, actualización, plugins,
+hooks, almacenamiento de sesiones y API server en
+https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
+
+- **Windows nativo:** soportado. Instalador CLI en PowerShell:
+  `iex (irm https://hermes-agent.nousresearch.com/install.ps1)`, que acepta
+  `-Commit`, `-HermesHome`, `-SkipBrowser` y `-NonInteractive`. El instalador
+  trae su propio `uv` y su Python (3.14). El Python 3.15 de esta máquina no se
+  usa para Hermes. Los comandos de shell del agente van por Git Bash.
+- **Claves:** la doc indica `%LOCALAPPDATA%\hermes\.env`, que queda fuera del
+  repo, y desaconseja ponerlas en variables de usuario de Windows. Esto choca
+  con la letra de `AGENTS.md` ("variables de entorno, nunca en archivos").
+  **Decisión pendiente del usuario.**
+- **Plugins:** se descubren en `~/.hermes/plugins/`, en `.hermes/plugins/`
+  del proyecto o por entry point de pip. Llevan `plugin.yaml` y `__init__.py`
+  con `register(ctx)`, y se activan con `hermes plugins enable <nombre>`.
+- **Fase 1, menos trabajo del previsto:** el hook `post_api_request` recibe
+  `model`, `response_model`, `provider`, `base_url`, `usage` y `response`.
+  Además, `state.db` (SQLite de Hermes) ya guarda por sesión `input_tokens`,
+  `output_tokens`, `cache_read_tokens`, `cache_write_tokens`,
+  `reasoning_tokens`, `estimated_cost_usd` y `actual_cost_usd`, y tiene una
+  tabla `session_model_usage`. Plan para la fase 1: usar el hook por llamada y
+  cuadrar contra `state.db` antes de escribir una función de coste propia.
+- **DeepSeek:** `thinking` está activo por defecto y `reasoning_effort` vale
+  `high` por defecto. Se apaga con `"thinking": {"type": "disabled"}` o con
+  `reasoning_effort: "none"`. `usage` trae `prompt_cache_hit_tokens`,
+  `prompt_cache_miss_tokens` y `completion_tokens_details.reasoning_tokens`.
+  `GET /user/balance` devuelve `balance_infos[].total_balance`, que es texto.
+- **YAML sin dependencias:** `precios.yaml` usa un subconjunto plano que lee
+  `weave/precios.py`. Si algún día hace falta YAML completo, hay que preguntar
+  antes de añadir PyYAML.
+- **Esquema `runs` (fase 1):** separar `tokens_cache_escr` en 5 min y 1 h, y
+  añadir `sesion_id` y `version_hermes`.

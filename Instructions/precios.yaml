@@ -1,0 +1,97 @@
+# Precios en USD por millón de tokens. Única fuente de precios de Weave.
+# Formato: YAML plano de dos niveles (clave: valor), sin listas ni anclas,
+# para leerlo con weave/precios.py sin dependencias.
+#
+# Cada coste que Weave muestre a partir de esta tabla es una ESTIMACIÓN.
+
+version: 2026-11-24
+verificado: 2026-11-24
+fuente_anthropic: https://platform.claude.com/docs/en/about-claude/pricing
+fuente_deepseek: https://api-docs.deepseek.com/quick_start/pricing
+
+# Hora pico de DeepSeek (tarifa doble), en UTC, lunes a viernes,
+# salvo festivos chinos. El resto del tiempo es valle.
+deepseek_pico_utc: 01:00-04:00,06:00-10:00
+deepseek_pico_dias: lun-vie
+
+# Claude: la escritura de caché cuesta 1.25x la entrada (5 min) o 2x (1 hora).
+# id_api queda vacío hasta confirmarlo con una respuesta real (fase 0).
+
+fable-5.2:
+  proveedor: anthropic
+  nombre: Claude Fable 5.2
+  id_api:
+  entrada: 8.00
+  cache_escr_5m: 10.00
+  cache_escr_1h: 16.00
+  cache_lect: 0.20
+  salida: 40.00
+
+opus-5.5:
+  proveedor: anthropic
+  nombre: Claude Opus 5.5
+  id_api:
+  entrada: 4.00
+  cache_escr_5m: 5.00
+  cache_escr_1h: 8.00
+  cache_lect: 0.20
+  salida: 20.00
+
+sonnet-5.5:
+  proveedor: anthropic
+  nombre: Claude Sonnet 5.5
+  id_api:
+  entrada: 2.00
+  cache_escr_5m: 2.50
+  cache_escr_1h: 4.00
+  cache_lect: 0.10
+  salida: 10.00
+
+# Haiku 5.5 tiene dos escalones. El umbral cuenta TODA la entrada de la
+# petición (normal + lectura y escritura de caché) y se aplica por petición.
+haiku-5.5:
+  proveedor: anthropic
+  nombre: Claude Haiku 5.5, prompt hasta 100k
+  id_api:
+  prompt_max: 100000
+  entrada: 0.10
+  cache_escr_5m: 0.125
+  cache_escr_1h: 0.20
+  cache_lect: 0.01
+  salida: 0.50
+
+haiku-5.5-largo:
+  proveedor: anthropic
+  nombre: Claude Haiku 5.5, prompt sobre 100k
+  id_api:
+  prompt_min: 100001
+  entrada: 0.50
+  cache_escr_5m: 0.625
+  cache_escr_1h: 1.00
+  cache_lect: 0.05
+  salida: 2.50
+
+# DeepSeek: "entrada" es fallo de caché. El razonamiento se cobra como salida.
+# Sin escritura de caché aparte.
+
+deepseek-flash:
+  proveedor: deepseek
+  nombre: DeepSeek Flash (DeepSeek-V4.1-Flash-1017)
+  id_api: deepseek-flash
+  entrada: 0.15
+  cache_lect: 0.003
+  salida: 0.60
+  entrada_pico: 0.30
+  cache_lect_pico: 0.006
+  salida_pico: 1.20
+
+deepseek-v4-pro:
+  proveedor: deepseek
+  nombre: DeepSeek V4 Pro (DeepSeek-V4-Pro-0813)
+  id_api: deepseek-v4-pro
+  entrada: 0.66
+  cache_lect: 0.022
+  salida: 1.98
+  entrada_pico: 1.32
+  cache_lect_pico: 0.044
+  salida_pico: 3.96

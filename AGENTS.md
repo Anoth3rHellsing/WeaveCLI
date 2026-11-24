@@ -1,0 +1,64 @@
+# Weave — instrucciones para agentes
+
+Este archivo lo leen Claude Code (vía `CLAUDE.md`), Antigravity y Hermes Agent.
+Es la única fuente de reglas del proyecto. Mantenlo corto: todo lo que está aquí
+se paga en cada sesión.
+
+## Qué es
+
+Weave es un proyecto de prueba: una capa de orquestación sobre Hermes Agent
+(Nous Research) que reparte tareas entre modelos de Claude y DeepSeek gastando
+los menos tokens posibles. No es un fork de Hermes: es configuración, plugins
+y, más adelante, un panel web.
+
+## Antes de trabajar
+
+1. Lee `PLAN.md` y busca la **fase activa** (la primera con casillas sin marcar).
+2. Trabaja solo dentro de esa fase. Si algo de una fase posterior parece
+   necesario, anótalo en "Notas" de `PLAN.md` y sigue.
+3. `docs/investigacion.md` es el informe de fondo (unas 8,000 palabras). No lo
+   cargues entero: ábrelo solo cuando necesites el porqué de una decisión.
+
+## Reglas
+
+- **No se toca el núcleo de Hermes.** Todo va como plugin, configuración o
+  envoltorio. Si una tarea parece exigir modificar Hermes, para y pregunta.
+- **Python con librería estándar** (`sqlite3`, `json`, `pathlib`, `unittest`).
+  No añadas dependencias sin preguntar antes.
+- **Markdown para toda la documentación e instrucciones.** HTML solo como vista
+  generada para personas, nunca como fuente.
+- **Secretos fuera del repositorio.** Las claves (`ANTHROPIC_API_KEY`,
+  `DEEPSEEK_API_KEY`) viven en variables de entorno. Nunca en archivos, logs ni
+  commits.
+- **Nada marcado como sensible sale a DeepSeek.** Si un proyecto o carpeta
+  lleva la marca `sensible`, solo se usa Claude.
+- **Cada tarea se cierra con tests.** Sin test que pase, la casilla no se marca.
+- **Commits pequeños**, uno por paso que funciona, con mensaje en español que
+  diga qué cambió y por qué.
+- **No inventes precios ni nombres de modelo.** Salen de
+  `Instructions/precios.yaml`; si falta un dato, dilo.
+- **El coste que se muestra es una estimación** y se etiqueta así siempre.
+
+## Al terminar cada tarea
+
+Cierra con tres líneas: qué hiciste, qué no comprobaste, y qué riesgo queda.
+Después marca la casilla correspondiente en `PLAN.md`.
+
+## Dónde está cada cosa
+
+| Ruta | Contenido |
+|---|---|
+| `PLAN.md` | Fases, casillas, decisiones y pendientes |
+| `Instructions/` | Material que se abre bajo demanda: precios, enrutado, horarios |
+| `weave/` | Código del plugin |
+| `tests/` | Tests (`unittest`) |
+| `bench/` | Banco de tareas propio para medir cambios |
+| `data/` | Base SQLite del registro. No se versiona |
+| `docs/investigacion.md` | Informe de investigación del 24 de noviembre de 2026 |
+
+Las carpetas que aún no existen se crean en la fase que las necesita.
+
+## Comandos
+
+- Tests: `python -m unittest discover -s tests -t .`
+- Plugin: todavía no existe (fase 1).

@@ -1,0 +1,25 @@
+# Base del registro y datos locales
+data/
+
+# Secretos: nunca se versionan
+.env
+.env.*
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Respuestas crudas de prueba: pueden traer cabeceras o ids de cuenta
+muestras/
+
+# Editores y sistema
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# Ajustes locales de agentes
+.claude/settings.local.json
