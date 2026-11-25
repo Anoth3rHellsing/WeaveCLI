@@ -73,14 +73,29 @@ def ahora():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+_PREPARADAS = set()
+
+
 def conectar(ruta=None):
-    con = _registro.conectar(ruta or _registro.RUTA_DB)
-    con.executescript(ESQUEMA)
-    existentes = {r[1] for r in con.execute("PRAGMA table_info(tareas)")}
-    with con:
-        for col, tipo in NUEVAS.items():
-            if col not in existentes:
-                con.execute(f"ALTER TABLE tareas ADD COLUMN {col} {tipo}")
+    """Como registro.conectar: el esquema de tareas se prepara una vez por proceso."""
+    ruta = ruta or _registro.RUTA_DB
+    con = _registro.conectar(ruta)
+    clave = None if str(ruta) == ":memory:" else str(Path(ruta).resolve())
+    if clave in _PREPARADAS:
+        return con
+    hacer = _registro._con_espera(con)
+    with _registro._CERROJO:
+        hacer(lambda: con.executescript(ESQUEMA))
+        existentes = {r[1] for r in con.execute("PRAGMA table_info(tareas)")}
+
+        def migrar():
+            with con:
+                for col, tipo in NUEVAS.items():
+                    if col not in existentes:
+                        con.execute(f"ALTER TABLE tareas ADD COLUMN {col} {tipo}")
+        hacer(migrar)
+        if clave:
+            _PREPARADAS.add(clave)
     return con
 
 

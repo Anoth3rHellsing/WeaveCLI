@@ -22,7 +22,16 @@ from weave import registro as _registro
 RAIZ = Path(__file__).resolve().parent.parent
 VISTA = Path(__file__).resolve().parent / "vista" / "panel.html"
 DIR_BUGS = RAIZ / "bugs"
-DIR_PELICULAS = Path("E:/Weave-comparativa")
+def _dir_peliculas():
+    """WEAVE_PELICULAS manda; si no, E:\\Weave-comparativa en el equipo original o ~/Weave-comparativa."""
+    import os
+    if os.environ.get("WEAVE_PELICULAS"):
+        return Path(os.environ["WEAVE_PELICULAS"])
+    original = Path("E:/Weave-comparativa")
+    return original if os.name == "nt" and original.exists() else Path.home() / "Weave-comparativa"
+
+
+DIR_PELICULAS = _dir_peliculas()
 NOMBRE_VALIDO = re.compile(r"^[\w.-]+$")
 
 

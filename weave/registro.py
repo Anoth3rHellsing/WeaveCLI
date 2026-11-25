@@ -1,6 +1,8 @@
 """Registro de llamadas en data/weave.db (SQLite, librería estándar)."""
 
 import sqlite3
+import threading
+import time
 from pathlib import Path
 
 RUTA_DB = Path(__file__).resolve().parent.parent / "data" / "weave.db"
@@ -71,19 +73,54 @@ COLUMNAS = (
 )
 
 
+_PREPARADAS = set()  # bases cuyo esquema ya se preparó en este proceso
+_CERROJO = threading.Lock()
+
+
+def _con_espera(con, intentos=20):
+    """Ejecuta `f(con)` reintentando si la base está ocupada: hay que hacerlo a mano
+    para el modo WAL y el DDL, que no siempre respetan el busy_timeout."""
+    def hacer(f):
+        for i in range(intentos):
+            try:
+                return f()
+            except sqlite3.OperationalError as e:
+                if "locked" not in str(e) and "busy" not in str(e):
+                    raise
+                time.sleep(0.05 * (i + 1))
+        return f()
+    return hacer
+
+
 def conectar(ruta=RUTA_DB):
-    if str(ruta) != ":memory:":
+    """Conexión a la base. La usan a la vez el servidor, la tarea y el plugin dentro
+    de Hermes: el modo WAL y el esquema se preparan una sola vez por proceso (hacerlo
+    en cada conexión pedía bloqueos de escritura y acababa en 'database is locked')."""
+    memoria = str(ruta) == ":memory:"
+    if not memoria:
         Path(ruta).parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(ruta), timeout=10)
+    con = sqlite3.connect(str(ruta), timeout=15)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(ESQUEMA)
-    existentes = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
-    with con:
-        for col, tipo in NUEVAS.items():
-            if col not in existentes:
-                con.execute(f"ALTER TABLE runs ADD COLUMN {col} {tipo}")
-        con.execute("CREATE INDEX IF NOT EXISTS runs_turno ON runs(turno_id)")
+    con.execute("PRAGMA busy_timeout = 15000")
+    clave = None if memoria else str(Path(ruta).resolve())
+    if clave in _PREPARADAS:
+        return con
+    hacer = _con_espera(con)
+    with _CERROJO:
+        if not memoria and hacer(lambda: con.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
+            hacer(lambda: con.execute("PRAGMA journal_mode=WAL"))
+        hacer(lambda: con.executescript(ESQUEMA))
+        existentes = {r[1] for r in con.execute("PRAGMA table_info(runs)")}
+
+        def migrar():
+            with con:
+                for col, tipo in NUEVAS.items():
+                    if col not in existentes:
+                        con.execute(f"ALTER TABLE runs ADD COLUMN {col} {tipo}")
+                con.execute("CREATE INDEX IF NOT EXISTS runs_turno ON runs(turno_id)")
+        hacer(migrar)
+        if clave:
+            _PREPARADAS.add(clave)
     return con
 
 

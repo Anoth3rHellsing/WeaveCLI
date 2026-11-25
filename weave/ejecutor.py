@@ -24,7 +24,18 @@ from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import tareas as _tareas
 
-HERMES = os.environ.get("WEAVE_HERMES") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe")
+def _hermes_por_defecto():
+    """WEAVE_HERMES manda; si no, el instalador de Windows (%LOCALAPPDATA%\\hermes\\bin) o el de
+    macOS/Linux (en el PATH o en ~/.local/bin)."""
+    if os.environ.get("WEAVE_HERMES"):
+        return os.environ["WEAVE_HERMES"]
+    if os.name == "nt":
+        return str(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe")
+    import shutil
+    return shutil.which("hermes") or str(Path.home() / ".local" / "bin" / "hermes")
+
+
+HERMES = _hermes_por_defecto()
 AUTOR = "Weave <weave@localhost>"
 JUNTAR_TEXTO_S = 0.4
 
@@ -55,7 +66,10 @@ def nota_rama(rama, base, proyecto):
             "- Deja en esta carpeta todo lo que produzcas: código, builds, ejecutables, datos. "
             "Weave lo guarda todo en la rama, también lo que esté en .gitignore.\n"
             f"- No hagas commit, push ni merge, y no cambies de rama: Weave guarda tu trabajo en {rama}.\n"
-            "- Al acabar, di qué hiciste y cómo se prueba.\n\n"
+            "- Tests obligatorios: cada cambio lleva sus tests automáticos y los dejas pasando. Ponlos donde el "
+            "proyecto ya los tenga; si no hay, en una carpeta tests/ (Python: unittest). Weave los corre solo al "
+            "terminar cada vuelta.\n"
+            "- Al acabar, di qué hiciste y el comando exacto de los tests.\n\n"
             "Encargo del usuario:\n")
 
 
@@ -146,6 +160,7 @@ class Ejecutor:
         self.hermes = hermes
         self.autor = autor
         self.procesos = {}
+        self.hilos = {}
         self.parar_pedido = set()
         self.cerrojo = threading.Lock()
 
@@ -223,40 +238,63 @@ class Ejecutor:
         return antes, despues
 
     def parar(self, tarea_id):
+        """Para la vuelta. Si Hermes aún no arrancó, la orden queda anotada y se aplica en
+        cuanto el proceso exista (ver _vuelta_con)."""
         with self.cerrojo:
             proc = self.procesos.get(tarea_id)
+            hilo = self.hilos.get(tarea_id)
             self.parar_pedido.add(tarea_id)
         if proc and proc.poll() is None:
             proc.terminate()
             return True
-        return False
+        return hilo is not None and hilo.is_alive()
 
     def trabajando(self, tarea_id):
+        """True si la tarea tiene una vuelta viva: su hilo (aunque Hermes aún no arrancó) o su proceso."""
         with self.cerrojo:
             p = self.procesos.get(tarea_id)
-        return p is not None and p.poll() is None
+            h = self.hilos.get(tarea_id)
+        return (p is not None and p.poll() is None) or (h is not None and h.is_alive())
 
     # ----- interno -----
     def _lanzar(self, tarea_id, texto, esperar):
         h = threading.Thread(target=self._vuelta, args=(tarea_id, texto), daemon=True, name=f"weave-t{tarea_id}")
+        with self.cerrojo:
+            self.hilos[tarea_id] = h
         h.start()
         if esperar:
             h.join()
 
     def _vuelta(self, tarea_id, texto):
-        con = self._con()
+        con = None
         try:
+            con = self._con()
             self._vuelta_con(con, tarea_id, texto)
-        except Exception as e:  # cualquier fallo queda visible en la tarea
-            _tareas.evento(con, tarea_id, "error", f"{type(e).__name__}: {e}")
-            _tareas.actualizar(con, tarea_id, estado="error", error=str(e))
+        except Exception as e:  # cualquier fallo, también al conectar, queda visible en la tarea
+            self._marcar_error(con, tarea_id, f"{type(e).__name__}: {e}")
         finally:
             with self.cerrojo:
                 self.procesos.pop(tarea_id, None)
+                self.hilos.pop(tarea_id, None)
                 self.parar_pedido.discard(tarea_id)
-            con.close()
+            if con is not None:
+                con.close()
 
-    def _vuelta_con(self, con, tarea_id, texto):
+    def _marcar_error(self, con, tarea_id, mensaje, intentos=10):
+        """Deja la tarea en error aunque la base esté ocupada: nunca debe quedar 'trabajando' sin vuelta."""
+        for i in range(intentos):
+            try:
+                c = con or self._con()
+                _tareas.evento(c, tarea_id, "error", mensaje)
+                _tareas.actualizar(c, tarea_id, estado="error", error=mensaje)
+                if c is not con:
+                    c.close()
+                return
+            except Exception:
+                time.sleep(0.5 * (i + 1))
+                con = None
+
+    def _vuelta_con(self, con, tarea_id, texto, automatica=False):
         t = _tareas.tarea(con, tarea_id)
         if not t["worktree"]:
             _tareas.actualizar(con, tarea_id, estado="preparando")
@@ -284,6 +322,8 @@ class Ejecutor:
                                     encoding="utf-8", errors="replace", bufsize=1, env=entorno)
             with self.cerrojo:
                 self.procesos[tarea_id] = proc
+                if tarea_id in self.parar_pedido:  # pidieron parar mientras arrancaba
+                    proc.terminate()
             try:
                 resultado = self._leer(con, tarea_id, proc)
             finally:
@@ -309,6 +349,47 @@ class Ejecutor:
         _tareas.actualizar(con, tarea_id, estado=estado, error=error, ultimo_commit=h or t["ultimo_commit"])
         if error:
             _tareas.evento(con, tarea_id, "error", error)
+        elif estado == "lista":
+            self._tests_tras_vuelta(con, tarea_id, automatica)
+
+    def comando_tests(self, con, t):
+        """El del proyecto o, si no tiene, el que se detecte en la rama (y se guarda en el proyecto)."""
+        if t["comando_tests"]:
+            return t["comando_tests"]
+        detectado = _ramas.detectar_tests(t["worktree"]) if t["worktree"] else None
+        if detectado:
+            _tareas.cambiar_tests(con, t["proyecto_id"], detectado)
+            _tareas.evento(con, t["id"], "sistema", f"Comando de tests detectado en la rama y guardado en el proyecto: {detectado}")
+        return detectado
+
+    def _tests_tras_vuelta(self, con, tarea_id, automatica):
+        """Tests obligatorios: se corren solos al acabar cada vuelta. Si no hay o están en
+        rojo, se le pide al agente que lo arregle, una sola vez por mensaje del usuario."""
+        t = _tareas.tarea(con, tarea_id)
+        comando = self.comando_tests(con, t)
+        if comando:
+            ok, salida = _ramas.correr_tests(t["worktree"], comando)
+            _tareas.actualizar(con, tarea_id, tests_ok=int(ok), tests_salida=salida)
+            _tareas.evento(con, tarea_id, "tests", ("Tests en verde" if ok else "Tests en rojo") + f" ({comando})",
+                           {"ok": ok, "salida": salida, "automatico": True})
+            if ok or automatica:
+                return
+            pedido = ("(Weave) Los tests están en rojo. Arréglalos —el código o el test, lo que esté mal— y déjalos "
+                      f"pasando. Comando: {comando}\n\nÚltimas líneas:\n{salida[-1500:]}")
+        else:
+            _tareas.actualizar(con, tarea_id, tests_ok=None)
+            if automatica:
+                _tareas.evento(con, tarea_id, "error", "La tarea sigue sin tests que Weave pueda correr.")
+                return
+            pedido = ("(Weave) No encuentro tests que pueda correr en esta rama, y son obligatorios. Escribe tests "
+                      "automáticos para lo que hiciste (Python: unittest en una carpeta tests/), córrelos y déjalos "
+                      "pasando. Termina diciendo el comando exacto.")
+        with self.cerrojo:
+            if tarea_id in self.parar_pedido:
+                return
+        _tareas.evento(con, tarea_id, "usuario", pedido, {"automatico": True})
+        _tareas.actualizar(con, tarea_id, estado="trabajando")
+        self._vuelta_con(con, tarea_id, pedido, automatica=True)
 
     def _leer(self, con, tarea_id, proc):
         """Lee la salida de Hermes hasta que termina; devuelve los datos del evento final."""

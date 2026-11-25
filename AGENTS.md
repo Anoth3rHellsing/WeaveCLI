@@ -68,4 +68,5 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Gasto: `python -m weave hoy` · `python -m weave dias 7` · `python -m weave saldo` · `python -m weave cuadre` · `python -m weave sombra` · `python -m weave reclasificar PROYECTO CLASE`
 - Panel: `python -m weave panel` → http://127.0.0.1:8765 (los bugs que envía el usuario quedan en `bugs/paquete-*.md`)
 - Recargar el plugin tras cambiar su código: `hermes gateway restart`
+- Instalar en macOS: `bash instalar/macos/instalar.sh` (`--simular` para ver qué haría)
 - Pruebas con Hermes en `-z` (aprueba todo solo): siempre en un clon del repo, nunca en `E:\Weave`. Nunca con DeepSeek en un proyecto `.weave-sensible`.

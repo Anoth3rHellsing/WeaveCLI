@@ -257,7 +257,7 @@ def main(argv=None):
     rc.add_argument("clase")
     pn = sub.add_parser("panel", help="panel web local (solo 127.0.0.1)")
     pn.add_argument("--puerto", type=int, default=8765)
-    pn.add_argument("--peliculas", default="E:/Weave-comparativa",
+    pn.add_argument("--peliculas", default=None,
                     help="carpeta con un subdirectorio por proyecto que tenga dist/pelicula.html")
     a = p.parse_args(argv)
 
@@ -265,7 +265,7 @@ def main(argv=None):
         sys.stdout.reconfigure(encoding="utf-8")
     if a.cmd == "panel":
         from weave import panel
-        return panel.servir(a.puerto, a.peliculas)
+        return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS)
     aviso = aviso_precios(_precios.leer())
     if aviso:
         print(aviso + "\n")

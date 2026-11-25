@@ -1,0 +1,3 @@
+# Los scripts de shell siempre con LF: con CRLF no funcionan en macOS ni Linux.
+*.sh text eol=lf
+*.command text eol=lf

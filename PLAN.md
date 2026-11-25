@@ -240,6 +240,33 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
 - Es el primer trozo de la fase 3 (escalada), pero manual. La automática, por
   tests en rojo, sigue pendiente.
 
+### 25-11-2026, tests obligatorios, base bloqueada e instalador de macOS
+
+- **Tests obligatorios** (pedido del usuario): la nota de la rama lo exige;
+  Weave corre los tests solo al acabar cada vuelta. Si el proyecto no tiene
+  comando, lo detecta en la rama y lo guarda. Si no hay tests o están en rojo,
+  se lo pide al agente automáticamente una vez por mensaje (los mensajes
+  automáticos aparecen como «weave»).
+- **Una tarea quedó «trabajando» sin hacer nada.** Era "database is locked":
+  cada conexión volvía a fijar el modo WAL y a crear las tablas, y con el
+  servidor, la tarea, el plugin dentro de Hermes y la app de escritorio de t5
+  leyendo a la vez, chocaban. El hilo moría al conectar, fuera del try, y nadie
+  marcaba el error. Ahora el esquema se prepara una vez por proceso, el modo WAL
+  solo se fija si falta y con reintentos, el fallo al arrancar queda en error,
+  y el servidor rescata tareas «trabajando» sin hilo vivo. Parar mientras
+  arranca también se respeta. **Pendiente:** el plugin que corre dentro de
+  Hermes sigue con el código viejo hasta un `hermes gateway restart`.
+- **Señal de vida:** mientras el modelo piensa o escribe un archivo grande sin
+  emitir eventos, la SALIDA dice cuánto lleva sin novedades y cuándo fue la
+  última llamada al modelo.
+- **Instalador de macOS** en `instalar/macos/` (y `desinstalar.sh`):
+  comprueba git, Python ≥ 3.12 y Hermes (ofrece instalarlos), enlaza el
+  plugin, crea `weave`, un `Weave.command` de doble clic y, opcional, un
+  LaunchAgent. Probado con `--simular` en Git Bash, también la rama de
+  macOS, y con tests; **sin probar en un Mac real**. Weave ya no depende de
+  rutas de Windows (`WEAVE_HERMES`, `WEAVE_PELICULAS`), y
+  `.gitattributes` obliga a LF en los `.sh`.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.

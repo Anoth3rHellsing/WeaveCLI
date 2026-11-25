@@ -60,10 +60,34 @@ def _proyecto_json(p):
     return d
 
 
+def _rescatar(con, t, ej, gracia=20):
+    """Una tarea 'trabajando' sin hilo ni proceso vivo se colgó (p. ej. murió al arrancar):
+    se marca parada para poder seguirla. La gracia cubre el instante entre marcarla y lanzar el hilo."""
+    if t["estado"] not in _tareas.ABIERTAS or ej.trabajando(t["id"]):
+        return t
+    from datetime import datetime, timezone
+    edad = (datetime.now(timezone.utc) - datetime.fromisoformat(t["actualizada"])).total_seconds()
+    if edad < gracia:
+        return t
+    msg = "La vuelta se cortó sin terminar: no hay ningún proceso trabajando en ella. Escribe de nuevo para continuar."
+    _tareas.actualizar(con, t["id"], estado="parada", error=msg)
+    _tareas.evento(con, t["id"], "error", msg)
+    return _tareas.tarea(con, t["id"])
+
+
 def _tarea_json(con, t, ej):
+    if t["estado"] in _tareas.ABIERTAS:
+        t = _rescatar(con, _tareas.tarea(con, t["id"]), ej)
     d = dict(t)
-    d.update(_tareas.coste(con, _tareas.sesiones(t)))
+    ses = _tareas.sesiones(t)
+    d.update(_tareas.coste(con, ses))
     d["trabajando"] = ej.trabajando(t["id"])
+    d["ultima_llamada"] = None
+    if ses:
+        marcas = ", ".join("?" for _ in ses)
+        f = con.execute(f"SELECT MAX(ts_utc) FROM runs WHERE sesion_id IN ({marcas}) OR sesion_madre IN ({marcas})",
+                        (*ses, *ses)).fetchone()
+        d["ultima_llamada"] = f[0]
     return d
 
 
@@ -339,9 +363,11 @@ class Manejador(BaseHTTPRequestHandler):
     def api_tests(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
         self._revisable(t)
-        if not t["comando_tests"]:
-            raise ErrorUsuario("El proyecto no tiene comando de tests: ponlo en Proyectos.")
-        ok, salida = _ramas.correr_tests(t["worktree"], t["comando_tests"])
+        comando = self.ejecutor.comando_tests(con, t)  # el del proyecto o el que se detecte en la rama
+        if not comando:
+            raise ErrorUsuario("No encuentro tests en la rama. Pídeselos al agente (son obligatorios) o pon el "
+                               "comando en Proyectos.")
+        ok, salida = _ramas.correr_tests(t["worktree"], comando)
         _tareas.actualizar(con, t["id"], tests_ok=int(ok), tests_salida=salida)
         _tareas.evento(con, t["id"], "tests", "Tests en verde" if ok else "Tests en rojo", {"ok": ok, "salida": salida})
         return self._json(200, {"ok": ok, "salida": salida})

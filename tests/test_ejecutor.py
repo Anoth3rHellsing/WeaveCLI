@@ -3,6 +3,7 @@
 import shutil
 import sys
 import tempfile
+import tempfile
 import time
 import unittest
 from pathlib import Path
@@ -136,6 +137,53 @@ class TestEjecutor(unittest.TestCase):
         self.assertEqual(t["estado"], "lista")
         with self.assertRaises(ValueError):
             self.ej.escalar(tid, "gpt")
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def _proyecto_sin_tests(self):
+        con = tareas.conectar(self.db)
+        repo2 = _repo(Path(tempfile.mkdtemp(dir=self.dir)))
+        pid = tareas.alta_proyecto(con, repo2)["id"]  # sin comando de tests
+        con.close()
+        return pid, repo2
+
+    def test_sin_tests_weave_los_pide_y_los_corre(self):
+        pid, repo2 = self._proyecto_sin_tests()
+        tid = self.ej.nueva(pid, "escribe hola", esperar=True)
+        t, ev = self.t(tid)
+        textos = [e["texto"] or "" for e in ev]
+        self.assertTrue(any(x.startswith("(Weave) No encuentro tests") for x in textos))  # se los pidió
+        pedido = next(e for e in ev if (e["texto"] or "").startswith("(Weave)"))
+        self.assertTrue(pedido["datos"]["automatico"])
+        self.assertEqual((t["estado"], t["tests_ok"], t["vueltas"]), ("lista", 1, 2))
+        self.assertTrue(any("Comando de tests detectado" in x for x in textos))
+        con = tareas.conectar(self.db)
+        self.assertEqual(tareas.proyecto(con, pid)["comando_tests"], "python -m unittest discover -s tests -t .")
+        con.close()
+        ramas.descartar(repo2, t["worktree"], t["rama"])
+
+    def test_tests_en_rojo_se_piden_arreglar_una_vez(self):
+        pid, repo2 = self._proyecto_sin_tests()
+        tid = self.ej.nueva(pid, "rompe tests por favor", esperar=True)
+        t, ev = self.t(tid)
+        textos = [e["texto"] or "" for e in ev]
+        self.assertTrue(any(x.startswith("Tests en rojo") for x in textos))
+        self.assertTrue(any(x.startswith("(Weave) Los tests están en rojo") for x in textos))
+        self.assertEqual((t["tests_ok"], t["vueltas"]), (1, 2))  # el agente los arregló en la vuelta automática
+        self.assertEqual(sum(1 for x in textos if x.startswith("(Weave)")), 1)  # una sola vez
+        ramas.descartar(repo2, t["worktree"], t["rama"])
+
+    def test_vuelta_que_muere_al_arrancar_queda_en_error(self):
+        tid = self.ej.nueva(self.pid, "escribe uno", esperar=True)
+        original = self.ej._vuelta_con
+        self.ej._vuelta_con = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("database is locked"))
+        try:
+            self.ej.continuar(tid, "otra", esperar=True)
+        finally:
+            self.ej._vuelta_con = original
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "error")
+        self.assertIn("database is locked", t["error"])
+        self.assertFalse(self.ej.trabajando(tid))
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_texto_del_relevo(self):

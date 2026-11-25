@@ -42,6 +42,20 @@ else:
     sid = "local-falsa-" + uuid.uuid4().hex[:8]
     estado[sid] = [a.m, a.reasoning]
     ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+if "No encuentro tests" in texto or "rojo" in texto and "(Weave)" in texto:
+    # el pedido automático de Weave: escribe un test que pasa (y quita el que fallaba)
+    Path("tests").mkdir(exist_ok=True)
+    Path("tests", "__init__.py").write_text("", encoding="utf-8")
+    Path("tests", "test_auto.py").write_text(
+        "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
+        encoding="utf-8")
+    Path("tests", "test_roto.py").unlink(missing_ok=True)
+elif "rompe tests" in texto:
+    Path("tests").mkdir(exist_ok=True)
+    Path("tests", "__init__.py").write_text("", encoding="utf-8")
+    Path("tests", "test_roto.py").write_text(
+        "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_mal(self):\n        self.assertTrue(False)\n",
+        encoding="utf-8")
 if "relevo" in texto.lower() and "Relevo:" in texto:
     print(json.dumps({"type": "text", "text": "[recibí el relevo] "}), flush=True)
 

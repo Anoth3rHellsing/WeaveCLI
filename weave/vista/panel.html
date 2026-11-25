@@ -449,7 +449,7 @@ function lineasLog(){
  const out=[],[qc,qn]=quien(S.t);
  for(const e of S.evs){const d=e.datos||{};let w='sy',who='sistema',m=e.texto||'';
   switch(e.tipo){
-   case'usuario':w='us';who='tú';break;
+   case'usuario':if(d.automatico){w='sy';who='weave'}else{w='us';who='tú'}break;
    case'texto':w=qc;who=qn;m=m.trim().split('\n').filter(Boolean).slice(-1)[0]||'';if(!m)continue;break;
    case'herramienta':{w=qc;who=qn;const inp=d.input||{};m=`${e.texto}: ${String(inp.command||inp.path||inp.pattern||inp.query||'').split('\n')[0]}`;break}
    case'resultado':continue;
@@ -464,7 +464,13 @@ function lineasLog(){
 function renderLog(){
  if(!enVista('code'))return;
  const el=$('lg'),max=Math.max(3,Math.floor(el.clientHeight/flh));
- el.innerHTML=lineasLog().slice(-max).map(l=>`<div class="l"><span class="dim hh">${hora(l.ts)}</span><span class="${l.w}">${esc(l.who.padEnd(8))}</span><span>${esc(l.m.slice(0,300))}</span></div>`).join('')||'<div class="dim">sin salida todavía.</div>';
+ const ls=lineasLog(),tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
+ /* el modelo puede pasar minutos pensando o escribiendo un archivo grande sin emitir eventos: se dice */
+ let vivo='';
+ if(trab){const ult=S.evs.length?new Date(S.evs[S.evs.length-1].ts):null,seg=ult?Math.round((Date.now()-ult)/1000):0;
+  if(!S.evs.length||seg>=10){const ll=tt.ultima_llamada?Math.round((Date.now()-new Date(tt.ultima_llamada))/1000):null;
+   vivo=`<div class="l"><span class="dim hh">${hora(new Date().toISOString())}</span><span class="${quien(tt)[0]}">${quien(tt)[1].padEnd(8)}</span><span class="dim">${tt.trabajando?'pensando o escribiendo':'arrancando'}… ${seg}s sin novedades${ll!==null?` · última llamada al modelo hace ${ll}s`:''}<span class="blk">&nbsp;</span></span></div>`}}
+ el.innerHTML=ls.slice(-(max-(vivo?1:0))).map(l=>`<div class="l"><span class="dim hh">${hora(l.ts)}</span><span class="${l.w}">${esc(l.who.padEnd(8))}</span><span>${esc(l.m.slice(0,300))}</span></div>`).join('')+vivo||'<div class="dim">sin salida todavía.</div>';
 }
 
 /* ---------- code: estado y acciones ---------- */
@@ -510,7 +516,7 @@ function renderTr(){
  const el=$('tr'),abajo=el.scrollTop+el.clientHeight>=el.scrollHeight-30,[qc,qn]=quien(S.t);
  const ms=[];
  for(const e of S.evs){
-  if(e.tipo==='usuario')ms.push(`<div class="msg"><span class="tu">tú       |</span><div class="b">${esc(e.texto)}</div></div>`);
+  if(e.tipo==='usuario')ms.push(e.datos&&e.datos.automatico?`<div class="msg"><span class="sy">weave    |</span><div class="b dim">${esc(e.texto)}</div></div>`:`<div class="msg"><span class="tu">tú       |</span><div class="b">${esc(e.texto)}</div></div>`);
   else if(e.tipo==='texto'){const prev=ms.length&&ms[ms.length-1].startsWith('<!--t-->');if(prev){ms[ms.length-1]=ms[ms.length-1].replace(/<\/div><\/div>$/,'')+md(e.texto)+'</div></div>'}else ms.push(`<!--t--><div class="msg"><span class="${qc}">${qn.padEnd(8)} |</span><div class="b">${md(String(e.texto||'').replace(/^\s+/,''))}</div></div>`)}
   else if(e.tipo==='error')ms.push(`<div class="msg"><span class="er">error    |</span><div class="b er">${esc(e.texto)}</div></div>`);
   else if(e.tipo==='tests')ms.push(`<div class="msg"><span class="${e.datos&&e.datos.ok?'okc':'er'}">tests    |</span><div class="b">${esc(e.texto)}</div></div>`);
@@ -804,7 +810,8 @@ addEventListener('keydown',e=>{
  if('bmnpg!'.includes(k)){hk(k);return}
  if(k==='/'){e.preventDefault();$('q').focus()}
 });
-function tickUi(){$('clk').textContent=new Date().toTimeString().slice(0,8);renderRt()}
+let tickN=0;
+function tickUi(){$('clk').textContent=new Date().toTimeString().slice(0,8);renderRt();if(++tickN%7===0&&S.t&&(S.t.trabajando||abierta(S.t.estado)))renderLog()}
 async function boot(){
  measure();size();
  let o=true;try{o=localStorage.getItem('weave-sb')!=='0'}catch(e){}

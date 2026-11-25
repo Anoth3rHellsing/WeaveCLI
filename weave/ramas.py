@@ -11,6 +11,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -319,7 +320,10 @@ def _borrar_arbol(ruta, intentos=4):
         if not ruta.exists():
             return True
         try:
-            shutil.rmtree(ruta, onexc=quitar_lectura)
+            if sys.version_info >= (3, 12):
+                shutil.rmtree(ruta, onexc=quitar_lectura)
+            else:  # macOS trae a veces un Python anterior
+                shutil.rmtree(ruta, onerror=quitar_lectura)
         except OSError:
             pass
         if not ruta.exists():
