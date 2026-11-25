@@ -108,6 +108,13 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(ev2, [])
         st, d = self.pedir("GET", f"/api/tareas/{tid}/diff")
         self.assertIn("notas.txt", d["stat"])
+        st, t = self.pedir("GET", f"/api/tareas/{tid}")
+        self.assertEqual((t["diff_mas"], t["diff_menos"]), (1, 0))
+        self.assertIn("tokens", t)
+        st, a = self.pedir("GET", f"/api/tareas/{tid}/archivo?ruta=notas.txt")
+        self.assertEqual((st, a["texto"].strip()), (200, "hecho por el agente"))  # \r\n en Windows
+        st, e = self.pedir("GET", f"/api/tareas/{tid}/archivo?ruta=../../../secreto")
+        self.assertEqual(st, 400)
         self.assertEqual(len(d["commits"]), 1)
         st, r = self.pedir("POST", f"/api/tareas/{tid}/tests")
         self.assertTrue(r["ok"])

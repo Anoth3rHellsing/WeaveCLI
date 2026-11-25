@@ -156,7 +156,10 @@ def eventos(con, tarea_id, desde=0):
 def coste(con, sesion_id):
     """Coste estimado de la sesión de Hermes y de sus subagentes, según el registro."""
     if not sesion_id:
-        return {"coste_usd": 0.0, "llamadas": 0, "sin_precio": 0}
-    f = con.execute("SELECT COALESCE(SUM(coste_usd), 0), COUNT(*), SUM(coste_usd IS NULL) FROM runs "
+        return {"coste_usd": 0.0, "llamadas": 0, "sin_precio": 0, "tokens": 0}
+    f = con.execute("SELECT COALESCE(SUM(coste_usd), 0), COUNT(*), SUM(coste_usd IS NULL), "
+                    "COALESCE(SUM(COALESCE(tokens_entrada, 0) + COALESCE(tokens_cache_lect, 0) "
+                    "+ COALESCE(tokens_cache_escr_5m, 0) + COALESCE(tokens_cache_escr_1h, 0) "
+                    "+ COALESCE(tokens_salida, 0)), 0) FROM runs "
                     "WHERE sesion_id = ? OR sesion_madre = ?", (sesion_id, sesion_id)).fetchone()
-    return {"coste_usd": f[0], "llamadas": f[1], "sin_precio": f[2] or 0}
+    return {"coste_usd": f[0], "llamadas": f[1], "sin_precio": f[2] or 0, "tokens": f[3]}

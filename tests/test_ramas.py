@@ -147,6 +147,23 @@ class TestRamas(unittest.TestCase):
         ramas.descartar(self.repo, ruta, rama)
         self.assertEqual(ramas.barrer(self.repo), ([], []))
 
+    def test_lineas_y_lectura_segura(self):
+        ruta, rama, base = ramas.crear(self.repo, 13)
+        (ruta / "app.py").write_text("print('adiós')\nprint('otra')\n", encoding="utf-8")
+        (ruta / "bin.dat").write_bytes(b"\x00\x01\x02")
+        ramas.guardar(ruta, "cambios")
+        self.assertEqual(ramas.lineas_cambiadas(self.repo, rama, base), (2, 1))
+        a = ramas.leer_archivo(ruta, "app.py")
+        self.assertEqual((a["ruta"], a["binario"]), ("app.py", False))
+        self.assertIn("adiós", a["texto"])
+        self.assertEqual(ramas.leer_archivo(ruta, str(ruta / "app.py"))["ruta"], "app.py")  # ruta absoluta
+        self.assertTrue(ramas.leer_archivo(ruta, "bin.dat")["binario"])
+        for mala in ["../../../mi-app/app.py", str(self.repo / "app.py"), ".git/config", "no-existe.py", "../t99/x"]:
+            with self.subTest(mala=mala):
+                with self.assertRaises(ramas.ErrorGit):
+                    ramas.leer_archivo(ruta, mala)
+        ramas.descartar(self.repo, ruta, rama)
+
     def test_tests_sin_colores(self):
         self.assertEqual(ramas.sin_ansi("\x1b[32mOK\x1b[0m"), "OK")
         ok, salida = ramas.correr_tests(self.repo, "python -c \"print('\\x1b[32mverde\\x1b[0m')\"")

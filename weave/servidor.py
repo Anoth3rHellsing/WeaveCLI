@@ -235,7 +235,20 @@ class Manejador(BaseHTTPRequestHandler):
         return t
 
     def api_tarea(self, con, url, _, tid):
-        return self._json(200, _tarea_json(con, self._tarea_o_404(con, tid), self.ejecutor))
+        t = self._tarea_o_404(con, tid)
+        d = _tarea_json(con, t, self.ejecutor)
+        d["diff_mas"] = d["diff_menos"] = 0
+        if t["rama"] and t["estado"] not in _tareas.CERRADAS:
+            d["diff_mas"], d["diff_menos"] = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
+        return self._json(200, d)
+
+    def api_archivo(self, con, url, _, tid):
+        t = self._tarea_o_404(con, tid)
+        ruta = parse_qs(url.query).get("ruta", [""])[0]
+        if not ruta:
+            raise ErrorUsuario("Falta la ruta.")
+        base = t["worktree"] if t["worktree"] and Path(t["worktree"]).is_dir() else t["proyecto_ruta"]
+        return self._json(200, _ramas.leer_archivo(base, ruta))
 
     def api_eventos(self, con, url, _, tid):
         self._tarea_o_404(con, tid)
@@ -343,6 +356,7 @@ RUTAS = [
     ("GET", r"/api/tareas/(\d+)", "api_tarea"),
     ("GET", r"/api/tareas/(\d+)/eventos", "api_eventos"),
     ("GET", r"/api/tareas/(\d+)/diff", "api_diff"),
+    ("GET", r"/api/tareas/(\d+)/archivo", "api_archivo"),
     ("POST", r"/api/tareas/(\d+)/mensaje", "api_mensaje"),
     ("POST", r"/api/tareas/(\d+)/parar", "api_parar"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),

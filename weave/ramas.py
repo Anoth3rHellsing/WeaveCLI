@@ -92,6 +92,37 @@ def resumen_diff(repo, rama, base):
     return stat, diff
 
 
+def lineas_cambiadas(repo, rama, base):
+    """(añadidas, quitadas) de la rama respecto a su base."""
+    salida = git("diff", "--numstat", f"{base}...{rama}", cwd=repo, check=False).stdout
+    mas = menos = 0
+    for linea in salida.splitlines():
+        a, b, *_ = linea.split("\t") + ["", ""]
+        mas += int(a) if a.isdigit() else 0  # '-' en binarios
+        menos += int(b) if b.isdigit() else 0
+    return mas, menos
+
+
+MAX_ARCHIVO = 200_000
+
+
+def leer_archivo(base, ruta):
+    """Contenido de un archivo DENTRO de `base` (la carpeta de la tarea o el repo).
+    Rechaza rutas que salgan de ahí y .git. Devuelve dict con ruta relativa y texto."""
+    base = Path(base).resolve()
+    p = Path(ruta)
+    p = (p if p.is_absolute() else base / p).resolve()
+    if not p.is_relative_to(base) or ".git" in p.relative_to(base).parts:
+        raise ErrorGit("Ese archivo está fuera de la carpeta de la tarea.")
+    if not p.is_file():
+        raise ErrorGit("El archivo ya no existe.")
+    datos = p.read_bytes()[:MAX_ARCHIVO + 1]
+    if b"\x00" in datos[:8000]:
+        return {"ruta": p.relative_to(base).as_posix(), "binario": True, "texto": "", "bytes": p.stat().st_size}
+    return {"ruta": p.relative_to(base).as_posix(), "binario": False, "bytes": p.stat().st_size,
+            "texto": datos[:MAX_ARCHIVO].decode("utf-8", "replace"), "recortado": len(datos) > MAX_ARCHIVO}
+
+
 def commits(repo, rama, base):
     return git("log", "--format=%h %s", f"{base}..{rama}", cwd=repo).stdout.strip().splitlines()
 
