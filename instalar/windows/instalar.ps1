@@ -9,7 +9,8 @@
 # instala Hermes Agent si falta (con su instalador oficial, preguntando antes), enlaza
 # el plugin de Weave en Hermes, deja el gateway de Hermes y el cliente de Weave
 # arrancando solos al iniciar sesión, crea el comando `weave` y un acceso «Weave» en el
-# Escritorio y en el menú Inicio. Se puede repetir: lo que ya está bien, lo deja.
+# Escritorio y en el menú Inicio que abre Weave en su propia ventana (pywebview, en un
+# entorno virtual propio). Se puede repetir: lo que ya está bien, lo deja.
 # No pide ni guarda claves: van en %LOCALAPPDATA%\hermes\.env (fuera del repositorio).
 param(
   [switch]$Si,
@@ -33,6 +34,8 @@ $Bin = Join-Path $Casa 'bin'
 $Log = Join-Path $Casa 'panel.log'
 $Tarea = 'Weave panel'
 $Url = "http://127.0.0.1:$Puerto/"
+$PywebviewVersion = '6.2.1'   # probada en Windows con Python 3.15 el 25-11-2026
+$Icono = Join-Path $WeaveDir 'weave\vista\weave.ico'
 
 function Paso($t) { Write-Host ''; Write-Host "==> $t" -ForegroundColor Magenta }
 function Ok($t) { Write-Host "    ok $t" -ForegroundColor Green }
@@ -156,6 +159,34 @@ else {
   if ($codigo -eq 0) { Ok "en verde ($ran)" } else { Aviso "Algunos tests fallan en este equipo: mira $Casa\tests.log. Sigo con la instalación." }
 }
 
+# ---------------------------------------------------------------- ventana propia
+Paso 'Ventana propia de Weave (pywebview)'
+# Entorno virtual propio: pywebview no toca el Python del sistema. Versión fija, la probada.
+$Venv = Join-Path $Casa 'venv'
+$VenvPy = Join-Path $Venv 'Scripts\python.exe'
+$PyApp = $null
+$hayVentana = $false
+if (Test-Path $VenvPy) {
+  $r = Nativo $VenvPy -c "import webview; print(webview.__version__ if hasattr(webview, '__version__') else 'ok')"
+  $hayVentana = ($LASTEXITCODE -eq 0)
+}
+if ($hayVentana) { Ok "pywebview ya está en $Venv" }
+elseif (Preguntar "¿Instalar pywebview $PywebviewVersion en $Venv para abrir Weave en su propia ventana?") {
+  Hacer "$Py -m venv $Venv; pip install pywebview==$PywebviewVersion" {
+    $r = Nativo $Py -m venv $Venv
+    if ($LASTEXITCODE -eq 0) { $r = Nativo $VenvPy -m pip install --disable-pip-version-check -q "pywebview==$PywebviewVersion" }
+    if ($LASTEXITCODE -eq 0) { $script:hayVentana = $true; Ok "pywebview $PywebviewVersion en $Venv" }
+    else { Aviso "No pude instalar pywebview; Weave se abrirá en el navegador.`n$r" }
+  }
+}
+else { Aviso 'Sin pywebview: Weave se abrirá en el navegador.' }
+$PyCmd = $Py   # el del comando weave: con pywebview si lo hay, para que `weave app` abra la ventana
+if ($hayVentana) { $PyApp = Join-Path $Venv 'Scripts\pythonw.exe'; $PyCmd = $VenvPy }
+else {
+  $PyApp = Join-Path (Split-Path $Py) 'pythonw.exe'
+  if (-not (Test-Path $PyApp)) { $PyApp = $Py }
+}
+
 # ---------------------------------------------------------------- plugin
 Paso 'Plugin de Weave en Hermes'
 $destino = Join-Path $WeaveDir 'weave\hermes_plugin'
@@ -223,37 +254,20 @@ orden = "cmd /c cd /d $q$WeaveDir$q && $q$Py$q -X utf8 -u -m weave panel --puert
 WScript.Quit sh.Run(orden, 0, True)
 "@ $Utf16
 Escribir $abrirVbs @"
-' Abre Weave entero: el gateway de Hermes y el cliente si no están en marcha, y luego el navegador.
-' Lo crea instalar\windows\instalar.ps1.
+' Abre Weave entero: el gateway de Hermes si no está en marcha y la ventana de Weave, que
+' arranca el cliente si hace falta (sin pywebview, abre el navegador). Lo crea instalar\windows\instalar.ps1.
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
-url = "$Url"
 If fso.FileExists("$Hermes") Then sh.Run "$q$Hermes$q gateway ensure --timeout 30", 0, False
-Function Vivo()
-  Vivo = False
-  On Error Resume Next
-  Set h = CreateObject("MSXML2.ServerXMLHTTP.6.0")
-  h.setTimeouts 1000, 1000, 1000, 1000
-  h.open "GET", url & "api/modelos", False
-  h.send
-  If Err.Number = 0 Then Vivo = (h.status = 200)
-  Err.Clear
-End Function
-If Not Vivo() Then
-  sh.Run "wscript.exe //B //Nologo $q$panelVbs$q", 0, False
-  For i = 1 To 40
-    WScript.Sleep 250
-    If Vivo() Then Exit For
-  Next
-End If
-sh.Run url
+sh.CurrentDirectory = "$WeaveDir"
+sh.Run "$q$PyApp$q -X utf8 -m weave app --puerto $Puerto", 1, False
 "@ $Utf16
 Escribir (Join-Path $Bin 'weave.cmd') @"
 @echo off
 rem Comando weave. Lo crea instalar\windows\instalar.ps1.
 chcp 65001 >nul
 pushd "$WeaveDir"
-"$Py" -X utf8 -m weave %*
+"$PyCmd" -X utf8 -m weave %*
 set "e=%errorlevel%"
 popd
 exit /b %e%
@@ -290,15 +304,16 @@ function Acceso($ruta, $vbs, $desc) {
     $s.Arguments = '//B //Nologo "' + $vbs + '"'   # //B: un error no deja una ventana colgada
     $s.WorkingDirectory = $WeaveDir
     $s.Description = $desc
-    $s.IconLocation = "$env:WINDIR\System32\shell32.dll,13"
+    if (Test-Path $Icono) { $s.IconLocation = "$Icono,0" } else { $s.IconLocation = "$env:WINDIR\System32\shell32.dll,13" }
     $s.Save()
   }
 }
 $escritorio = [Environment]::GetFolderPath('Desktop')
 $inicio = Join-Path ([Environment]::GetFolderPath('Programs')) 'Weave.lnk'
-Acceso (Join-Path $escritorio 'Weave.lnk') $abrirVbs 'Abre Weave: gateway de Hermes, cliente y navegador'
-Acceso $inicio $abrirVbs 'Abre Weave: gateway de Hermes, cliente y navegador'
-Ok "doble clic en «Weave» arranca lo que falte (gateway y cliente) y abre $Url"
+Acceso (Join-Path $escritorio 'Weave.lnk') $abrirVbs 'Abre Weave en su ventana (y el gateway de Hermes y el cliente si hacen falta)'
+Acceso $inicio $abrirVbs 'Abre Weave en su ventana (y el gateway de Hermes y el cliente si hacen falta)'
+if ($hayVentana) { Ok 'doble clic en «Weave» abre su ventana y arranca lo que falte (gateway y cliente)' }
+else { Ok "doble clic en «Weave» arranca lo que falte y abre $Url en el navegador" }
 
 # ---------------------------------------------------------------- arranque del cliente
 Paso 'Cliente de Weave al iniciar sesión'

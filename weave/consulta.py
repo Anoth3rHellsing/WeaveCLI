@@ -259,10 +259,15 @@ def main(argv=None):
     pn.add_argument("--puerto", type=int, default=8765)
     pn.add_argument("--peliculas", default=None,
                     help="carpeta con un subdirectorio por proyecto que tenga dist/pelicula.html")
+    ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
+    ap.add_argument("--puerto", type=int, default=8765)
     a = p.parse_args(argv)
 
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    if a.cmd == "app":
+        from weave import app
+        return app.abrir(a.puerto)
     if a.cmd == "panel":
         from weave import panel
         return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS)

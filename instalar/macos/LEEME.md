@@ -13,8 +13,9 @@
    a todo y `--simular` enseña lo que haría sin tocar nada.
 3. Pon tus claves en `~/.hermes/.env` (`ANTHROPIC_API_KEY=…`, y
    `DEEPSEEK_API_KEY=…` si usas DeepSeek).
-4. Abre el cliente: doble clic en **Weave.command** en el Escritorio, o
-   `weave panel` y luego http://127.0.0.1:8765.
+4. Abre Weave: doble clic en **Weave.command** en el Escritorio, o `weave app`.
+   Se abre en su propia ventana (pywebview, en `~/.weave/venv`); sin
+   pywebview, en el navegador, en http://127.0.0.1:8765.
 
 ## Qué instala
 

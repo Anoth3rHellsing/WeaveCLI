@@ -47,7 +47,7 @@ if ((($p -split ';') -contains $Bin) -or (($p -split ';') -contains $BinViejo)) 
 }
 if (Test-Path $Casa) {
   # Los lanzadores sobran; el registro del cliente se queda por si hace falta mirarlo.
-  foreach ($f in @('panel.vbs', 'abrir.vbs', 'bin')) {
+  foreach ($f in @('panel.vbs', 'abrir.vbs', 'bin', 'venv', 'webview', 'ventana.json')) {
     $r = Join-Path $Casa $f
     if (Test-Path $r) { Hacer "rm $r" { Remove-Item $r -Recurse -Force } }
   }

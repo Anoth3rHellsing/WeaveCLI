@@ -13,5 +13,6 @@ if [ "$(uname -s)" = Darwin ]; then
 fi
 HERMES="$(command -v hermes 2>/dev/null || echo "$HOME/.local/bin/hermes")"
 [ -x "$HERMES" ] && hacer "$HERMES" plugins disable weave-registro
-hacer rm -f "$HERMES_HOME/plugins/weave-registro" "$HOME/.local/bin/weave"
+hacer rm -f "$HERMES_HOME/plugins/weave-registro" "$HOME/.local/bin/weave" "$HOME/.weave/ventana.json"
+hacer rm -rf "$HOME/.weave/venv" "$HOME/.weave/webview"
 echo "Weave desinstalado. Tu base de datos sigue en data/weave.db y tus proyectos no se tocaron."

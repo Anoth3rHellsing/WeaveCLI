@@ -8,8 +8,10 @@
    `DEEPSEEK_API_KEY=…` si usas DeepSeek). El instalador solo comprueba que
    estén y nunca las enseña.
 3. Doble clic en **Weave** en el Escritorio o en el menú Inicio. Arranca el
-   gateway de Hermes y el cliente si no están en marcha, y abre
-   http://127.0.0.1:8765.
+   gateway de Hermes y el cliente si no están en marcha, y abre Weave en **su
+   propia ventana**, con su icono en la barra de tareas. Cerrar la ventana no
+   para las tareas: siguen en segundo plano. Si ya está abierta, la trae al
+   frente. Sin pywebview, abre http://127.0.0.1:8765 en el navegador.
 
 Al iniciar sesión en Windows arrancan solos el gateway y el cliente. Con
 `-SinArranque` no arranca nada solo.
@@ -23,7 +25,8 @@ Al iniciar sesión en Windows arrancan solos el gateway y el cliente. Con
 | Plugin de Weave (enlace, no copia) | `%LOCALAPPDATA%\hermes\plugins\weave-registro` |
 | Gateway al iniciar sesión | lo decide `hermes gateway install` (tarea programada o carpeta Inicio) |
 | Cliente al iniciar sesión | tarea programada «Weave panel» (si no hay permiso, carpeta Inicio) |
-| Lanzadores, comando `weave` y registro | `%USERPROFILE%\.weave` (`panel.log`, `bin\weave.cmd`) |
+| Ventana propia: pywebview 6.2.1 en un entorno virtual aparte | `%USERPROFILE%\.weave\venv` (pregunta antes) |
+| Lanzadores, comando `weave` y registro | `%USERPROFILE%\.weave` (`panel.log`, `bin\weave.cmd`, `ventana.json`) |
 | Acceso «Weave» | Escritorio y menú Inicio |
 
 Se puede repetir el instalador las veces que haga falta: lo que ya está bien,

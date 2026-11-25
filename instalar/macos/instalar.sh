@@ -116,6 +116,21 @@ else
   aviso "Algunos tests fallan en este equipo: mira /tmp/weave-tests.log. Sigo con la instalación."
 fi
 
+# ---------------------------------------------------------------- ventana propia
+paso "Ventana propia de Weave (pywebview)"
+# Entorno virtual propio: pywebview no toca el Python del sistema. Versión fija, la probada en Windows.
+PYWEBVIEW_VERSION="6.2.1"
+VENV="$HOME/.weave/venv"
+PY_APP="$PY"
+if [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -c 'import webview' 2>/dev/null; then
+  ok "pywebview ya está en $VENV"; PY_APP="$VENV/bin/python"
+elif preguntar "¿Instalar pywebview $PYWEBVIEW_VERSION en $VENV para abrir Weave en su propia ventana?"; then
+  if [ "$SIMULAR" = 1 ]; then printf '    [simular] %s -m venv %s; pip install pywebview==%s\n' "$PY" "$VENV" "$PYWEBVIEW_VERSION"
+  elif "$PY" -m venv "$VENV" && "$VENV/bin/python" -m pip install --disable-pip-version-check -q "pywebview==$PYWEBVIEW_VERSION"; then
+    ok "pywebview $PYWEBVIEW_VERSION en $VENV"; PY_APP="$VENV/bin/python"
+  else aviso "No pude instalar pywebview; Weave se abrirá en el navegador."; fi
+else aviso "Sin pywebview: Weave se abrirá en el navegador."; fi
+
 # ---------------------------------------------------------------- plugin
 paso "Plugin de Weave en Hermes"
 hacer mkdir -p "$HERMES_HOME/plugins"
@@ -130,7 +145,7 @@ hacer mkdir -p "$BIN"
 escribir "$BIN/weave" <<EOF
 #!/bin/sh
 # Lanzador de Weave (creado por instalar/macos/instalar.sh).
-cd "$WEAVE_DIR" && exec "$PY" -m weave "\$@"
+cd "$WEAVE_DIR" && exec "$PY_APP" -m weave "\$@"
 EOF
 hacer chmod +x "$BIN/weave"
 ok "$BIN/weave  →  weave panel · weave hoy · weave sombra · weave saldo"
@@ -141,12 +156,9 @@ if [ "$SO" = Darwin ]; then
   paso "Atajo «Weave.command» en el Escritorio"
   escribir "$HOME/Desktop/Weave.command" <<EOF
 #!/bin/sh
-# Doble clic: arranca el cliente de Weave (si no está ya) y lo abre en el navegador.
-if ! curl -s -o /dev/null "http://127.0.0.1:$PUERTO/api/modelos"; then
-  cd "$WEAVE_DIR" && nohup "$PY" -m weave panel --puerto $PUERTO >"\$HOME/Library/Logs/weave-panel.log" 2>&1 &
-  sleep 2
-fi
-open "http://127.0.0.1:$PUERTO/"
+# Doble clic: abre Weave en su ventana; la ventana arranca el cliente si no está ya
+# (sin pywebview, abre el navegador). Cerrar esta Terminal no cierra Weave.
+cd "$WEAVE_DIR" && nohup "$PY_APP" -m weave app --puerto $PUERTO >>"\$HOME/Library/Logs/weave-app.log" 2>&1 &
 EOF
   hacer chmod +x "$HOME/Desktop/Weave.command"
   ok "doble clic en Weave.command abre http://127.0.0.1:$PUERTO"

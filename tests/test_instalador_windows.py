@@ -16,6 +16,16 @@ POWERSHELL = shutil.which("powershell") if os.name == "nt" else None
 
 @unittest.skipUnless(POWERSHELL, "solo en Windows, con PowerShell")
 class TestInstaladorWindows(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # La app de escritorio de Claude a veces no deja a sus procesos leer estos .ps1
+        # (25-11-2026): fuera de ella se leen bien. Ahí se saltan, diciendo por qué.
+        for s in (INSTALAR, DESINSTALAR):
+            try:
+                s.read_bytes()
+            except PermissionError:
+                raise unittest.SkipTest(f"este proceso no puede leer {s.name}; córrelos fuera de la app de Claude")
+
     def correr(self, script, *args):
         local = tempfile.mkdtemp()
         env = dict(os.environ, LOCALAPPDATA=local, USERPROFILE=local)
@@ -51,6 +61,7 @@ class TestInstaladorWindows(unittest.TestCase):
         r, creado = self.correr(INSTALAR, "-Simular", "-Si")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for paso in ("Plugin de Weave en Hermes", "hermes gateway install --start-on-login", "panel.vbs",
+                     "pip install pywebview==6.2.1",
                      "weave.cmd", "PATH del usuario", "Weave.lnk", "tarea programada", "simulación: no se cambió nada"):
             with self.subTest(paso=paso):
                 self.assertIn(paso, r.stdout)

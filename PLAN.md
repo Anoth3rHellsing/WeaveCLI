@@ -290,6 +290,24 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
 
+### 25-11-2026, Weave en su propia ventana
+
+- [x] **`weave app`** abre el cliente en su propia ventana con **pywebview**
+  6.2.1 (el usuario la eligió frente a Edge en modo app y Electron). Es la
+  única dependencia fuera de la librería estándar, y es opcional: vive en un
+  entorno virtual propio (`~/.weave/venv`) y, si falta, se abre el navegador.
+  La ventana tiene el icono de Weave (`weave/vista/weave.ico`, generado con
+  `instalar/icono.py`), un solo ejemplar (una segunda apertura trae la
+  primera al frente) y recuerda tamaño y posición. Cerrarla no para el
+  cliente ni las tareas. El acceso «Weave» del Escritorio la abre. Probado en
+  este equipo: abre, se cierra limpia, recuerda la posición, no se duplica.
+- macOS: el instalador también pone pywebview y `Weave.command` abre la
+  ventana; **sin probar en un Mac**.
+- Rareza del entorno: la app de Claude a veces deja de poder leer
+  `instalar/windows/*.ps1` (acceso denegado solo para sus procesos y solo
+  esas rutas; fuera se leen bien). Sus tests se saltan diciendo por qué; la
+  verificación se hizo con una tarea programada, fuera de la app.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.
