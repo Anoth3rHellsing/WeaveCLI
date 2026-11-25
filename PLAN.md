@@ -210,8 +210,10 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   de una unidad; no se hace commit inicial con más de 5,000 archivos. Los tests
   fijan `GIT_CEILING_DIRECTORIES` para no ver repos por encima de la
   carpeta temporal.
-- **Para el usuario:** ese `.git` en la carpeta personal probablemente es
-  accidental. Si no se usa, conviene borrarlo; es decisión suya.
+- **Resuelto (24-11-2026):** con el permiso del usuario se borró ese `.git`.
+  No tenía commits, ramas, índice ni remotos. Sus 503 objetos (3.3 GB) los había
+  escrito el `git add` cortado de los tests, entre las 20:51 y las 20:54;
+  antes no había ninguno. `C:\Users\usuario` ya no es un repo.
 
 ## Fase 2 — Una semana en modo sombra
 
