@@ -16,6 +16,39 @@ incluye 5.000 búsquedas al mes y después cuesta 14 USD por cada 1.000. Además
 obliga a mostrarte los resultados con las sugerencias de búsqueda, y Hermes no
 la trae: Weave tendría que llamar él mismo a la API (ver abajo).
 
+## Tu plan: Google AI Pro gratis por tu operador
+
+En Antigravity tienes Google AI Pro por una promoción de tu operador de
+televisión e internet, y solo te aparece Hydrogen. Eso no cambia lo de los
+términos: la sección 6 vale igual para planes pagados y de promoción.
+
+Pero AI Pro trae algo que **sí se puede usar desde Weave**: créditos de Google
+Cloud para la Gemini API (Google Developer Program, incluido en AI Pro desde
+enero de 2026). Lo que dice Google:
+
+| Punto | Texto oficial |
+|---|---|
+| Cantidad | «Google AI Pro: $10 USD per month in GenAI and Google Cloud developer credits» |
+| Uso | Se pueden gastar en la Gemini API y en Google AI Studio |
+| Requisitos | Perfil de Google Developer Program enlazado a la membresía de AI Pro, y una cuenta de facturación de Cloud |
+| Prepago | «Using the Gemini API with Cloud billing requires a $5 minimum prepayment and balance in order to draw down promotional credits» |
+| Clave | Al canjear se pueden adjuntar claves del nivel de pago |
+| Caducidad | Cada crédito mensual dura 12 meses; se acumulan |
+| Quién | Solo el titular del plan; no se comparte con la familia |
+
+Sin confirmar:
+
+- **Si un plan de operador da derecho a los créditos.** Las páginas no lo
+  excluyen ni lo confirman. La condición es «an active Google AI Pro membership
+  linked to your Google Developer profile». Se sabe intentando canjearlos en
+  AI Studio, o preguntando a gdp-premium-support@google.com.
+- **Si los créditos cubren la búsqueda con Google.** Hay una lista de exclusiones
+  de créditos promocionales que no se leyó.
+
+Con 10 USD al mes, a precio de Hydrogen, salen unos 6,6 millones de tokens de
+entrada o 1,3 millones de salida. La búsqueda con Google va aparte: 5.000 al mes
+incluidas en el nivel de pago.
+
 ## Lo que hay en este equipo
 
 - **App de escritorio Antigravity 44.9.1** en `%LOCALAPPDATA%\Programs\antigravity`,
@@ -189,10 +222,12 @@ verdad, Weave tendría que llamar él mismo a la Gemini API (librería estándar
 
 1. **No conectar Antigravity por MCP ni por `agy`** con tu login.
 2. Para Hydrogen en Weave:
-   1. Crea una clave en Google AI Studio, en un proyecto **con facturación**
-      (sin ella no hay búsqueda de Google), y ponla como `GEMINI_API_KEY` en
-      `%LOCALAPPDATA%\hermes\.env`. Ese paso lo haces tú; Weave nunca lee ni
-      escribe claves en el repo.
+   1. En Google AI Studio, intenta canjear los créditos de AI Pro. Así se sabe
+      si tu plan de operador los da: crea el perfil de Developer Program y la
+      cuenta de facturación, haz el prepago de 5 USD y genera la clave de
+      pago. Ponla como `GEMINI_API_KEY` en `%LOCALAPPDATA%\hermes\.env`. Sin
+      facturación no hay búsqueda de Google. Ese paso lo haces tú; Weave
+      nunca lee ni escribe claves en el repo.
    2. Añade Hydrogen y el precio de la búsqueda a `precios.yaml`, con su fuente.
    3. Implementa la clase `investigacion` y `weave/investigar.py` como arriba,
       con tests y con un falso de la API.
@@ -212,6 +247,7 @@ verdad, Weave tendría que llamar él mismo a la Gemini API (librería estándar
 - Anuncio de Hydrogen: https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-hydrogen/
 - Precios y modelos de la Gemini API: https://aistudio.google.com/docs/pricing · https://aistudio.google.com/docs/models
 - Búsqueda con Google (grounding): https://aistudio.google.com/docs/google-search · términos: https://aistudio.google.com/docs/terms
+- Créditos de AI Pro para la API: https://blog.google/innovation-and-ai/technology/developers-tools/google-cloud-credits-gdp-ai-studio/ · https://blog.google/innovation-and-ai/technology/developers-tools/gdp-premium-ai-pro-ultra/ · https://developers.google.com/profile/help/benefits · https://support.google.com/googleone/answer/14534406
 - Foro, orquestadores: https://discuss.ai.google.dev/t/using-antigravity-in-so-called-software-factories-orchestrators/203556
 - Foro, `agy acp`: https://discuss.ai.google.dev/t/tos-clarification-is-opencode-antigravity-acp-official-agy-acp-in-opencode-permitted-under-the-antigravity-terms-of-service/202970
 - Foro, `agy --print` desde otra herramienta: https://discuss.ai.google.dev/t/is-invoking-the-official-antigravity-cli-agy-print-from-a-third-party-developer-tool-an-acceptable-use/175462

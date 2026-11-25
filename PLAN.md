@@ -507,6 +507,10 @@ Informe completo en `docs/antigravity-gemini.md`.
     incluidas y después 14 USD por 1.000.
   - Obliga a mostrar los resultados con sus sugerencias de búsqueda.
   - Hermes no la activa, así que Weave tendría que llamar él mismo a la API.
+- El usuario tiene AI Pro gratis por su operador. AI Pro trae 10 USD al mes en
+  créditos de Cloud para la Gemini API (con prepago de 5 USD). Esa es la forma
+  admitida de aprovechar el plan. Falta confirmar que un plan de operador da
+  derecho a los créditos y que cubren la búsqueda con Google.
 - **Pendiente** (fase 3 o posterior, decide el usuario): clave con facturación;
   clase `investigacion`; `weave/investigar.py`; precios en `precios.yaml`;
   Hydrogen en sombra para `auxiliar` y `exploracion` en proyectos no sensibles.
