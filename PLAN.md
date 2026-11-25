@@ -768,3 +768,16 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
 - **Panel adelantado:** a petición del usuario, una versión mínima del panel
   de la fase 6 (`python -m weave panel`) para probar con interfaz. Sin canvas
   ni tutorial, que siguen en la fase 6.
+
+### 25-11-2026, lista de tareas: búsqueda, archivo y animación
+
+- Barra lateral con buscador (título o proyecto, tecla `f`), filtro por proyecto
+  y vista de archivo `[a] archivo`. Cada tarea tiene `[a]` (archivar) y en el
+  archivo `[r]` (sacar). Entrada escalonada, barra de acento y salida animada
+  (respeta `prefers-reduced-motion`).
+- API: `GET /api/tareas?q=&proyecto=&archivadas=1`, `POST /api/tareas/<id>/archivar`.
+  Columna nueva `tareas.archivada` (migra sola).
+- Limpieza: las archivadas de más de 60 días se borran de la base (tarea y
+  eventos) al arrancar y, como mucho una vez por hora, al pedir la lista. Se
+  conservan las archivadas con rama sin fusionar. El gasto no se toca.
+  Tests: `tests/test_archivo.py`. **Sin probar:** pantallas táctiles.

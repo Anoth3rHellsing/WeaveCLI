@@ -130,6 +130,17 @@ def _rescatar(con, t, ej, gracia=20):
     return _tareas.tarea(con, t["id"])
 
 
+_ULTIMA_PURGA = [0.0]
+
+
+def _purgar_si_toca(con, cada=3600):
+    """Limpieza automática de las archivadas de más de DIAS_ARCHIVO días; como mucho una vez por hora."""
+    if time.monotonic() - _ULTIMA_PURGA[0] < cada and _ULTIMA_PURGA[0]:
+        return 0
+    _ULTIMA_PURGA[0] = time.monotonic()
+    return _tareas.purgar_archivadas(con)
+
+
 def _tarea_json(con, t, ej):
     if t["estado"] in _tareas.ABIERTAS:
         t = _rescatar(con, _tareas.tarea(con, t["id"]), ej)
@@ -358,7 +369,28 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json(200, dict(e, sensible=sensible))
 
     def api_tareas(self, con, url, _):
-        return self._json(200, [_tarea_json(con, t, self.ejecutor) for t in _tareas.lista(con)])
+        """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra.
+        Con búsqueda o filtro el tope sube, para llegar a las tareas viejas."""
+        qs = parse_qs(url.query)
+        q = qs.get("q", [""])[0].strip()
+        pid = qs.get("proyecto", [""])[0]
+        archivadas = qs.get("archivadas", ["0"])[0] in ("1", "true")
+        if not archivadas:
+            _purgar_si_toca(con)
+        filas = _tareas.lista(con, 400 if (q or pid or archivadas) else 100, archivadas, q,
+                              int(pid) if pid.isdigit() else None)
+        return self._json(200, [_tarea_json(con, t, self.ejecutor) for t in filas])
+
+    def api_archivar(self, con, url, datos, tid):
+        self._tarea_o_404(con, tid)
+        if self.ejecutor.trabajando(int(tid)):
+            raise ErrorUsuario("La tarea está trabajando: páralo antes de archivarla.")
+        archivar = datos.get("archivar", True) is not False
+        try:
+            _tareas.archivar(con, int(tid), archivar)
+        except ValueError as e:
+            raise ErrorUsuario(str(e))
+        return self._json(200, {"id": int(tid), "archivada": archivar})
 
     def api_tarea_nueva(self, con, url, datos):
         texto = str(datos.get("texto") or "").strip()
@@ -716,6 +748,7 @@ RUTAS = [
     ("GET", r"/api/tareas/(\d+)/archivo", "api_archivo"),
     ("POST", r"/api/tareas/(\d+)/mensaje", "api_mensaje"),
     ("POST", r"/api/tareas/(\d+)/parar", "api_parar"),
+    ("POST", r"/api/tareas/(\d+)/archivar", "api_archivar"),
     ("POST", r"/api/tareas/(\d+)/escalar", "api_escalar"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
@@ -865,6 +898,7 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         threading.Thread(target=contenido.serve_forever, daemon=True, name="weave-contenido").start()
     con = _tareas.conectar(Manejador.ruta_db)
     try:  # una tarea que trabajaba cuando se cerró el servidor ya no trabaja
+        _purgar_si_toca(con)
         for t in con.execute("SELECT id FROM tareas WHERE estado IN ('preparando', 'trabajando')").fetchall():
             _tareas.actualizar(con, t["id"], estado="parada", error="El servidor se reinició mientras trabajaba.")
             _tareas.evento(con, t["id"], "error", "El servidor se reinició mientras trabajaba.")

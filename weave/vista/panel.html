@@ -50,6 +50,35 @@ select option{background:#120c1e}
 .si .t{display:block;overflow:hidden;text-overflow:ellipsis}
 .si .m{display:block;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
 .blink{animation:bl 1s steps(1) infinite}
+/* lista de tareas: búsqueda, filtro por proyecto, archivo y animación de entrada */
+.sbf{display:flex;flex-direction:column;gap:4px;padding:2px 0 4px}
+.sbq{display:flex;align-items:center;position:relative}
+.sbq .lupa{position:absolute;left:1ch;color:var(--dim);pointer-events:none;transition:color .25s ease,transform .25s ease}
+.sbq:focus-within .lupa{color:var(--acc);transform:translateX(2px)}
+.sbq input{flex:1;padding-left:3ch;transition:background .25s ease,box-shadow .35s ease,border-color .25s ease}
+.sbq input:focus{box-shadow:0 8px 18px -12px var(--acc)}
+.sbq input::-webkit-search-cancel-button{filter:invert(.7)}
+#sbar{white-space:nowrap;color:var(--dim);transition:background .25s ease,color .25s ease}
+#sbar.on{color:#fff;background:color-mix(in srgb,var(--acc) 26%,transparent)}
+#sbp{width:100%;color:var(--dim)}
+.sw{position:relative;display:block;flex:none}
+.sw .si{position:relative;transition:background .25s ease,transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s ease;text-align:left}
+.sw .si::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;background:var(--acc);transform:scaleY(0);transition:transform .3s cubic-bezier(.2,.7,.2,1)}
+.sw .si:hover,.sw .si.on{transform:translateX(3px)}
+.sw .si:hover::before,.sw .si.on::before{transform:scaleY(1)}
+.sw.nueva{animation:sbin .5s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:calc(var(--i,0)*35ms)}
+.sw.sale{animation:sbout .3s ease forwards;pointer-events:none;overflow:hidden}
+@keyframes sbin{from{opacity:0;transform:translateX(-14px)}}
+@keyframes sbout{to{opacity:0;transform:translateX(40px);max-height:0}}
+.sa{position:absolute;right:4px;top:4px;padding:0 .8ch;opacity:0;transform:translateX(6px);transition:opacity .2s ease,transform .2s ease,background .2s ease;color:var(--dim);background:rgba(6,5,10,.9);z-index:1}
+.sw:hover .sa,.sa:focus-visible{opacity:1;transform:none}
+.sa:hover{color:#fff}
+@media(hover:none){.sa{opacity:.8;transform:none}}
+.grp{transition:color .3s ease}
+.grp.nueva{animation:sbin .5s ease backwards}
+.vacio{color:var(--dim);padding:10px 1ch;white-space:normal;animation:sbin .5s ease backwards}
+.arch .m .borra{color:#c9a05a}
+@media(prefers-reduced-motion:reduce){.sw.nueva,.grp.nueva,.vacio{animation:none}.sw .si,.sa{transition:none}}
 .grp{color:#5a5070;padding:10px 1ch 2px;white-space:pre}
 .nav2{display:flex;flex-wrap:wrap;gap:0 1ch;padding-top:8px;margin-top:auto}
 
@@ -210,6 +239,7 @@ select option{background:#120c1e}
 <div class="in">
 <div class="sbh"><b>weave</b><button id="sbx" aria-label="Cerrar la lista de tareas">[x]</button></div>
 <button class="si" id="newb">[+] nueva tarea</button>
+<div class="sbf"><div class="sbq"><span class="lupa" aria-hidden="true">/</span><input id="sbq" type="search" autocomplete="off" spellcheck="false" placeholder="buscar… (f)" aria-label="Buscar tareas por título o proyecto"><button id="sbar" aria-pressed="false" title="Ver las archivadas (se borran solas a los 60 días)">[a] archivo</button></div><select id="sbp" aria-label="Filtrar por proyecto"></select></div>
 <div id="sl"></div>
 <div class="nav2"><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="!">[!] bugs</button></div>
 </div>
@@ -443,20 +473,70 @@ function mark(t){
  return `<span class="dim">[ ]</span>`;
 }
 const viva=t=>!cerrada(t.estado);
+/* Lista: búsqueda por título o proyecto, filtro por proyecto y archivo. Con filtro activo la lista sale del
+   servidor (llega a tareas viejas y a las archivadas); sin filtro sale de S.tareas, que ya se refresca sola. */
+const SBF={q:'',p:'',arch:false,res:null,seq:0,vistos:new Set(),modo:'',salen:new Set()};
+const DIAS_ARCH=60;
+const filtrando=()=>!!(SBF.q||SBF.p||SBF.arch);
+async function cargarSb(){
+ if(!filtrando()){SBF.res=null;renderSb();return}
+ const n=++SBF.seq,qs=new URLSearchParams();
+ if(SBF.q)qs.set('q',SBF.q);if(SBF.p)qs.set('proyecto',SBF.p);if(SBF.arch)qs.set('archivadas','1');
+ try{const r=await api('GET','/api/tareas?'+qs);if(n===SBF.seq){SBF.res=r;renderSb()}}catch(e){if(n===SBF.seq)toast('⚠ no se pudo buscar: '+e.message,4000)}
+}
+function cambioSb(){SBF.vistos.clear();cargarSb()}
+function diasArch(t){return Math.floor((Date.now()-new Date(t.archivada))/864e5)}
+function renderSbFiltro(){
+ const sel=$('sbp');if(!sel)return;
+ const firma=S.proyectos.map(p=>p.id+p.nombre).join('|');
+ if(sel.dataset.f!==firma){sel.dataset.f=firma;sel.innerHTML='<option value="">todos los proyectos</option>'+S.proyectos.map(p=>`<option value="${p.id}">${esc(p.nombre)}</option>`).join('');sel.value=SBF.p}
+}
 function renderSb(){
- const now=S.tareas.filter(viva),rest=S.tareas.filter(t=>!viva(t)).slice(0,40);
- const item=t=>`<button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.proyecto)} · ${esc(t.modelo.replace('claude-','').replace('deepseek-','ds-'))} · ${ago(t.actualizada)}</span></button>`;
- $('sl').innerHTML=(now.length?`<div class="grp">-- activas -----------------</div>`+now.map(item).join(''):'')+(rest.length?`<div class="grp">-- recientes ---------------</div>`+rest.map(item).join(''):'')+(S.tareas.length?'':'<div class="grp">sin tareas todavía</div>');
+ renderSbFiltro();
+ const arch=SBF.arch,fuente=filtrando()?SBF.res:S.tareas;
+ $('sbar').classList.toggle('on',arch);$('sbar').setAttribute('aria-pressed',arch);
+ if(fuente===null){S.sbv=[];$('sl').innerHTML='<div class="vacio">buscando<span class="blk"></span></div>';return}
+ const modo=(arch?'a':'n')+'|'+SBF.q+'|'+SBF.p;const entra=modo!==SBF.modo;SBF.modo=modo;
+ let n=0;
+ const item=t=>{
+  const nueva=!SBF.vistos.has(t.id);SBF.vistos.add(t.id);
+  const ab=t.trabajando||abierta(t.estado);
+  const cola=arch?`archivada ${ago(t.archivada)} · <span class="borra">se borra en ${Math.max(0,DIAS_ARCH-diasArch(t))}d</span>`:`${esc(t.modelo.replace('claude-','').replace('deepseek-','ds-'))} · ${ago(t.actualizada)}`;
+  return `<div class="sw${nueva?' nueva':''}${arch?' arch':''}" style="--i:${Math.min(n++,12)}" data-sw="${t.id}"><button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)&&!arch?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.proyecto)} · ${cola}</span></button>`+
+   (arch?`<button class="sa" data-ar="${t.id}" data-des="1" title="sacar del archivo" aria-label="Desarchivar la tarea ${t.id}">[r]</button>`:ab?'':`<button class="sa" data-ar="${t.id}" title="archivar (se borra a los ${DIAS_ARCH} días)" aria-label="Archivar la tarea ${t.id}">[a]</button>`)+`</div>`};
+ const grp=txt=>`<div class="grp${entra?' nueva':''}">${txt}</div>`;
+ let h='';
+ if(arch){
+  h=fuente.length?grp(`-- archivadas (se borran a los ${DIAS_ARCH} días) --`)+fuente.map(item).join(''):'';
+ }else{
+  const now=fuente.filter(viva),rest=fuente.filter(t=>!viva(t)).slice(0,filtrando()?400:40);
+  h=(now.length?grp('-- activas -----------------')+now.map(item).join(''):'')+(rest.length?grp('-- recientes ---------------')+rest.map(item).join(''):'');
+ }
+ if(!fuente.length)h=`<div class="vacio">${arch?(SBF.q||SBF.p?'nada archivado con ese filtro.':'no hay tareas archivadas.'):filtrando()?'ninguna tarea coincide.':'sin tareas todavía'}</div>`;
+ S.sbv=fuente;
+ const clave=h.replace(/ nueva/g,'');if($('sl').dataset.h!==clave){$('sl').dataset.h=clave;$('sl').innerHTML=h}
+}
+async function archivarTarea(id,desarchivar){
+ const w=$('sl').querySelector(`[data-sw="${id}"]`);
+ try{await api('POST',`/api/tareas/${id}/archivar`,{archivar:!desarchivar})}catch(e){toast('⚠ '+e.message,5000);return}
+ if(w&&!RM){w.classList.remove('nueva');w.classList.add('sale');await sleep(280)}
+ toast(desarchivar?'sacada del archivo':`archivada · se borra sola a los ${DIAS_ARCH} días`,3500);
+ S.tareas=await api('GET','/api/tareas');await cargarSb();
 }
 const MR=' ._-~=^';
 function miniWaves(){
  const t=performance.now()/1000*(RM?.15:1);
- $$('.mw').forEach(el=>{const tt=S.tareas.find(z=>z.id==el.dataset.w);if(!tt)return;
+ $$('.mw').forEach(el=>{const tt=(S.sbv||S.tareas).find(z=>z.id==el.dataset.w);if(!tt)return;
   const st=estV(tt),e=EN[st],seed=tt.id*.37;const w=Math.max(8,Math.floor(el.clientWidth/(fcw*.93))-4);let o='    ';
   for(let i=0;i<w;i++){let h=.5+.32*Math.sin(i*.42+t*e.s*3.2+seed)*e.a+.18*Math.sin(i*.17-t*e.s*1.3);h+=e.c*.45*Math.sin(i*1.9-t*e.s*4.1+seed)*Math.sin(i*.7+t*2);o+=MR[Math.max(0,Math.min(6,Math.round(h*6)))]}
   el.textContent=o;el.style.color=`rgb(${C[st]})`});
 }
-$('sl').addEventListener('click',e=>{const b=e.target.closest('.si');if(b)abrir(+b.dataset.id)});
+$('sl').addEventListener('click',e=>{const a=e.target.closest('.sa');if(a){e.stopPropagation();archivarTarea(+a.dataset.ar,!!a.dataset.des);return}const b=e.target.closest('.si');if(b)abrir(+b.dataset.id)});
+let sbT=0;
+$('sbq').addEventListener('input',e=>{SBF.q=e.target.value.trim();clearTimeout(sbT);sbT=setTimeout(cambioSb,180)});
+$('sbq').addEventListener('keydown',e=>{if(e.key==='Escape'){e.target.value='';SBF.q='';e.target.blur();cambioSb()}});
+$('sbp').addEventListener('change',e=>{SBF.p=e.target.value;cambioSb()});
+$('sbar').addEventListener('click',()=>{SBF.arch=!SBF.arch;cambioSb()});
 
 /* ---------- inicio / debrief ---------- */
 function debrief(t){
@@ -767,7 +847,7 @@ $('proy').addEventListener('change',()=>{if(!esWeave())show()});  // weave tiene
 let firma='';
 async function refrescar(forzar){
  try{
-  S.tareas=await api('GET','/api/tareas');
+  S.tareas=await api('GET','/api/tareas');if(filtrando())await cargarSb();
   if(S.act){
    const [tt,evs]=await Promise.all([api('GET',`/api/tareas/${S.act}`),api('GET',`/api/tareas/${S.act}/eventos?desde=${S.ult}`)]);
    const cambio=forzar||evs.length||JSON.stringify([tt.estado,tt.trabajando,tt.coste_usd,tt.tests_ok,tt.diff_mas,tt.diff_menos])!==firma;
@@ -1337,6 +1417,7 @@ addEventListener('keydown',e=>{
  if(tt&&k==='w'&&esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)){accion('w');return}
  if(S.vista==='visor'&&k==='r'){recargarVisor();return}
  if(S.vista==='modulo'&&k==='r'){recargarModulo();return}
+if(k==='f'){e.preventDefault();sb(true);$('sbq').focus();return}
  if('bmnpg!wo'.includes(k)){e.preventDefault();hk(k);return}  // sin preventDefault, la letra acababa escrita en el prompt
  if(k==='/'){e.preventDefault();$('q').focus()}
 });
