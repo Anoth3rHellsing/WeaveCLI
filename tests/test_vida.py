@@ -22,12 +22,12 @@ def state_db(ruta, admisiones=()):
     con = sqlite3.connect(ruta)
     con.executescript("""
         CREATE TABLE IF NOT EXISTS runtime_epoch (singleton INTEGER, epoch INTEGER, instance_id TEXT);
-        CREATE TABLE IF NOT EXISTS session_admissions (seq INTEGER PRIMARY KEY, target_session_id TEXT,
-            status TEXT, outcome TEXT, owner_epoch INTEGER, generation INTEGER);
+        CREATE TABLE IF NOT EXISTS session_admissions (seq INTEGER PRIMARY KEY, admission_id TEXT,
+            target_session_id TEXT, status TEXT, outcome TEXT, owner_epoch INTEGER, generation INTEGER);
         DELETE FROM runtime_epoch; DELETE FROM session_admissions;""")
     con.execute("INSERT INTO runtime_epoch VALUES (1, ?, 'x')", (EPOCA,))
-    con.executemany("INSERT INTO session_admissions (target_session_id, status, owner_epoch, generation) "
-                    "VALUES (?, ?, ?, 1)", admisiones)
+    con.executemany("INSERT INTO session_admissions (admission_id, target_session_id, status, owner_epoch, generation) "
+                    "VALUES ('adm-' || ?1, ?1, ?2, ?3, 1)", admisiones)
     con.commit()
     con.close()
     return ruta
@@ -127,14 +127,20 @@ class TestDesconexion(unittest.TestCase):
         # mientras siga viva, ni continuar ni escalar: nunca dos agentes en la misma carpeta
         for orden in (lambda: self.ej.continuar(tid, "escribe dos", esperar=True),
                       lambda: self.ej.escalar(tid, "opus", texto="escribe dos", esperar=True)):
-            with self.assertRaises(ValueError) as e:
+            with mock.patch.object(ejecutor, "ESPERA_CORTE", 0.6), self.assertRaises(ValueError) as e:
                 orden()
             self.assertIn("seguía viva dentro de Hermes", str(e.exception))
         t, ev2 = self.t(tid)
         self.assertEqual((t["estado"], t["modelo"], len(ev2)), ("parada", "claude-sonnet-5-5", len(ev)))
-        # la vuelta termina en el gateway: ahora sí, y la sesión vuelve a poder usar herramientas
-        state_db(self.state, [(self.SID, "terminal", EPOCA)])
-        self.ej.continuar(tid, "ahora escribe dos", esperar=True)
+
+        # cuando el gateway acepta el corte, la vuelta termina y la orden nueva pasa sin esperar más
+        def corte(sesion, hermes, state):
+            state_db(self.state, [(self.SID, "terminal", EPOCA)])
+            return True, "1 vuelta(s) interrumpida(s)"
+
+        with mock.patch.object(ejecutor._cortar, "cortar", side_effect=corte) as pedido:
+            self.ej.continuar(tid, "ahora escribe dos", esperar=True)
+        pedido.assert_called_once_with(self.SID, self.ej.hermes, self.state)
         t, _ = self.t(tid)
         self.assertEqual(t["estado"], "lista", t["error"])
         self.assertFalse(vida.parada(self.SID, self.db))

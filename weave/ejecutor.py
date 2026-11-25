@@ -22,6 +22,7 @@ import threading
 import time
 from pathlib import Path
 
+from weave import cortar as _cortar
 from weave import enrutado as _enrutado
 from weave import precios as _precios
 from weave import proyecto as _proyecto
@@ -199,10 +200,11 @@ def interpretar(linea):
     return ("sistema", linea[:2000], None)
 
 
-ESPERA_FIN = 90  # s que se espera a que una vuelta parada termine dentro de Hermes
+ESPERA_FIN = 90    # s que se espera a que una vuelta parada termine dentro de Hermes
+ESPERA_CORTE = 8   # s que se espera tras cortarla, antes de rechazar una orden nueva
 
-AVISO_VIVA = ("La vuelta anterior seguía viva dentro de Hermes. La acabo de parar para que no haya dos agentes "
-              "escribiendo en la misma carpeta: vuelve a intentarlo en unos segundos.")
+AVISO_VIVA = ("La vuelta anterior seguía viva dentro de Hermes. La he parado para que no haya dos agentes "
+              "escribiendo en la misma carpeta, pero aún no ha terminado: vuelve a intentarlo en unos segundos.")
 
 
 class Ejecutor:
@@ -224,13 +226,20 @@ class Ejecutor:
     def _viva(self, sesion_id):
         return _vida.vuelta_viva(sesion_id, self.state_db)
 
+    def _cortar(self, sesion_id, motivo):
+        """Para una sesión viva dentro de Hermes: la marca (el plugin le bloquea las herramientas)
+        y además pide al gateway que corte la vuelta en el acto. Devuelve (cortada, detalle)."""
+        _vida.marcar_parada(sesion_id, self.ruta_db, motivo)
+        return _cortar.cortar(sesion_id, self.hermes, self.state_db)
+
     def _exigir_sesiones_libres(self, t):
         """Nunca dos agentes en la misma carpeta: si una sesión de la tarea sigue viva dentro
-        de Hermes (el cliente se cortó, pero la vuelta no), se la para y se rechaza la orden."""
+        de Hermes (el cliente se cortó, pero la vuelta no), se la corta. Si en unos segundos
+        no ha terminado, se rechaza la orden."""
         vivas = [s for s in _tareas.sesiones(t) if self._viva(s) is True]
         for s in vivas:
-            _vida.marcar_parada(s, self.ruta_db, "habia otra orden")
-        if vivas:
+            self._cortar(s, "habia otra orden")
+        if not all(_vida.esperar_fin(s, ESPERA_CORTE, self.state_db, paso=0.5) for s in vivas):
             raise ValueError(AVISO_VIVA)
 
     # ----- API -----
@@ -323,11 +332,16 @@ class Ejecutor:
             con = self._con()
             try:
                 t = _tareas.tarea(con, tarea_id)
+                con_vuelta = cliente_vivo or (hilo is not None and hilo.is_alive())
                 for s in (_tareas.sesiones(t) if t is not None else []):
                     viva = self._viva(s) is True
-                    huerfana = huerfana or viva
-                    if viva or (cliente_vivo and s == t["sesion_id"]):
+                    if con_vuelta and s == t["sesion_id"]:
+                        # la vuelta que Weave está siguiendo: se marca ya y, en cuanto muera el
+                        # cliente, _vuelta_con la corta en el gateway (un solo corte, en su hilo)
                         _vida.marcar_parada(s, self.ruta_db, "usuario")
+                    elif viva:  # una huérfana: nadie más la va a cortar
+                        huerfana = True
+                        self._cortar(s, "usuario")
             finally:
                 con.close()
         except sqlite3.Error:
@@ -463,8 +477,11 @@ class Ejecutor:
             _vida.marcar_parada(sid, self.ruta_db, motivo)
             if self._viva(sid) is not True:
                 return
-            _tareas.evento(con, tarea_id, "sistema", "La vuelta seguía viva dentro de Hermes: le corté las "
-                           "herramientas y espero a que termine antes de guardar.")
+            cortada, detalle = self._cortar(sid, motivo)
+            _tareas.evento(con, tarea_id, "sistema",
+                           "La vuelta seguía viva dentro de Hermes: la corté en el acto." if cortada else
+                           f"La vuelta seguía viva dentro de Hermes y no pude cortarla en el acto ({detalle}). Le "
+                           "bloqueé las herramientas y espero a que termine antes de guardar.")
             if _vida.esperar_fin(sid, ESPERA_FIN, self.state_db):
                 _tareas.evento(con, tarea_id, "sistema", "La vuelta terminó dentro de Hermes.")
             else:

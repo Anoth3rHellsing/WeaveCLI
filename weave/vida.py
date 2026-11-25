@@ -35,20 +35,27 @@ def vuelta_viva(sesion_id, state_db=None):
     False si no; None si no se puede saber (sin state.db, esquema distinto, base ocupada)."""
     if not sesion_id:
         return False
-    ruta = Path(state_db) if state_db else _proyecto.ruta_state_db()
     try:
-        con = sqlite3.connect(f"file:{ruta.as_posix()}?mode=ro", uri=True, timeout=3)
-        try:
-            epoca = con.execute("SELECT epoch FROM runtime_epoch").fetchone()
-            filas = con.execute("SELECT status, owner_epoch FROM session_admissions "
-                                "WHERE target_session_id = ? AND status IN ('queued', 'started')",
-                                (sesion_id,)).fetchall()
-        finally:
-            con.close()
+        return bool(admisiones_vivas(sesion_id, state_db))
     except sqlite3.Error:
         return None
+
+
+def admisiones_vivas(sesion_id, state_db=None):
+    """[(admission_id, estado)] de las vueltas de la sesión que corren o esperan en el gateway.
+    Lanza sqlite3.Error si el state.db de Hermes no se puede leer."""
+    ruta = Path(state_db) if state_db else _proyecto.ruta_state_db()
+    con = sqlite3.connect(f"file:{ruta.as_posix()}?mode=ro", uri=True, timeout=3)
+    try:
+        epoca = con.execute("SELECT epoch FROM runtime_epoch").fetchone()
+        filas = con.execute("SELECT admission_id, status, owner_epoch FROM session_admissions "
+                            "WHERE target_session_id = ? AND status IN ('queued', 'started') ORDER BY seq",
+                            (sesion_id,)).fetchall()
+    finally:
+        con.close()
     # una `started` de otra época es de un gateway que ya no existe: no corre
-    return any(estado == "queued" or epoca is None or dueno == epoca[0] for estado, dueno in filas)
+    return [(admision, estado) for admision, estado, dueno in filas
+            if estado == "queued" or epoca is None or dueno == epoca[0]]
 
 
 def esperar_fin(sesion_id, segundos, state_db=None, paso=1.0):

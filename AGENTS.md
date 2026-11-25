@@ -73,7 +73,7 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Recargar el plugin tras cambiar su código: `hermes gateway restart`
 - Recargar el cliente tras cambiar su código (.py): `weave reiniciar` (se niega si hay tareas trabajando)
 - Una vuelta que acabó sin guardarse (error o parada): `[G]` o `/guardar` la guarda y corre los tests sin llamar al modelo. No mandes «continúa» para eso.
-- Parar una tarea corta también la vuelta dentro del gateway (`weave/vida.py`, tabla `paradas`); el plugin necesita `hermes gateway restart` para cargar cambios.
+- Parar una tarea corta también la vuelta dentro del gateway: en el acto por su WebSocket (`weave/cortar.py`, `prompt.cancel`) y, como red, bloqueándole las herramientas (`weave/vida.py`, tabla `paradas`). El plugin necesita `hermes gateway restart` para cargar cambios. El tique de `hermes gateway attach` es una credencial: nunca se imprime.
 - Instalar en Windows: doble clic en `instalar\windows\instalar.cmd` (`instalar.ps1 -Simular` para ver qué haría). Deja gateway y cliente arrancando con Windows; los lanzadores van en `%USERPROFILE%\.weave`, no en AppData (la app MSIX desvía esas carpetas).
 - Instalar en macOS: `bash instalar/macos/instalar.sh` (`--simular` para ver qué haría)
 - Pruebas con Hermes en `-z` (aprueba todo solo): siempre en un clon del repo, nunca en `E:\Weave`. Nunca con DeepSeek en un proyecto `.weave-sensible`.

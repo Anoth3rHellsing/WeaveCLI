@@ -338,10 +338,23 @@ Qué cambió:
   archivo, y avisa de que `python -c`, heredocs y borrados recursivos están
   bloqueados (Opus perdió ~18k tokens de salida descubriéndolo).
 
+- [x] **Corte a media respuesta** (`weave/cortar.py`): la marca de parada solo
+  actúa en la siguiente herramienta, así que una respuesta larga seguía
+  cobrándose hasta acabar. Ahora, además, Weave pide al gateway que interrumpa
+  la vuelta:
+  - `hermes gateway attach --json` da la URL y un tique de un solo uso;
+  - un cliente WebSocket mínimo, con la librería estándar, manda
+    `prompt.cancel {session_id, admission_id}` por cada admisión viva.
+
+  Es la misma interfaz que usan los clientes de Hermes; no se toca su núcleo. Si
+  falla, queda la marca de parada. Probado de verdad con DeepSeek Flash: un
+  cuento de 4.000 palabras se cortó a las ~1.200, la admisión quedó
+  `interrupted` 5 s después de pulsar parar (casi todo es lo que tarda
+  `gateway attach`, unos 6 s).
+
 Pendiente:
-- Cortar una vuelta **a media respuesta**: el gateway lo admite por WebSocket
-  (`session.resume` → `session.interrupt` con `execution_generation`; tique con
-  `hermes gateway attach --json`). Hace falta un cliente WebSocket; sin probar.
+- Una llamada cortada no queda en el registro (el hook `post_api_request` no
+  salta): su coste no entra en la estimación de la tarea.
 - Evitar el candado en origen: `GIT_OPTIONAL_LOCKS=0` en el entorno del gateway,
   o `agent.coding_context: off` en el `config.yaml` de Hermes. Decide el usuario.
 - La elección de modelo de los módulos (Opus · high por la palabra
