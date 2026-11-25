@@ -52,6 +52,134 @@ def limpio(repo):
     return git("status", "--porcelain", "--untracked-files=no", cwd=repo).stdout.strip() == ""
 
 
+GITIGNORE_BASE = """# Creado por Weave al dar de alta el proyecto. Ajústalo a tu gusto.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+node_modules/
+.env
+.env.*
+*.key
+*.pem
+.DS_Store
+Thumbs.db
+.weave-ramas/
+"""
+
+
+def identidad_por_defecto():
+    """(nombre, email) para repos nuevos: la del repo de Weave, la global de git o la de Weave."""
+    raiz_weave = Path(__file__).resolve().parent.parent
+    for cwd in (raiz_weave, Path.home()):
+        n = git("config", "user.name", cwd=cwd, check=False).stdout.strip()
+        e = git("config", "user.email", cwd=cwd, check=False).stdout.strip()
+        if n and e:
+            return n, e
+    return "Weave", "weave@localhost"
+
+
+def tiene_identidad(repo):
+    return bool(git("config", "user.name", cwd=repo, check=False).stdout.strip()
+                and git("config", "user.email", cwd=repo, check=False).stdout.strip())
+
+
+def preparar_repo(ruta, crear=False, identidad=None):
+    """Deja una carpeta lista para Weave, haciendo solo lo que falte:
+    crearla, git init (rama main), identidad local de git, un .gitignore básico
+    y el commit inicial. Devuelve (raíz del repo, lista de pasos hechos).
+
+    Nunca trabaja sobre un repo que ENVUELVE a la carpeta: si la carpeta está
+    dentro de otro repo sin ser su raíz, recibe un repo propio y el de fuera no
+    se toca. (Caso real: una carpeta personal que es un repo git; usarlo metería
+    toda la carpeta personal en el proyecto.)"""
+    ruta = Path(ruta).expanduser()
+    pasos = []
+    if not ruta.exists():
+        if not crear:
+            raise ErrorGit(f"La carpeta '{ruta}' no existe.")
+        ruta.mkdir(parents=True)
+        pasos.append(f"Carpeta creada: {ruta}")
+    if not ruta.is_dir():
+        raise ErrorGit(f"'{ruta}' no es una carpeta.")
+    ruta = ruta.resolve()
+    if ruta == Path.home().resolve() or ruta.parent == ruta:
+        raise ErrorGit("Elige la carpeta de un proyecto, no tu carpeta personal ni la raíz de una unidad.")
+    if es_repo(ruta) and raiz(ruta).resolve() == ruta:
+        pass  # ya es un repo y esta es su raíz: se usa tal cual
+    else:
+        fuera = raiz(ruta) if es_repo(ruta) else None
+        git("init", "-q", "-b", "main", cwd=ruta)
+        pasos.append("Repositorio git creado (rama main)." + (
+            f" La carpeta estaba dentro del repo {fuera}; ese repo no se toca." if fuera else ""))
+    if not tiene_identidad(ruta):
+        n, e = identidad or identidad_por_defecto()
+        git("config", "user.name", n, cwd=ruta)
+        git("config", "user.email", e, cwd=ruta)
+        pasos.append(f"Identidad de git del repo: {n} <{e}>.")
+    if not tiene_commits(ruta):
+        n_archivos = _contar_archivos(ruta, MAX_ARCHIVOS_INICIAL + 1)
+        if n_archivos > MAX_ARCHIVOS_INICIAL:
+            raise ErrorGit(f"La carpeta tiene más de {MAX_ARCHIVOS_INICIAL} archivos (sin contar cachés ni entornos): "
+                           "no parece la carpeta de un proyecto. Elige una más concreta, o haz tú el primer commit.")
+        if not (ruta / ".gitignore").exists():
+            (ruta / ".gitignore").write_text(GITIGNORE_BASE, encoding="utf-8")
+            pasos.append(".gitignore básico creado (cachés, entornos, .env y claves).")
+        git("add", "-A", "--", ".", *EXCLUSIONES_ADD, cwd=ruta)
+        n = len(git("diff", "--cached", "--name-only", cwd=ruta).stdout.split())
+        git("commit", "-q", "--allow-empty", "-m", "Inicio del proyecto (alta en Weave)", cwd=ruta)
+        pasos.append(f"Commit inicial con {n} archivo(s)." if n else "Commit inicial vacío (la carpeta no tenía archivos).")
+    return ruta, pasos
+
+
+MAX_ARCHIVOS_INICIAL = 5000
+
+
+def _contar_archivos(ruta, tope):
+    """Cuántos archivos hay (sin .git, cachés ni entornos), parando en `tope`."""
+    n = 0
+    for base, dirs, archivos in os.walk(ruta):
+        dirs[:] = [d for d in dirs if d != ".git" and d not in _CACHES]
+        n += len(archivos)
+        if n >= tope:
+            return n
+    return n
+
+
+def detectar_tests(ruta):
+    """Comando de tests probable según lo que haya en la carpeta, o None."""
+    ruta = Path(ruta)
+    hay = lambda *n: any((ruta / x).exists() for x in n)
+    pkg = ruta / "package.json"
+    if pkg.is_file():
+        try:
+            import json
+            if (json.loads(pkg.read_text(encoding="utf-8")).get("scripts") or {}).get("test"):
+                return "npm test"
+        except (ValueError, OSError):
+            pass
+    if hay("Cargo.toml"):
+        return "cargo test"
+    if hay("go.mod"):
+        return "go test ./..."
+    if hay("pytest.ini", "conftest.py") or "pytest" in _leer(ruta / "pyproject.toml") + _leer(ruta / "setup.cfg"):
+        return "python -m pytest"
+    if list(ruta.glob("test_*.py")) or list(ruta.glob("*_test.py")) or list(ruta.glob("tests/test_*.py")):
+        return "python -m unittest discover -s tests -t ." if (ruta / "tests").is_dir() and not list(ruta.glob("test_*.py")) \
+            else "python -m unittest"
+    return None
+
+
+def _leer(p):
+    try:
+        return p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
+    except OSError:
+        return ""
+
+
 def ruta_worktree(repo, tarea_id):
     repo = Path(repo)
     return repo.parent / CARPETA / f"t{tarea_id}" / repo.name

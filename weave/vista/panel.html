@@ -524,19 +524,46 @@ function renderTr(){
 /* ---------- otras vistas: proyectos y gasto ---------- */
 async function vistaProyectos(){
  S.proyectos=await api('GET','/api/proyectos');retitle($('otp'),'PROYECTOS');
- $('ot').innerHTML=`<div class="dim">un proyecto es un repo git con al menos un commit. cada tarea trabaja en su rama, en .weave-ramas junto al repo.</div>
- <h2>&gt; añadir</h2><div class="campo"><label for="p-ruta">ruta del repositorio</label><input id="p-ruta" placeholder="E:\\mis-proyectos\\app"></div>
- <div class="campo"><label for="p-tests">comando de tests (opcional)</label><input id="p-tests" placeholder="python -m unittest"></div><button id="p-alta">[enter] añadir proyecto</button>
+ $('ot').innerHTML=`<div class="dim">elige cualquier carpeta: si hace falta, weave la crea, hace git init, pone tu identidad de git, un .gitignore básico, el commit inicial y detecta el comando de tests. cada tarea trabaja en su rama, en .weave-ramas junto al repo.</div>
+ <h2>&gt; añadir</h2><div class="campo"><label for="p-ruta">carpeta del proyecto</label><input id="p-ruta" placeholder="E:\\mis-proyectos\\app (o usa el explorador)"></div>
+ <div><button id="p-expl">[e] explorar carpetas</button><label><input type="checkbox" id="p-crear" checked> crearla si no existe</label></div>
+ <div id="expl" class="pr" hidden></div>
+ <div class="campo"><label for="p-tests">comando de tests (vacío = detectarlo)</label><input id="p-tests" placeholder="se detecta solo: unittest, pytest, npm test, cargo test…"></div><button id="p-alta">[enter] añadir proyecto</button>
  <h2>&gt; dados de alta</h2>${S.proyectos.map(p=>`<div class="pr"><b>${esc(p.nombre)}</b> <span class="dim">${p.existe?'rama actual '+esc(p.rama_actual||'?'):'NO SE ENCUENTRA LA CARPETA'}</span>
   <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
   <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
   <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: nunca sale a deepseek</label><br>
   <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button></div>`).join('')||'<div class="dim">ninguno todavía.</div>'}`;
- $('p-alta').onclick=async()=>{try{await api('POST','/api/proyectos',{ruta:$('p-ruta').value,comando_tests:$('p-tests').value});toast('proyecto añadido');await cargarProyectos();vistaProyectos()}catch(e){toast('⚠ '+e.message,7000)}};
+ $('p-alta').onclick=async()=>{
+  const b=$('p-alta');if(b.disabled)return;b.disabled=true;toast('preparando el proyecto…',30000);
+  try{const p=await api('POST','/api/proyectos',{ruta:$('p-ruta').value,comando_tests:$('p-tests').value,crear:$('p-crear').checked});
+   $('toast').classList.remove('on');
+   await modal('PROYECTO :: '+p.nombre,`<div style="white-space:pre-wrap;margin-top:8px">${p.pasos.length?esc(p.pasos.map(x=>'· '+x).join('\n')):'ya estaba listo: no hizo falta tocar nada.'}\n\nrama actual: ${esc(p.rama_actual||'?')}\ntests: ${esc(p.comando_tests||'sin comando (ponlo abajo si quieres)')}</div>`,[['enter','listo']]);
+   await cargarProyectos();$('proy').value=p.id;try{localStorage.setItem('weave-proy',p.id)}catch(e){}vistaProyectos()}
+  catch(e){toast('⚠ '+e.message,9000)}finally{b.disabled=false}};
  $('p-ruta').addEventListener('keydown',e=>{if(e.key==='Enter')$('p-alta').click()});
+ $('p-expl').onclick=()=>explorar($('p-ruta').value.trim());
  $$('[data-tests]').forEach(i=>i.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${i.dataset.tests}/tests`,{comando:i.value});toast('comando de tests guardado')}catch(e){toast('⚠ '+e.message)}}));
  $$('[data-sensible]').forEach(c=>c.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${c.dataset.sensible}/sensible`,{sensible:c.checked});toast(c.checked?'sensible: solo claude':'ya no es sensible');cargarProyectos()}catch(e){c.checked=!c.checked;toast('⚠ '+e.message)}}));
  $$('[data-limpiar]').forEach(b=>b.onclick=async()=>{try{const r=await api('POST',`/api/proyectos/${b.dataset.limpiar}/limpiar`);toast(r.fallidas.length?`limpiadas ${r.borradas.length}; ${r.fallidas.length} siguen en uso`:r.borradas.length?`limpiadas ${r.borradas.length} carpeta(s)`:'no había nada que limpiar',6000)}catch(e){toast('⚠ '+e.message)}});
+}
+/* explorador de carpetas para elegir proyecto */
+async function explorar(ruta){
+ const box=$('expl');box.hidden=false;
+ let d;try{d=await api('GET','/api/carpetas'+(ruta?'?ruta='+encodeURIComponent(ruta):''))}
+ catch(e){toast('⚠ '+e.message);if(ruta)return explorar('');return}
+ box.innerHTML=`<div class="a">${d.ruta?esc(d.ruta):'unidades'}${d.repo?' <span class="okc">[git]</span>':''}</div>
+  <div>${d.padre!==null?`<button data-ir="${esc(d.padre)}">[..] subir</button>`:''}${d.ruta?`<button id="ex-usar" class="a">[u] usar esta carpeta</button><button id="ex-nueva">[+] nueva carpeta aquí</button>`:''}<button id="ex-cerrar">[x] cerrar</button></div>
+  <div style="max-height:16em;overflow-y:auto;margin-top:4px">${d.carpetas.map(c=>`<button data-ir="${esc(c.ruta)}" style="display:block;width:100%">${c.repo?'<span class="okc">[git]</span>':'     '} ${esc(c.nombre)}${d.ruta?'\\':''}</button>`).join('')||'<span class="dim">sin subcarpetas</span>'}</div>`;
+ $$('[data-ir]',box).forEach(b=>b.onclick=()=>explorar(b.dataset.ir));
+ $('ex-cerrar').onclick=()=>{box.hidden=true};
+ if(d.ruta){
+  $('ex-usar').onclick=()=>{$('p-ruta').value=d.ruta;box.hidden=true;$('p-alta').focus();toast('carpeta elegida: pulsa añadir proyecto')};
+  $('ex-nueva').onclick=async()=>{
+   const r=await modal('NUEVA CARPETA',`<div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="nc">nombre (dentro de ${esc(d.ruta)})</label><input id="nc" placeholder="mi-proyecto"></div>`,[['enter','crear'],['esc','cancelar']]);
+   if(r!=='enter')return;
+   try{const n=await api('POST','/api/carpetas',{ruta:d.ruta,nombre:$('nc').value});$('p-ruta').value=n.ruta;toast('carpeta creada: pulsa añadir proyecto');explorar(n.ruta)}catch(e){toast('⚠ '+e.message,7000)}};
+ }
 }
 async function vistaGasto(){
  retitle($('otp'),'GASTO :: estimación');
@@ -561,7 +588,7 @@ async function vistaGasto(){
 let modalRes=null;
 function modal(titulo,html,botones){
  return new Promise(res=>{modalRes=res;retitle($('mbox'),titulo);
-  $('mc').innerHTML=`<div id="mtit" class="a">${esc(titulo)}</div>${html}<div class="fila">${botones.map(([k,t])=>`<button data-r="${k}">[${k}] ${esc(t)}</button>`).join('')}</div>`;
+  $('mc').innerHTML=`<div id="mtit" class="sr">${esc(titulo)}</div>${html}<div class="fila">${botones.map(([k,t])=>`<button data-r="${k}">[${k}] ${esc(t)}</button>`).join('')}</div>`;
   $('modal').classList.add('on');requestAnimationFrame(()=>{frame($('mbox'));($('mc').querySelector('textarea,input,select')||$('mc').querySelector('button'))?.focus()});
   $$('#mc [data-r]').forEach(b=>b.onclick=()=>cerrarModal(b.dataset.r));
  });
@@ -717,7 +744,8 @@ addEventListener('keydown',e=>{
  if($('modal').classList.contains('on')){
   if(e.key==='Escape'){e.preventDefault();cerrarModal('esc');return}
   const enCampo=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
-  if(e.key==='Enter'&&(e.ctrlKey||!enCampo)&&$('mc').querySelector('[data-r="enter"]')){e.preventDefault();$('mc').querySelector('[data-r="enter"]').click();return}
+  const unaLinea=document.activeElement.tagName==='INPUT';
+  if(e.key==='Enter'&&(e.ctrlKey||!enCampo||unaLinea)&&$('mc').querySelector('[data-r="enter"]')){e.preventDefault();$('mc').querySelector('[data-r="enter"]').click();return}
   if(!enCampo&&e.key.length===1){const b=$('mc').querySelector(`[data-r="${e.key.toLowerCase()}"]`);if(b){e.preventDefault();b.click()}}
   return;
  }
@@ -725,6 +753,8 @@ addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  if(k==='escape'&&$('dec').classList.contains('on')){accion('esc');return}
  if(k.length!==1){if(k==='enter'){e.preventDefault();$('q').focus()}return}
+ if(S.vista==='proyectos'&&k==='e'){$('p-expl')?.click();return}
+ if(S.vista==='proyectos'&&k==='u'&&$('ex-usar')){$('ex-usar').click();return}
  /* las letras de acción solo valen cuando tienen sentido; si no, son los atajos de siempre (m = code/chat, p = proyectos) */
  const tt=S.vista==='sesion'?S.t:null,trab=tt&&(tt.trabajando||abierta(tt.estado)),cuadro=$('dec').classList.contains('on');
  if(cuadro&&'tvmx'.includes(k)){accion(k);return}

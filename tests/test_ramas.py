@@ -195,6 +195,88 @@ class TestRamas(unittest.TestCase):
         self.assertEqual(ramas.ultimo_cambiado(ruta, "main"), "app.py")  # …pero la rama sí cambió
         ramas.descartar(self.repo, ruta, rama)
 
+    def test_preparar_carpeta_nueva_y_carpeta_con_archivos(self):
+        nueva = self.dir / "proyecto nuevo"
+        with self.assertRaises(ramas.ErrorGit):
+            ramas.preparar_repo(nueva)  # no existe y no se pidió crearla
+        raiz, pasos = ramas.preparar_repo(nueva, crear=True, identidad=("Prueba", "p@example.com"))
+        self.assertEqual(raiz, nueva.resolve())
+        self.assertEqual(ramas.rama_actual(raiz), "main")
+        self.assertTrue(ramas.tiene_commits(raiz))
+        self.assertTrue((raiz / ".gitignore").exists())
+        self.assertEqual(len(pasos), 5, pasos)  # carpeta, init, identidad, .gitignore, commit
+        self.assertEqual(ramas.raiz(raiz).resolve(), raiz)  # repo propio, aunque viva dentro de otro
+
+        suelta = self.dir / "suelta"
+        (suelta / "__pycache__").mkdir(parents=True)
+        (suelta / "__pycache__" / "x.pyc").write_bytes(b"0")
+        (suelta / "main.py").write_text("print(1)", encoding="utf-8")
+        (suelta / ".env").write_text("CLAVE=1", encoding="utf-8")
+        raiz, pasos = ramas.preparar_repo(suelta, identidad=("Prueba", "p@example.com"))
+        self.assertEqual(set(ramas.git("ls-files", cwd=raiz).stdout.split()), {".gitignore", "main.py"})
+        self.assertIn("Commit inicial con 2 archivo(s).", pasos)
+        # ya listo: no hace nada
+        self.assertEqual(ramas.preparar_repo(suelta)[1], [])
+        # se puede crear una rama de tarea enseguida
+        ruta, rama, _ = ramas.crear(raiz, 1)
+        ramas.descartar(raiz, ruta, rama)
+
+    def test_preparar_repo_sin_commits_y_subcarpeta(self):
+        vacio = self.dir / "vacio"
+        vacio.mkdir()
+        ramas.git("init", "-q", "-b", "main", cwd=vacio)
+        ramas.git("config", "user.name", "X", cwd=vacio)
+        ramas.git("config", "user.email", "x@example.com", cwd=vacio)
+        (vacio / ".gitignore").write_text("propio\n", encoding="utf-8")
+        raiz, pasos = ramas.preparar_repo(vacio)
+        self.assertEqual(pasos, ["Commit inicial con 1 archivo(s)."])  # respeta su .gitignore e identidad
+        self.assertEqual((raiz / ".gitignore").read_text(encoding="utf-8"), "propio\n")
+        # carpeta DENTRO de otro repo: repo propio, el de fuera intacto
+        sub = self.repo / "sub"
+        sub.mkdir()
+        (sub / "dentro.py").write_text("x", encoding="utf-8")
+        antes = (ramas.git("rev-parse", "HEAD", cwd=self.repo).stdout, ramas.git("status", "--porcelain", cwd=self.repo).stdout)
+        raiz, pasos = ramas.preparar_repo(sub, identidad=("P", "p@example.com"))
+        self.assertEqual(raiz, sub.resolve())
+        self.assertIn("ese repo no se toca", pasos[0])
+        self.assertEqual(ramas.git("ls-files", cwd=sub).stdout.split(), [".gitignore", "dentro.py"])
+        self.assertEqual(ramas.git("rev-parse", "HEAD", cwd=self.repo).stdout, antes[0])  # sin commits nuevos fuera
+        self.assertFalse(ramas.git("diff", "--cached", "--name-only", cwd=self.repo).stdout)  # nada en su índice
+
+    def test_preparar_rechaza_carpeta_personal_raiz_y_carpetas_enormes(self):
+        from pathlib import Path as P
+        for mala in [P.home(), P(P.home().anchor)]:
+            with self.subTest(mala=mala):
+                with self.assertRaises(ramas.ErrorGit):
+                    ramas.preparar_repo(mala)
+        grande = self.dir / "grande"
+        grande.mkdir()
+        viejo = ramas.MAX_ARCHIVOS_INICIAL
+        ramas.MAX_ARCHIVOS_INICIAL = 3
+        try:
+            for i in range(5):
+                (grande / f"f{i}.txt").write_text("x", encoding="utf-8")
+            with self.assertRaises(ramas.ErrorGit):
+                ramas.preparar_repo(grande, identidad=("P", "p@example.com"))
+            self.assertFalse(ramas.tiene_commits(grande))
+        finally:
+            ramas.MAX_ARCHIVOS_INICIAL = viejo
+
+    def test_detectar_tests(self):
+        d = self.dir / "det"
+        d.mkdir()
+        self.assertIsNone(ramas.detectar_tests(d))
+        (d / "test_algo.py").write_text("", encoding="utf-8")
+        self.assertEqual(ramas.detectar_tests(d), "python -m unittest")
+        (d / "conftest.py").write_text("", encoding="utf-8")
+        self.assertEqual(ramas.detectar_tests(d), "python -m pytest")
+        (d / "package.json").write_text('{"scripts": {"test": "vitest"}}', encoding="utf-8")
+        self.assertEqual(ramas.detectar_tests(d), "npm test")
+        t = self.dir / "det2"
+        (t / "tests").mkdir(parents=True)
+        (t / "tests" / "test_x.py").write_text("", encoding="utf-8")
+        self.assertEqual(ramas.detectar_tests(t), "python -m unittest discover -s tests -t .")
+
     def test_tests_sin_colores(self):
         self.assertEqual(ramas.sin_ansi("\x1b[32mOK\x1b[0m"), "OK")
         ok, salida = ramas.correr_tests(self.repo, "python -c \"print('\\x1b[32mverde\\x1b[0m')\"")

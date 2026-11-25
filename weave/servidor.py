@@ -24,6 +24,7 @@ Rutas (JSON salvo las dos primeras):
 """
 
 import json
+import os
 import re
 import threading
 import time
@@ -178,18 +179,56 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json(200, [_proyecto_json(p) for p in _tareas.proyectos(con)])
 
     def api_proyecto_alta(self, con, url, datos):
+        """Alta automática: crea la carpeta si se pide, git init, identidad,
+        .gitignore, commit inicial y comando de tests detectado; solo lo que falte."""
         ruta = str(datos.get("ruta") or "").strip().strip('"')
         if not ruta:
             raise ErrorUsuario("Falta la ruta del proyecto.")
-        if not _ramas.es_repo(ruta):
-            raise ErrorUsuario(f"'{ruta}' no es un repositorio git. Haz 'git init' y un primer commit.")
-        raiz = _ramas.raiz(ruta)
-        if _proyecto.carpeta_principal(raiz) != raiz or ".weave-ramas" in raiz.parts:
+        if ".weave-ramas" in Path(ruta).parts:
             raise ErrorUsuario("Esa carpeta es una rama de tarea; da de alta el repo principal.")
-        if not _ramas.tiene_commits(raiz):
-            raise ErrorUsuario("El repositorio no tiene commits: haz uno primero.")
-        p = _tareas.alta_proyecto(con, raiz, datos.get("comando_tests"))
-        return self._json(200, _proyecto_json(p))
+        raiz, pasos = _ramas.preparar_repo(ruta, crear=bool(datos.get("crear")))
+        if _proyecto.carpeta_principal(raiz) != raiz:
+            raise ErrorUsuario("Esa carpeta es una rama de tarea; da de alta el repo principal.")
+        comando = str(datos.get("comando_tests") or "").strip() or _ramas.detectar_tests(raiz)
+        if comando and not datos.get("comando_tests"):
+            pasos.append(f"Comando de tests detectado: {comando}")
+        p = _tareas.alta_proyecto(con, raiz, comando)
+        return self._json(200, dict(_proyecto_json(p), pasos=pasos))
+
+    def api_carpetas(self, con, url, _):
+        """Explorador de carpetas para elegir proyecto. Sin ruta: las unidades (Windows) o la carpeta personal."""
+        ruta = parse_qs(url.query).get("ruta", [""])[0].strip()
+        if not ruta:
+            import string
+            unidades = [f"{l}:\\" for l in string.ascii_uppercase if Path(f"{l}:\\").exists()] if os.name == "nt" else ["/"]
+            return self._json(200, {"ruta": "", "padre": None, "carpetas": [
+                {"nombre": u, "ruta": u, "repo": False} for u in unidades] + [
+                {"nombre": "~ (carpeta personal)", "ruta": str(Path.home()), "repo": False}]})
+        p = Path(ruta).expanduser()
+        if not p.is_dir():
+            raise ErrorUsuario(f"'{ruta}' no es una carpeta.")
+        p = p.resolve()
+        hijas = []
+        try:
+            for h in sorted(p.iterdir(), key=lambda x: x.name.lower()):
+                if h.is_dir() and not h.name.startswith(".") and h.name not in ("node_modules", "__pycache__", "$RECYCLE.BIN", "System Volume Information"):
+                    hijas.append({"nombre": h.name, "ruta": str(h), "repo": (h / ".git").exists()})
+        except PermissionError:
+            pass
+        padre = str(p.parent) if p.parent != p else ""
+        return self._json(200, {"ruta": str(p), "padre": padre, "repo": (p / ".git").exists(), "carpetas": hijas[:500]})
+
+    def api_carpeta_nueva(self, con, url, datos):
+        base, nombre = Path(str(datos.get("ruta") or "")), str(datos.get("nombre") or "").strip()
+        if not base.is_dir():
+            raise ErrorUsuario("La carpeta de destino no existe.")
+        if not re.fullmatch(r"[\w .-]{1,80}", nombre) or nombre in (".", "..") or nombre.endswith((" ", ".")):
+            raise ErrorUsuario("Nombre no válido: usa letras, números, espacios, puntos, guiones o _.")
+        nueva = base / nombre
+        if nueva.exists():
+            raise ErrorUsuario("Ya existe una carpeta con ese nombre.")
+        nueva.mkdir()
+        return self._json(200, {"ruta": str(nueva)})
 
     def _proyecto_o_404(self, con, pid):
         p = _tareas.proyecto(con, int(pid))
@@ -370,6 +409,8 @@ RUTAS = [
     ("POST", r"/api/proyectos/(\d+)/tests", "api_proyecto_tests"),
     ("POST", r"/api/proyectos/(\d+)/limpiar", "api_proyecto_limpiar"),
     ("POST", r"/api/enrutar", "api_enrutar"),
+    ("GET", r"/api/carpetas", "api_carpetas"),
+    ("POST", r"/api/carpetas", "api_carpeta_nueva"),
     ("GET", r"/api/tareas", "api_tareas"),
     ("POST", r"/api/tareas", "api_tarea_nueva"),
     ("GET", r"/api/tareas/(\d+)", "api_tarea"),

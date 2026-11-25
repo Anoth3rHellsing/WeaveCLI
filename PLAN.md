@@ -191,6 +191,28 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   merge y code/chat; el `#` de la URL no abría la tarea. Las carpetas que
   la terminal de Hermes deja en uso se reintentan borrar solas durante 15 min.
 
+### 24-11-2026, alta automática de proyectos
+
+- Cualquier carpeta se convierte en proyecto sin pasos manuales:
+  `ramas.preparar_repo` la crea si hace falta, hace `git init` (rama main),
+  pone la identidad de git del usuario (la del repo de Weave), crea un
+  `.gitignore` básico si no hay y hace el commit inicial. Solo hace lo que
+  falte. `detectar_tests` propone el comando (unittest, pytest, npm, cargo,
+  go). En Proyectos hay un explorador de carpetas con botón de carpeta nueva.
+- **Incidente, ya corregido:** `C:\Users\usuario` es un repo git (vacío,
+  creado el 21-11-2026, antes de este proyecto). La primera versión usaba el
+  repo que ENVOLVÍA a la carpeta elegida, así que los tests acabaron trabajando
+  sobre la carpeta personal: le pusieron una identidad de prueba, crearon
+  `C:\Users\usuario\.gitignore` y lanzaron un `git add -A` sobre toda la
+  carpeta, que se cortó sin commit. Se deshizo todo y el repo personal quedó
+  como estaba. Reglas nuevas: una carpeta dentro de otro repo recibe su propio
+  repo y el de fuera no se toca; nunca se usa la carpeta personal ni la raíz
+  de una unidad; no se hace commit inicial con más de 5,000 archivos. Los tests
+  fijan `GIT_CEILING_DIRECTORIES` para no ver repos por encima de la
+  carpeta temporal.
+- **Para el usuario:** ese `.git` en la carpeta personal probablemente es
+  accidental. Si no se usa, conviene borrarlo; es decisión suya.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.

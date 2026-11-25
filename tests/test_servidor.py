@@ -83,7 +83,7 @@ class TestAPI(unittest.TestCase):
         self.assertEqual((p["nombre"], p["rama_actual"], p["sensible"]), ("mi-app", "main", False))
         st, e = self.pedir("POST", "/api/proyectos", {"ruta": str(self.dir / "no-existe")})
         self.assertEqual(st, 400)
-        self.assertIn("no es un repositorio", e["error"])
+        self.assertIn("no existe", e["error"])
         st, p2 = self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": True})
         self.assertTrue(p2["sensible"])
         st, e = self.pedir("POST", "/api/enrutar", {"proyecto_id": p["id"], "texto": "Renombra la función"})
@@ -173,6 +173,29 @@ class TestAPI(unittest.TestCase):
         self.assertEqual((st, d["ignorados"]), (200, []))
         st, r = self.pedir("POST", f"/api/proyectos/{p['id']}/limpiar")
         self.assertEqual(r["fallidas"], [])
+
+    def test_alta_automatica_y_explorador(self):
+        st, c = self.pedir("GET", "/api/carpetas?ruta=" + urllib.request.quote(str(self.dir)))
+        self.assertEqual(st, 200)
+        self.assertIn("mi-app", [x["nombre"] for x in c["carpetas"]])
+        self.assertTrue(next(x for x in c["carpetas"] if x["nombre"] == "mi-app")["repo"])
+        st, raiz = self.pedir("GET", "/api/carpetas")
+        self.assertTrue(raiz["carpetas"])  # unidades o raíz
+        st, n = self.pedir("POST", "/api/carpetas", {"ruta": str(self.dir), "nombre": "juego"})
+        self.assertEqual(st, 200, n)
+        st, e = self.pedir("POST", "/api/carpetas", {"ruta": str(self.dir), "nombre": "../fuera"})
+        self.assertEqual(st, 400)
+        (Path(n["ruta"]) / "test_juego.py").write_text("import unittest\n", encoding="utf-8")
+        st, p = self.pedir("POST", "/api/proyectos", {"ruta": n["ruta"]})
+        self.assertEqual(st, 200, p)
+        self.assertEqual((p["nombre"], p["rama_actual"], p["comando_tests"]), ("juego", "main", "python -m unittest"))
+        self.assertTrue(any("Commit inicial" in x for x in p["pasos"]))
+        st, p2 = self.pedir("POST", "/api/proyectos", {"ruta": str(self.dir / "creada"), "crear": True})
+        self.assertEqual((st, p2["nombre"]), (200, "creada"))
+        st, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p2["id"], "texto": "escribe hola"})
+        t = self.esperar(r["id"])
+        self.assertEqual(t["estado"], "lista")  # se puede trabajar enseguida, sin commits del usuario
+        self.pedir("POST", f"/api/tareas/{r['id']}/descartar")
 
     def test_manual_y_sensible(self):
         p = self.proyecto()
