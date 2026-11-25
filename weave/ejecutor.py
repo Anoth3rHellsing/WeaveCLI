@@ -364,21 +364,69 @@ class Ejecutor:
 
         with self.cerrojo:
             parada = tarea_id in self.parar_pedido
-        h = _ramas.guardar(t["worktree"], mensaje_commit(tarea_id, t["titulo"], (resultado or {}).get("texto")),
-                           autor=self.autor)
-        if h:
-            _tareas.evento(con, tarea_id, "sistema", f"Cambios guardados en la rama: commit {h}")
+        h, fallo_guardar = self._guardar_rama(con, t, (resultado or {}).get("texto"))
         if parada:
             estado, error = "parada", "Parada por el usuario."
         elif codigo != 0 or (resultado and resultado.get("exit_code")):
             estado, error = "error", f"Hermes terminó con código {codigo or resultado.get('exit_code')}."
         else:
             estado, error = "lista", None
+        if fallo_guardar:  # el trabajo sigue en la carpeta: que no parezca que hay que repetir la vuelta
+            estado = "error" if estado == "lista" else estado
+            error = f"{error} {fallo_guardar}" if error else fallo_guardar
         _tareas.actualizar(con, tarea_id, estado=estado, error=error, ultimo_commit=h or t["ultimo_commit"])
         if error:
             _tareas.evento(con, tarea_id, "error", error)
         elif estado == "lista":
             self._tests_tras_vuelta(con, tarea_id, automatica)
+
+    def _guardar_rama(self, con, t, resumen=None):
+        """Guarda la carpeta de la tarea en su rama. Devuelve (hash o None, fallo o None).
+        Un fallo de git aquí no puede tumbar la vuelta: el trabajo está en la carpeta y se
+        puede guardar después sin llamar al modelo (guardar_pendiente)."""
+        avisos = []
+        try:
+            h = _ramas.guardar(t["worktree"], mensaje_commit(t["id"], t["titulo"], resumen), autor=self.autor,
+                               avisos=avisos)
+        except (_ramas.ErrorGit, subprocess.TimeoutExpired, OSError) as e:
+            h = None
+            fallo = (f"No pude guardar los cambios en la rama ({e}). El trabajo sigue en la carpeta de la tarea: "
+                     "pulsa [G] «guardar y probar» para guardarlo sin gastar otra vuelta.")
+        else:
+            fallo = None
+        for a in avisos:
+            _tareas.evento(con, t["id"], "sistema", a)
+        if h:
+            _tareas.evento(con, t["id"], "sistema", f"Cambios guardados en la rama: commit {h}")
+        return h, fallo
+
+    def guardar_pendiente(self, tarea_id):
+        """Guarda en la rama lo que quedó en la carpeta y corre los tests, sin llamar a ningún
+        modelo. Para una vuelta que terminó (o se cortó) y no se llegó a guardar."""
+        con = self._con()
+        try:
+            t = _tareas.tarea(con, tarea_id)
+            if t is None:
+                raise ValueError("No existe esa tarea.")
+            if self.trabajando(tarea_id) or t["estado"] in _tareas.ABIERTAS:
+                raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
+            if t["estado"] in _tareas.CERRADAS:
+                raise ValueError(f"La tarea ya está {t['estado']}.")
+            if not t["worktree"] or not Path(t["worktree"]).is_dir():
+                raise ValueError("La tarea no tiene carpeta de trabajo que guardar.")
+            resumen = next((e["texto"] for e in reversed(_tareas.eventos(con, tarea_id))
+                            if e["tipo"] == "fin" and (e["texto"] or "").strip()), None)
+            h, fallo = self._guardar_rama(con, t, resumen)
+            if fallo:
+                raise ValueError(fallo)
+            _tareas.actualizar(con, tarea_id, estado="lista", error=None, ultimo_commit=h or t["ultimo_commit"])
+            _tareas.evento(con, tarea_id, "sistema", "Guardado sin llamar al modelo." if h
+                           else "No había cambios sin guardar en la carpeta.")
+            self._tests_tras_vuelta(con, tarea_id, automatica=True)  # automatica: no lanza otra vuelta
+            t = _tareas.tarea(con, tarea_id)
+            return {"commit": h, "estado": t["estado"], "tests_ok": t["tests_ok"]}
+        finally:
+            con.close()
 
     def comando_tests(self, con, t):
         """El del proyecto o, si no tiene, el que se detecte en la rama (y se guarda en el proyecto)."""

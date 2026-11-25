@@ -646,18 +646,22 @@ function renderInfo(){
  const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
  const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
-  :cerrada(tt.estado)?'':B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+prev+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
+  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+prev+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
 }
 $('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
+/* una vuelta que terminó en error o parada puede tener trabajo sin guardar en su carpeta:
+   [G] lo guarda en la rama y corre los tests sin gastar otra vuelta del modelo */
+const sinGuardar=t=>!!(t&&t.rama&&(t.estado==='error'||t.estado==='parada')&&!t.trabajando);
+function partir(texto,ancho,max){const out=[];let l='';for(const p of String(texto||'').split(/\s+/)){if((l+' '+p).trim().length>ancho){if(l)out.push(l);l=p.slice(0,ancho)}else l=(l+' '+p).trim();if(out.length>=max)break}if(l&&out.length<max)out.push(l);return out}
 function drawDec(){
  const tt=S.t,box=$('dec');
  const mostrar=tt&&enVista('code')&&!S.verDiff&&!S.decOculta&&(tt.estado==='lista'||tt.estado==='error'||tt.estado==='parada')&&!tt.trabajando;
  box.classList.toggle('on',!!mostrar);if(!mostrar)return;
  const verde=tt.estado==='lista';box.classList.toggle('verde',verde);box.classList.toggle('rojo',!verde);
  const w=50,Ls=verde?['','  LISTA PARA REVISAR','',`  ${tt.titulo.slice(0,w-6)}`,`  rama ${tt.rama} -> ${tt.base}`,`  diff +${tt.diff_mas} -${tt.diff_menos} · tests ${tt.tests_ok===1?'en verde':tt.tests_ok===0?'en ROJO':'sin correr'}`,'']
-  :['',tt.estado==='error'?'  LA TAREA TERMINO CON ERROR':'  LA TAREA SE PARO','',`  ${String(tt.error||'').slice(0,w-6)}`,'','  escribe abajo para que siga, o descártala.',''];
+  :['',tt.estado==='error'?'  LA TAREA TERMINO CON ERROR':'  LA TAREA SE PARO','',...partir(tt.error,w-6,5).map(l=>'  '+l),'',tt.rama?'  [G] guarda lo que hay sin gastar otra vuelta.':'  escribe abajo para que siga, o descártala.',''];
  $('decf').textContent=['+'+'='.repeat(w-2)+'+',...Ls.map(l=>'|'+l.slice(0,w-2).padEnd(w-2)+'|'),'+'+'-'.repeat(w-2)+'+'].join('\n');
- $('deco').innerHTML=`<button data-a="e">[E] escalar a otro modelo${siguiente(tt)?' ('+esc(siguiente(tt))+')':''}</button>`+(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
+ $('deco').innerHTML=(sinGuardar(tt)?`<button data-a="g">[G] guardar lo que hay y correr los tests (sin modelo)</button>`:'')+`<button data-a="e">[E] escalar a otro modelo${siguiente(tt)?' ('+esc(siguiente(tt))+')':''}</button>`+(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
 }
 $('deco').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 
@@ -874,6 +878,12 @@ async function accion(k){
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
+  else if(k==='g'){
+   if(!sinGuardar(tt))return toast('guardar a mano solo hace falta cuando una vuelta acabó en error o parada');
+   toast('guardando en la rama y corriendo los tests… (sin llamar al modelo)',600000);
+   const r=await api('POST',`/api/tareas/${tt.id}/guardar`);
+   toast((r.commit?`guardado: commit ${r.commit}`:'no había nada sin guardar')+' · tests '+(r.tests_ok===1?'en verde':r.tests_ok===0?'en rojo: mira la salida':'sin correr'),8000);
+   S.decOculta=false;await refrescar(true)}
   else if(k==='v'){S.verDiff=!S.verDiff;if(S.verDiff){await cargarDiff()}S.decOculta=true;if(modo()!=='code')setModo('code');show()}
   else if(k==='t'){if(!tt.rama)return;toast('corriendo tests…',60000);const r=await api('POST',`/api/tareas/${tt.id}/tests`);toast(r.ok?'tests en verde':'tests en rojo: mira la salida',6000);await refrescar(true)}
   else if(k==='m'){
@@ -1348,7 +1358,7 @@ async function reiniciarWeave(){
 }
 
 /* ---------- prompt ---------- */
-const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
 async function enviar(v){
  if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
  const tt=S.vista==='sesion'?S.t:null;
@@ -1411,6 +1421,7 @@ addEventListener('keydown',e=>{
  /* las letras de acción solo valen cuando tienen sentido; si no, son los atajos de siempre (m = code/chat, p = proyectos) */
  const tt=S.vista==='sesion'?S.t:null,trab=tt&&(tt.trabajando||abierta(tt.estado)),cuadro=$('dec').classList.contains('on');
  if(cuadro&&'tvmxe'.includes(k)){accion(k);return}
+ if(k==='g'&&sinGuardar(tt)){accion('g');return}  // si no, [g] sigue siendo gasto
  if(tt&&k==='p'&&trab){accion('p');return}
  if(tt&&!trab&&!cerrada(tt.estado)&&'tvxe'.includes(k)){accion(k);return}
  if(tt&&trab&&k==='v'){accion('v');return}

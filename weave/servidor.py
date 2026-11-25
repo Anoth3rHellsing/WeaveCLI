@@ -460,6 +460,11 @@ class Manejador(BaseHTTPRequestHandler):
         self._tarea_o_404(con, tid)
         return self._json(200, {"ok": self.ejecutor.parar(int(tid))})
 
+    def api_guardar(self, con, url, _, tid):
+        """Guarda en la rama lo que quedó en la carpeta y corre los tests, sin llamar al modelo."""
+        self._tarea_o_404(con, tid)
+        return self._json(200, self.ejecutor.guardar_pendiente(int(tid)))
+
     def _revisable(self, t):
         if self.ejecutor.trabajando(t["id"]) or t["estado"] in _tareas.ABIERTAS:
             raise ErrorUsuario("La tarea sigue trabajando.")
@@ -748,6 +753,7 @@ RUTAS = [
     ("GET", r"/api/tareas/(\d+)/archivo", "api_archivo"),
     ("POST", r"/api/tareas/(\d+)/mensaje", "api_mensaje"),
     ("POST", r"/api/tareas/(\d+)/parar", "api_parar"),
+    ("POST", r"/api/tareas/(\d+)/guardar", "api_guardar"),
     ("POST", r"/api/tareas/(\d+)/archivar", "api_archivar"),
     ("POST", r"/api/tareas/(\d+)/escalar", "api_escalar"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),

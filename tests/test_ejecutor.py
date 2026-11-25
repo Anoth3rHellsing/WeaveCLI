@@ -1,12 +1,13 @@
 """Tareas y ejecutor con un Hermes falso (sin gastar en modelos)."""
 
+import os
 import shutil
 import sys
-import tempfile
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from weave import ejecutor, ramas, tareas
 from tests.test_ramas import _repo
@@ -94,6 +95,45 @@ class TestEjecutor(unittest.TestCase):
         ok, _ = ramas.fusionar(self.repo, t["rama"], t["base"], "merge")
         self.assertTrue(ok)
         self.assertTrue((self.repo / "informe.txt").exists())
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_fallo_al_guardar_no_pierde_la_vuelta(self):
+        # Caso real (tarea 8): git no podía guardar, la vuelta quedaba en error y cada
+        # «continúa» pagaba otra vuelta del modelo para chocar con lo mismo.
+        with mock.patch.object(ramas, "_guardar", side_effect=ramas.ErrorGit("git add -A …: fatal: sin sitio")):
+            tid = self.ej.nueva(self.pid, "escribe informe", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "error")
+        self.assertIn("pulsa [G]", t["error"])
+        self.assertIn("sin sitio", t["error"])
+        self.assertIsNone(t["ultimo_commit"])
+        self.assertTrue((Path(t["worktree"]) / "informe.txt").exists())  # el trabajo sigue ahí
+        # se guarda después sin modelo: este ejecutor no tiene ningún Hermes que llamar
+        sin_hermes = ejecutor.Ejecutor(self.db, hermes=["no-existe-este-hermes"])
+        r = sin_hermes.guardar_pendiente(tid)
+        self.assertTrue(r["commit"])
+        self.assertEqual((r["estado"], r["tests_ok"]), ("lista", 1))
+        t, ev = self.t(tid)
+        self.assertIsNone(t["error"])
+        self.assertIn("informe.txt", ramas.git("ls-tree", "-r", "--name-only", t["rama"], cwd=self.repo).stdout)
+        self.assertEqual([e["tipo"] for e in ev].count("usuario"), 1)  # ni una vuelta más
+        log = ramas.git("log", "-1", "--format=%s", t["rama"], cwd=self.repo).stdout
+        self.assertIn("Listo: ñandú y tildes.", log)  # el commit lleva el resumen de aquella vuelta
+        self.assertIsNone(sin_hermes.guardar_pendiente(tid)["commit"])  # repetirlo no rompe nada
+        with self.assertRaises(ValueError):
+            sin_hermes.guardar_pendiente(99999)
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_candado_viejo_se_avisa_en_la_tarea(self):
+        tid = self.ej.nueva(self.pid, "escribe uno", esperar=True)
+        t, _ = self.t(tid)
+        candado = Path(ramas.git("rev-parse", "--absolute-git-dir", cwd=t["worktree"]).stdout.strip()) / "index.lock"
+        candado.write_bytes(b"")
+        os.utime(candado, (time.time() - 3600, time.time() - 3600))
+        self.ej.continuar(tid, "ahora escribe dos", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "lista", t["error"])
+        self.assertTrue(any("candado de git viejo" in (e["texto"] or "") for e in ev))
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_mensaje_commit(self):

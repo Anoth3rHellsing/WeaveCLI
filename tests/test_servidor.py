@@ -221,6 +221,21 @@ class TestAPI(unittest.TestCase):
         self.assertIn("sensible", e["error"])
         self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": False})
 
+    def test_guardar_sin_modelo(self):
+        # POST /api/tareas/<id>/guardar: lo que quedó en la carpeta va a la rama sin otra vuelta
+        p = self.proyecto()
+        _, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "escribe primero"})
+        t = self.esperar(r["id"])
+        (Path(t["worktree"]) / "suelto.txt").write_text("quedó sin guardar\n", encoding="utf-8")
+        st, g = self.pedir("POST", f"/api/tareas/{t['id']}/guardar", {})
+        self.assertEqual(st, 200, g)
+        self.assertTrue(g["commit"])
+        self.assertEqual(g["estado"], "lista")
+        _, d = self.pedir("GET", f"/api/tareas/{t['id']}/diff")
+        self.assertIn("suelto.txt", d["stat"])
+        st, g = self.pedir("POST", "/api/tareas/99999/guardar", {})
+        self.assertEqual(st, 400)
+
 
 class TestUnSoloCliente(unittest.TestCase):
     """Con el arranque automático, abrir Weave a mano lanza un segundo servidor: no debe
