@@ -222,11 +222,21 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   de escalarla: el agente no puede cambiarse de modelo. Arreglos:
   - **`/escalar`** en el cliente (también `[E]` y `/escalate`): sube un
     peldaño de `enrutado.ESCALERA` o va al modelo pedido (`/escalar opus
-    high <mensaje>`). La sesión de Hermes sigue con el modelo nuevo. Un
+    high <mensaje>`). Abre una **sesión nueva** con un relevo (ver abajo). Un
     proyecto sensible salta DeepSeek. Si un mensaje dice "escala a Opus", el
     cliente pregunta y lo hace.
   - Un encargo de más de 280 caracteres nunca queda en `exploracion` ni en
     `auxiliar`. `encuentr*` pasa a frases concretas («encuentra el»…).
+- **Escalar abre sesión nueva (corregido el mismo día):** Hermes v0.23.4 no deja
+  retomar una sesión con otro `-m` o `--reasoning` ("creation overrides are
+  unsupported on resume"); solo cambia con `/model` en el chat interactivo. La
+  primera versión fallaba con código 2. Ahora la escalada abre una sesión nueva
+  con el modelo nuevo y le pasa un **relevo**: los mensajes del usuario, la
+  respuesta final de cada vuelta, los commits y los archivos de la rama. Sale
+  además mucho más barato que releer el historial (en t5, unos 757,000 tokens
+  por vuelta). El coste de la tarea suma todas sus sesiones
+  (`sesiones_previas`). El Hermes falso de los tests rechaza ahora lo mismo
+  que el real.
 - Es el primer trozo de la fase 3 (escalada), pero manual. La automática, por
   tests en rojo, sigue pendiente.
 

@@ -101,20 +101,55 @@ class TestEjecutor(unittest.TestCase):
         self.assertEqual(len(ramas.commits(self.repo, t["rama"], t["base"])), 2)
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
-    def test_escalar_sigue_la_sesion_con_otro_modelo(self):
+    def test_el_hermes_falso_rechaza_retomar_con_otro_modelo(self):
+        # salvaguarda: si Weave volviera a mandar -m distinto con --resume, esto lo cazaría
+        tid = self.ej.nueva(self.pid, "Encuentra el archivo y escribe uno", esperar=True)
+        con = tareas.conectar(self.db)
+        tareas.actualizar(con, tid, modelo="claude-opus-5-5")  # sin pasar por escalar
+        con.close()
+        self.ej.continuar(tid, "escribe dos", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "error")
+        self.assertTrue(any("creation overrides are unsupported on resume" in (e["texto"] or "") for e in ev))
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_escalar_abre_sesion_nueva_con_relevo(self):
         tid = self.ej.nueva(self.pid, "Encuentra el archivo y escribe uno", esperar=True)
         t, _ = self.t(tid)
         self.assertEqual((t["modelo"], t["esfuerzo"]), ("claude-haiku-5-5", "low"))
-        sid = t["sesion_id"]
+        sid_vieja = t["sesion_id"]
         antes, despues = self.ej.escalar(tid, "opus", texto="ahora escribe dos", esperar=True)
         self.assertEqual((antes, despues), ("claude-haiku-5-5 · low", "claude-opus-5-5 · medium"))
         t, ev = self.t(tid)
-        self.assertEqual((t["modelo"], t["proveedor"], t["eleccion"], t["sesion_id"], t["estado"]),
-                         ("claude-opus-5-5", "anthropic", "escalada", sid, "lista"))
-        self.assertTrue(any("Escalada: claude-haiku-5-5 · low → claude-opus-5-5 · medium" in (e["texto"] or "") for e in ev))
-        self.assertIn("init · claude-opus-5-5", [e["texto"] for e in ev])  # la vuelta nueva corrió con Opus
+        self.assertEqual((t["modelo"], t["proveedor"], t["eleccion"], t["estado"], t["relevo"]),
+                         ("claude-opus-5-5", "anthropic", "escalada", "lista", 0))
+        self.assertNotEqual(t["sesion_id"], sid_vieja)  # sesión nueva
+        self.assertEqual(tareas.sesiones(t), [sid_vieja, t["sesion_id"]])  # el coste cuenta las dos
+        textos = [e["texto"] or "" for e in ev]
+        self.assertTrue(any(x.startswith("Escalada: claude-haiku-5-5 · low → claude-opus-5-5 · medium") for x in textos))
+        self.assertIn("init · claude-opus-5-5", textos)
+        self.assertTrue(any("[recibí el relevo]" in x for x in textos))  # le llegó el relevo
+        self.assertTrue((Path(t["worktree"]) / "dos.txt").exists())
+        # y una vuelta más, ya sin relevo, retoma la sesión de Opus sin error
+        self.ej.continuar(tid, "escribe tres", esperar=True)
+        t, _ = self.t(tid)
+        self.assertEqual(t["estado"], "lista")
         with self.assertRaises(ValueError):
             self.ej.escalar(tid, "gpt")
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_texto_del_relevo(self):
+        tid = self.ej.nueva(self.pid, "escribe informe", esperar=True)
+        con = tareas.conectar(self.db)
+        tareas.evento(con, tid, "usuario", "el mensaje nuevo")
+        t = tareas.tarea(con, tid)
+        r = ejecutor.texto_relevo(con, t, "el mensaje nuevo")
+        con.close()
+        self.assertIn("[usuario]\nescribe informe", r)
+        self.assertIn("[respuesta del modelo anterior]\nListo: ñandú y tildes.", r)
+        self.assertIn("informe.txt", r)  # archivos de la rama
+        self.assertTrue(r.endswith("Mensaje nuevo del usuario:\nel mensaje nuevo"))
+        self.assertEqual(r.count("el mensaje nuevo"), 1)  # no se repite en el historial
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_error_y_tarea_cerrada(self):

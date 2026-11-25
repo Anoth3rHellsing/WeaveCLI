@@ -59,6 +59,43 @@ def nota_rama(rama, base, proyecto):
             "Encargo del usuario:\n")
 
 
+MAX_RELEVO = 12_000
+
+
+def texto_relevo(con, t, mensaje):
+    """Lo que necesita un modelo que toma una tarea a medias: qué pidió el usuario,
+    qué contestó cada vuelta y qué hay en la rama. Sin palabras clave del
+    clasificador en el texto fijo (el mensaje del usuario va al final y es el que clasifica)."""
+    evs = _tareas.eventos(con, t["id"])
+    partes, total = [], 0
+    for e in evs[:-1] if evs and evs[-1]["tipo"] == "usuario" else evs:  # el último mensaje va aparte
+        if e["tipo"] == "usuario":
+            trozo = f"\n[usuario]\n{e['texto'].strip()[:2000]}\n"
+        elif e["tipo"] == "fin" and (e["texto"] or "").strip():
+            trozo = f"\n[respuesta del modelo anterior]\n{e['texto'].strip()[:2500]}\n"
+        elif e["tipo"] == "sistema" and (e["texto"] or "").startswith("Escalada:"):
+            trozo = f"\n[{e['texto'].split('.')[0]}]\n"
+        else:
+            continue
+        partes.append(trozo)
+        total += len(trozo)
+    texto_hist = "".join(partes)
+    if total > MAX_RELEVO:  # se queda con lo más reciente
+        texto_hist = "…(lo más antiguo, recortado)…\n" + texto_hist[-MAX_RELEVO:]
+    try:
+        commits = _ramas.commits(t["proyecto_ruta"], t["rama"], t["base"])
+        stat, _ = _ramas.resumen_diff(t["proyecto_ruta"], t["rama"], t["base"])
+    except _ramas.ErrorGit:
+        commits, stat = [], ""
+    return ("Relevo: otro modelo empezó esta tarea y ahora la sigues tú, en la misma carpeta y la misma rama. "
+            "El código ya está aquí: léelo antes de cambiar nada.\n\n"
+            "Conversación hasta ahora (mensajes del usuario y respuestas finales de cada vuelta):\n"
+            f"{texto_hist.strip() or '(vacía)'}\n\n"
+            f"Commits de la rama:\n{chr(10).join(commits) or '(ninguno)'}\n\n"
+            f"Archivos que cambió la rama:\n{stat.strip() or '(ninguno)'}\n\n"
+            "Mensaje nuevo del usuario:\n" + mensaje)
+
+
 def texto_eleccion(e):
     if e["origen"] != "weave":
         return f"Elegido a mano: {e['modelo']} · {e['esfuerzo']}"
@@ -168,8 +205,16 @@ class Ejecutor:
                                                   _enrutado.modelo_de_alias(destino) if destino else None, esfuerzo)
             proveedor = _enrutado._proveedor(_precios.leer(), modelo)
             antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {nuevo_esf}"
-            _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=nuevo_esf, eleccion="escalada")
-            _tareas.evento(con, tarea_id, "sistema", f"Escalada: {antes} → {despues}. La sesión sigue; el modelo nuevo ve todo lo anterior.",
+            # Hermes no deja retomar una sesión con otro -m/--reasoning (solo /model en el chat
+            # interactivo). Se abre una sesión nueva con un relevo: además sale más barato que
+            # hacer releer al modelo nuevo todo el historial.
+            previas = _tareas.sesiones(t)
+            _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=nuevo_esf,
+                               eleccion="escalada", sesion_id=None, relevo=1,
+                               sesiones_previas=json.dumps(previas))
+            _tareas.evento(con, tarea_id, "sistema",
+                           f"Escalada: {antes} → {despues}. El modelo nuevo empieza sesión con un relevo: "
+                           "tus mensajes, las respuestas de cada vuelta y lo que hay en la rama.",
                            {"escalada": {"de": antes, "a": despues}})
         finally:
             con.close()
@@ -220,10 +265,17 @@ class Ejecutor:
             _tareas.evento(con, tarea_id, "sistema", f"Rama {rama} desde {base}, en {ruta}")
             t = _tareas.tarea(con, tarea_id)
         primera = not (t["vueltas"] or 0)
-        _tareas.actualizar(con, tarea_id, estado="trabajando", error=None, vueltas=(t["vueltas"] or 0) + 1)
+        relevo = bool(t["relevo"]) and not primera
+        prompt = texto
+        if relevo:
+            prompt = nota_rama(t["rama"], t["base"], t["proyecto"]) + texto_relevo(con, t, texto)
+        elif primera:
+            prompt = nota_rama(t["rama"], t["base"], t["proyecto"]) + texto
+        _tareas.actualizar(con, tarea_id, estado="trabajando", error=None, relevo=0,
+                           vueltas=(t["vueltas"] or 0) + 1)
 
         with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
-            f.write((nota_rama(t["rama"], t["base"], t["proyecto"]) if primera else "") + texto)
+            f.write(prompt)
             archivo = f.name
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         try:

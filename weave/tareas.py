@@ -59,6 +59,12 @@ CREATE TABLE IF NOT EXISTS eventos (
 CREATE INDEX IF NOT EXISTS eventos_tarea ON eventos(tarea_id, id);
 """
 
+# Columnas añadidas después (se agregan solas a una base existente).
+NUEVAS = {
+    "sesiones_previas": "TEXT",  # JSON: sesiones de Hermes anteriores (antes de escalar), para el coste
+    "relevo": "INTEGER DEFAULT 0",  # 1: la próxima vuelta abre sesión nueva con el resumen de lo hecho
+}
+
 ABIERTAS = ("preparando", "trabajando")
 CERRADAS = ("fusionada", "descartada")
 
@@ -70,7 +76,18 @@ def ahora():
 def conectar(ruta=None):
     con = _registro.conectar(ruta or _registro.RUTA_DB)
     con.executescript(ESQUEMA)
+    existentes = {r[1] for r in con.execute("PRAGMA table_info(tareas)")}
+    with con:
+        for col, tipo in NUEVAS.items():
+            if col not in existentes:
+                con.execute(f"ALTER TABLE tareas ADD COLUMN {col} {tipo}")
     return con
+
+
+def sesiones(t):
+    """Todas las sesiones de Hermes de la tarea: las previas (antes de escalar) y la actual."""
+    previas = json.loads(t["sesiones_previas"] or "[]") if "sesiones_previas" in t.keys() else []
+    return [s for s in previas + [t["sesion_id"]] if s]
 
 
 # ---------- proyectos ----------
@@ -126,7 +143,7 @@ def tarea(con, tarea_id):
 def lista(con, limite=100):
     return con.execute(
         "SELECT t.id, t.titulo, t.estado, t.clase, t.modelo, t.esfuerzo, t.eleccion, t.creada, t.actualizada, "
-        "t.sesion_id, t.tests_ok, t.vueltas, p.nombre AS proyecto FROM tareas t "
+        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, p.nombre AS proyecto FROM tareas t "
         "JOIN proyectos p ON p.id = t.proyecto_id ORDER BY t.id DESC LIMIT ?", (limite,)).fetchall()
 
 
@@ -153,13 +170,15 @@ def eventos(con, tarea_id, desde=0):
     return [dict(f, datos=json.loads(f["datos"]) if f["datos"] else None) for f in filas]
 
 
-def coste(con, sesion_id):
-    """Coste estimado de la sesión de Hermes y de sus subagentes, según el registro."""
-    if not sesion_id:
+def coste(con, sesion_ids):
+    """Coste estimado de una o varias sesiones de Hermes (y sus subagentes), según el registro."""
+    ids = [s for s in ([sesion_ids] if isinstance(sesion_ids, str) else (sesion_ids or [])) if s]
+    if not ids:
         return {"coste_usd": 0.0, "llamadas": 0, "sin_precio": 0, "tokens": 0}
+    marcas = ", ".join("?" for _ in ids)
     f = con.execute("SELECT COALESCE(SUM(coste_usd), 0), COUNT(*), SUM(coste_usd IS NULL), "
                     "COALESCE(SUM(COALESCE(tokens_entrada, 0) + COALESCE(tokens_cache_lect, 0) "
                     "+ COALESCE(tokens_cache_escr_5m, 0) + COALESCE(tokens_cache_escr_1h, 0) "
                     "+ COALESCE(tokens_salida, 0)), 0) FROM runs "
-                    "WHERE sesion_id = ? OR sesion_madre = ?", (sesion_id, sesion_id)).fetchone()
+                    f"WHERE sesion_id IN ({marcas}) OR sesion_madre IN ({marcas})", (*ids, *ids)).fetchone()
     return {"coste_usd": f[0], "llamadas": f[1], "sin_precio": f[2] or 0, "tokens": f[3]}

@@ -22,7 +22,28 @@ p.add_argument("--format")
 p.add_argument("--resume")
 a = p.parse_args()
 texto = Path(a.query_file).read_text(encoding="utf-8")
-sid = a.resume or "local-falsa-" + str(abs(hash(texto)) % 10000)
+
+# Como el Hermes real (v0.23.4): una sesión no se retoma con otro -m/--reasoning.
+import os
+import tempfile
+import uuid
+
+ESTADO = Path(os.environ.get("HERMES_FALSO_ESTADO") or Path(tempfile.gettempdir()) / "hermes_falso_estado.json")
+estado = json.loads(ESTADO.read_text(encoding="utf-8")) if ESTADO.exists() else {}
+if a.resume:
+    sid = a.resume
+    if estado.get(sid) and estado[sid] != [a.m, a.reasoning]:
+        print(json.dumps({"type": "system", "subtype": "init", "model": a.m, "session_id": ""}), flush=True)
+        print("Error: Resume retains gateway session policy; creation overrides are unsupported on resume. "
+              "-m/--model, --reasoning differ from this session's launch: resume without them and use /model "
+              "or /reasoning after resuming to switch.", flush=True)
+        sys.exit(2)
+else:
+    sid = "local-falsa-" + uuid.uuid4().hex[:8]
+    estado[sid] = [a.m, a.reasoning]
+    ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+if "relevo" in texto.lower() and "Relevo:" in texto:
+    print(json.dumps({"type": "text", "text": "[recibí el relevo] "}), flush=True)
 
 
 def emitir(**ev):
@@ -34,7 +55,7 @@ print(f"Session: {sid}", flush=True)
 if "duerme" in texto:
     time.sleep(30)
 if "escribe" in texto:
-    nombre = texto.split("escribe", 1)[1].split()[0]
+    nombre = texto.rsplit("escribe", 1)[1].split()[0]  # la última: en un relevo, la primera es del historial
     emitir(type="tool_use", name="write_file", tool_call_id="c1", input={"path": f"{nombre}.txt"})
     Path(f"{nombre}.txt").write_text("hecho por el agente\n", encoding="utf-8")
     emitir(type="tool_result", name="write_file", tool_call_id="c1", output={"ok": True})

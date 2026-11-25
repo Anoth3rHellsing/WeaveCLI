@@ -62,7 +62,7 @@ def _proyecto_json(p):
 
 def _tarea_json(con, t, ej):
     d = dict(t)
-    d.update(_tareas.coste(con, t["sesion_id"]))
+    d.update(_tareas.coste(con, _tareas.sesiones(t)))
     d["trabajando"] = ej.trabajando(t["id"])
     return d
 
