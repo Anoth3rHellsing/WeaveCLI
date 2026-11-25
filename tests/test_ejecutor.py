@@ -87,10 +87,25 @@ class TestEjecutor(unittest.TestCase):
         # el trabajo está en la rama, no en main
         self.assertTrue((Path(t["worktree"]) / "informe.txt").exists())
         self.assertFalse((self.repo / "informe.txt").exists())
+        # el commit de la vuelta lleva el resumen del agente, no solo el título del encargo
+        log = ramas.git("log", "-1", "--format=%B", t["rama"], cwd=self.repo).stdout.strip()
+        self.assertEqual(log.splitlines()[0], f"Weave t{tid}: Listo: ñandú y tildes.")
+        self.assertTrue(log.endswith("Encargo: Por favor escribe informe"))
         ok, _ = ramas.fusionar(self.repo, t["rama"], t["base"], "merge")
         self.assertTrue(ok)
         self.assertTrue((self.repo / "informe.txt").exists())
         ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_mensaje_commit(self):
+        m = ejecutor.mensaje_commit(6, "Teclados", "## Hecho\n\n- **Arreglé** el `apply` del teclado\n1. Tests: 32\n")
+        self.assertEqual(m, "Weave t6: Hecho\n\nArreglé el apply del teclado\nTests: 32\n\nEncargo: Teclados")
+        self.assertEqual(ejecutor.mensaje_commit(6, "Teclados", None), "Weave t6: Teclados")
+        self.assertEqual(ejecutor.mensaje_commit(6, "Teclados", " \n "), "Weave t6: Teclados")
+        largo = ejecutor.mensaje_commit(6, "T", "palabra " * 40 + "\n" + "x" * 4000)
+        asunto, cuerpo = largo.split("\n\n")[0], largo.split("\n\n")[1]
+        self.assertLessEqual(len(asunto), ejecutor.MAX_ASUNTO)
+        self.assertTrue(asunto.endswith("…"))
+        self.assertLessEqual(len(cuerpo), ejecutor.MAX_CUERPO_COMMIT + 2)
 
     def test_continuar_usa_la_misma_sesion(self):
         tid = self.ej.nueva(self.pid, "escribe uno", esperar=True)

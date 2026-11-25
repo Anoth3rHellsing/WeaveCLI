@@ -12,6 +12,7 @@ trabaja siempre en la rama paralela. La barrera del plugin
 
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -108,6 +109,30 @@ def texto_relevo(con, t, mensaje):
             f"Commits de la rama:\n{chr(10).join(commits) or '(ninguno)'}\n\n"
             f"Archivos que cambió la rama:\n{stat.strip() or '(ninguno)'}\n\n"
             "Mensaje nuevo del usuario:\n" + mensaje)
+
+
+MAX_ASUNTO = 72
+MAX_CUERPO_COMMIT = 1500
+
+
+def mensaje_commit(tarea_id, titulo, resumen):
+    """Mensaje del commit de una vuelta: el resumen del agente dice qué cambió; el encargo
+    va al final. Sin resumen (vuelta parada o con error), el título de la tarea, como antes."""
+    lineas = []
+    for l in (resumen or "").replace("\r\n", "\n").split("\n"):
+        l = re.sub(r"\*\*|`", "", re.sub(r"^\s*(#+|>|[-*•]|\d+[.)])\s+", "", l)).strip()
+        if l:
+            lineas.append(l)
+    if not lineas:
+        return f"Weave t{tarea_id}: {titulo}"
+    asunto = f"Weave t{tarea_id}: {lineas[0]}"
+    if len(asunto) > MAX_ASUNTO:
+        corte = asunto[:MAX_ASUNTO - 1].rsplit(" ", 1)[0]
+        asunto = (corte if len(corte) > 20 else asunto[:MAX_ASUNTO - 1]) + "…"
+    cuerpo = "\n".join(lineas[1:])
+    if len(cuerpo) > MAX_CUERPO_COMMIT:
+        cuerpo = cuerpo[:MAX_CUERPO_COMMIT].rsplit("\n", 1)[0] + "\n…"
+    return "\n\n".join(x for x in (asunto, cuerpo, f"Encargo: {titulo}") if x)
 
 
 def texto_eleccion(e):
@@ -339,7 +364,8 @@ class Ejecutor:
 
         with self.cerrojo:
             parada = tarea_id in self.parar_pedido
-        h = _ramas.guardar(t["worktree"], f"Weave t{tarea_id}: {t['titulo']}", autor=self.autor)
+        h = _ramas.guardar(t["worktree"], mensaje_commit(tarea_id, t["titulo"], (resultado or {}).get("texto")),
+                           autor=self.autor)
         if h:
             _tareas.evento(con, tarea_id, "sistema", f"Cambios guardados en la rama: commit {h}")
         if parada:
@@ -421,7 +447,7 @@ class Ejecutor:
                     _tareas.actualizar(con, tarea_id, sesion_id=texto)
                 continue
             if tipo == "fin":
-                resultado = datos or {}
+                resultado = dict(datos or {}, texto=texto)  # el resumen de la vuelta: da el mensaje del commit
                 if resultado.get("session_id"):
                     _tareas.actualizar(con, tarea_id, sesion_id=resultado["session_id"])
             _tareas.evento(con, tarea_id, tipo, texto, datos)

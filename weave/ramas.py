@@ -200,8 +200,9 @@ def crear(repo, tarea_id, base=None):
 
 def guardar(ruta, mensaje, autor=None, incluir_ignorados=True):
     """Commit de TODO lo que cambió en el worktree, también lo que git ignora
-    (builds, ejecutables…) salvo cachés: todo lo que hace una tarea tiene que
-    poder llegar a main con el merge. Devuelve el hash o None si no hubo cambios."""
+    (builds, ejecutables…) salvo cachés, secretos e intermedios de compilación: todo
+    lo que hace una tarea tiene que poder llegar a main con el merge. Devuelve el
+    hash o None si no hubo cambios."""
     # -A, pero nunca cachés ni secretos AUNQUE no estén en .gitignore (un repo sin
     # .gitignore metería __pycache__ o un .env en main)
     git("add", "-A", "--", ".", *EXCLUSIONES_ADD, cwd=ruta)
@@ -388,12 +389,33 @@ _CACHES = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_m
 _SECRETO = re.compile(r"(^|/)(\.env(\..*)?|.*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|"
                       r"credentials(\..*)?|secrets?(\..*)?)$", re.IGNORECASE)
 MAX_BYTES_FORZADO = 50 * 1024 * 1024
+# Intermedios de compilación: se regeneran solos y no son el entregable. El ejecutable
+# final (dist/App.exe, target/release/…) sí va a la rama; esto no. Caso real: la tarea 6
+# metió en su rama unas 9.900 líneas y 38 MB del directorio de trabajo de PyInstaller.
+# Solo lo inequívoco: .obj (modelos 3D), .pdb (proteínas) o una carpeta obj/ pueden ser de verdad.
+_INTERMEDIOS_DIRS = ("CMakeFiles", "localpycs", ".gradle")
+_INTERMEDIOS_EXT = (".o", ".ilk", ".idb", ".iobj", ".ipdb", ".tlog", ".pch")
+# PyInstaller: su directorio de trabajo es build/<nombre>/ con estos archivos.
+_PYINSTALLER = re.compile(r"(^|/)build/.+/([^/]+\.(toc|pyz|pkg)|base_library\.zip|xref-[^/]*\.html|warn-[^/]*\.txt)$")
+
+
+def intermedio(rel):
+    """True si la ruta relativa es un intermedio de compilación (no va a la rama)."""
+    r = Path(rel)
+    return (any(p in _INTERMEDIOS_DIRS for p in r.parts[:-1]) or r.suffix.lower() in _INTERMEDIOS_EXT
+            or bool(_PYINSTALLER.search(r.as_posix())))
+
+
 # Lo mismo como pathspecs de git, para `git add -A`.
 EXCLUSIONES_ADD = [f":(exclude,glob)**/{c}/**" for c in _CACHES] + [
     ":(exclude,glob)**/*.pyc", ":(exclude,glob)**/*.pyo",
     ":(exclude,glob)**/.env", ":(exclude,glob)**/.env.*", ":(exclude,glob)**/*.key", ":(exclude,glob)**/*.pem",
     ":(exclude,glob)**/*.p12", ":(exclude,glob)**/*.pfx", ":(exclude,glob)**/id_rsa*", ":(exclude,glob)**/id_ed25519*",
-    ":(exclude,glob)**/id_ecdsa*", ":(exclude,glob)**/credentials*", ":(exclude,glob)**/secret*"]
+    ":(exclude,glob)**/id_ecdsa*", ":(exclude,glob)**/credentials*", ":(exclude,glob)**/secret*"] + [
+    f":(exclude,glob)**/{d}/**" for d in _INTERMEDIOS_DIRS] + [
+    f":(exclude,glob)**/*{e}" for e in _INTERMEDIOS_EXT] + [
+    f":(exclude,glob)**/build/**/{n}" for n in ("*.toc", "*.pyz", "*.pkg", "base_library.zip", "xref-*.html",
+                                                 "warn-*.txt")]
 
 
 def ignorados(ruta, limite=500):
@@ -411,7 +433,7 @@ def ignorados(ruta, limite=500):
         candidatos = [p] if p.is_file() else (sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else [])
         for f in candidatos:
             r = f.relative_to(ruta)
-            if any(parte in _CACHES for parte in r.parts) or r.suffix in (".pyc", ".pyo"):
+            if any(parte in _CACHES for parte in r.parts) or r.suffix in (".pyc", ".pyo") or intermedio(r):
                 continue
             if _SECRETO.search(r.as_posix()):
                 continue

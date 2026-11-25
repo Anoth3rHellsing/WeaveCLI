@@ -290,6 +290,23 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
 
+### 25-11-2026, ramas sin artefactos y commits que dicen qué cambió
+
+- [x] Al guardar la rama, Weave ya no mete **intermedios de compilación**:
+  - lo que no entra: el directorio de trabajo de PyInstaller (`build/**/*.toc`,
+    `*.pyz`, `*.pkg`, `base_library.zip`, `xref-*.html`, `warn-*.txt`,
+    `localpycs/`), `CMakeFiles/`, `.gradle/` y `*.o`, `*.ilk`, `*.idb`,
+    `*.iobj`, `*.ipdb`, `*.tlog` y `*.pch`;
+  - el ejecutable final (`dist/…`) sigue entrando;
+  - `.obj`, `.pdb` y una carpeta `obj/` quedan fuera de la lista a propósito:
+    pueden ser modelos 3D, proteínas o código.
+
+  Caso real: la tarea 6 llevaba unas 9.900 líneas y 38 MB de eso. Lo que ya está
+  en su rama hay que quitarlo a mano o pedírselo a la tarea.
+- [x] El commit de cada vuelta lleva el resumen del agente: la primera línea es el
+  asunto y el resto va en el cuerpo, con `Encargo: <título>` al final. Antes
+  todos los commits repetían el título de la tarea.
+
 ### 25-11-2026, «weave»: la entrada a la automejora
 
 - [x] En «nueva tarea», el selector trae siempre **◆ weave · automejora**,

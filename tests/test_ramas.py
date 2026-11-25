@@ -28,6 +28,38 @@ class TestRamas(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.dir, ignore_errors=True)
 
+    def _pyinstaller(self, ruta):
+        """Lo que deja PyInstaller (caso de la tarea 6), más un objeto de C y un modelo 3D."""
+        archivos = {"build/App/Analysis-00.toc": "t", "build/App/PYZ-00.pyz": "z", "build/App/App.pkg": "p",
+                    "build/App/base_library.zip": "b", "build/App/xref-App.html": "<html>",
+                    "build/App/warn-App.txt": "w", "build/App/localpycs/m.pyc": "c", "src/main.o": "o",
+                    "dist/App.exe": "MZ", "App.spec": "# spec", "modelos/coche.obj": "v 0 0 0"}
+        for rel, texto in archivos.items():
+            (ruta / rel).parent.mkdir(parents=True, exist_ok=True)
+            (ruta / rel).write_text(texto, encoding="utf-8")
+
+    def test_guardar_no_mete_intermedios_de_compilacion(self):
+        for con_gitignore in (False, True):
+            with self.subTest(con_gitignore=con_gitignore):
+                ruta, rama, base = ramas.crear(self.repo, 20 + con_gitignore)
+                if con_gitignore:  # ignorados: entran a la fuerza, salvo los intermedios
+                    (ruta / ".gitignore").write_text("build/\ndist/\n*.o\n", encoding="utf-8")
+                self._pyinstaller(ruta)
+                self.assertTrue(ramas.guardar(ruta, "build"))
+                en_rama = set(ramas.git("ls-tree", "-r", "--name-only", rama, cwd=self.repo).stdout.split())
+                self.assertIn("dist/App.exe", en_rama)  # el entregable, sí
+                self.assertIn("App.spec", en_rama)
+                self.assertIn("modelos/coche.obj", en_rama)  # .obj puede ser un modelo 3D
+                self.assertEqual({x for x in en_rama if x.startswith("build/") or x.endswith(".o")}, set())
+                ramas.descartar(self.repo, ruta, rama)
+
+    def test_intermedio(self):
+        for rel, es in (("build/App/PYZ-00.pyz", True), ("build/x/xref-x.html", True), ("a/CMakeFiles/b.c", True),
+                        ("src/x.o", True), ("dist/App.exe", False), ("build/notas.txt", False),
+                        ("pkg/instalador.pkg", False), ("modelos/coche.obj", False), ("datos/1abc.pdb", False)):
+            with self.subTest(rel=rel):
+                self.assertEqual(ramas.intermedio(rel), es)
+
     def test_ciclo_completo_con_merge(self):
         ruta, rama, base = ramas.crear(self.repo, 7)
         self.assertEqual((rama, base), ("weave/t7", "main"))
