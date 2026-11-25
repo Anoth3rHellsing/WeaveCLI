@@ -43,6 +43,8 @@ class TestInterpretar(unittest.TestCase):
         self.assertEqual(enrutado.clasificar(e, nota), ("principal", "por defecto"))
         self.assertEqual(enrutado.clasificar(e, nota + "Renombra la función x")[0], "mecanica")
         self.assertIn("No hagas commit, push ni merge", nota)
+        self.assertIn("write_file, patch", nota)  # los archivos, con sus herramientas
+        self.assertIn("python -c", nota)          # lo que Hermes bloquea en este modo
 
     def test_comando(self):
         t = {"proveedor": "deepseek", "modelo": "deepseek-flash", "esfuerzo": "low", "sesion_id": None}
@@ -248,11 +250,29 @@ class TestEjecutor(unittest.TestCase):
         t = tareas.tarea(con, tid)
         r = ejecutor.texto_relevo(con, t, "el mensaje nuevo")
         con.close()
-        self.assertIn("[usuario]\nescribe informe", r)
+        self.assertIn("Encargo original del usuario, entero:\nescribe informe", r)
         self.assertIn("[respuesta del modelo anterior]\nListo: ñandú y tildes.", r)
         self.assertIn("informe.txt", r)  # archivos de la rama
         self.assertTrue(r.endswith("Mensaje nuevo del usuario:\nel mensaje nuevo"))
         self.assertEqual(r.count("el mensaje nuevo"), 1)  # no se repite en el historial
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_el_relevo_lleva_el_encargo_entero(self):
+        # Caso real (tarea 8): la especificación del módulo llegó cortada a 2.000 caracteres.
+        encargo = "escribe informe\n" + "\n".join(f"Sección {i}: " + "detalle " * 60 for i in range(1, 21))
+        self.assertGreater(len(encargo), 9000)
+        tid = self.ej.nueva(self.pid, encargo, esperar=True)
+        con = tareas.conectar(self.db)
+        for i in range(8):  # mucha conversación después: se recorta ella, no el encargo
+            tareas.evento(con, tid, "usuario", f"mensaje {i} " + "x" * 3000)
+        tareas.evento(con, tid, "usuario", "el último")
+        t = tareas.tarea(con, tid)
+        r = ejecutor.texto_relevo(con, t, "el último")
+        con.close()
+        self.assertTrue(encargo.strip() in r, "el encargo no va entero en el relevo")
+        self.assertIn("Sección 20:", r)
+        self.assertIn("recortado", r)  # lo más antiguo de la conversación
+        self.assertLess(len(r), len(encargo) + ejecutor.MAX_RELEVO + 2000)
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_error_y_tarea_cerrada(self):

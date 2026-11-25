@@ -12,8 +12,11 @@ trabaja siempre en la rama paralela. La barrera del plugin
 
 import json
 import os
+import queue
 import re
+import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -24,6 +27,7 @@ from weave import precios as _precios
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import tareas as _tareas
+from weave import vida as _vida
 
 def _hermes_por_defecto():
     """WEAVE_HERMES manda; si no, el instalador de Windows (%LOCALAPPDATA%\\hermes\\bin) o el de
@@ -67,6 +71,10 @@ def nota_rama(rama, base, proyecto):
             "- Deja en esta carpeta todo lo que produzcas: código, builds, ejecutables, datos. "
             "Weave lo guarda todo en la rama, también lo que esté en .gitignore.\n"
             f"- No hagas commit, push ni merge, y no cambies de rama: Weave guarda tu trabajo en {rama}.\n"
+            "- Archivos: créalos y edítalos con las herramientas de archivos (write_file, patch), de uno en uno. "
+            "No generes un archivo enorme de una sola vez: escribe una primera parte y amplíala por trozos.\n"
+            "- En esta terminal Hermes no deja usar `python -c`, heredocs (<<EOF) ni borrados recursivos. Si "
+            "necesitas un script, guárdalo como archivo y ejecútalo.\n"
             "- Tests obligatorios: cada cambio lleva sus tests automáticos y los dejas pasando. Ponlos donde el "
             "proyecto ya los tenga; si no hay, en una carpeta tests/ (Python: unittest). Weave los corre solo al "
             "terminar cada vuelta.\n"
@@ -74,7 +82,8 @@ def nota_rama(rama, base, proyecto):
             "Encargo del usuario:\n")
 
 
-MAX_RELEVO = 12_000
+MAX_RELEVO = 12_000   # la conversación posterior al encargo; se recorta por lo más antiguo
+MAX_ENCARGO = 30_000  # el encargo original va entero aparte (una especificación larga cabe)
 
 
 def texto_relevo(con, t, mensaje):
@@ -82,8 +91,13 @@ def texto_relevo(con, t, mensaje):
     qué contestó cada vuelta y qué hay en la rama. Sin palabras clave del
     clasificador en el texto fijo (el mensaje del usuario va al final y es el que clasifica)."""
     evs = _tareas.eventos(con, t["id"])
-    partes, total = [], 0
+    partes, total, encargo = [], 0, None
     for e in evs[:-1] if evs and evs[-1]["tipo"] == "usuario" else evs:  # el último mensaje va aparte
+        if e["tipo"] == "usuario" and encargo is None:
+            # El encargo va entero y aparte: recortado a 2.000 caracteres, al modelo de la tarea 8
+            # le llegó la especificación de su módulo cortada en la sección 2.
+            encargo = e["texto"].strip()[:MAX_ENCARGO]
+            continue
         if e["tipo"] == "usuario":
             trozo = f"\n[usuario]\n{e['texto'].strip()[:2000]}\n"
         elif e["tipo"] == "fin" and (e["texto"] or "").strip():
@@ -104,7 +118,8 @@ def texto_relevo(con, t, mensaje):
         commits, stat = [], ""
     return ("Relevo: otro modelo empezó esta tarea y ahora la sigues tú, en la misma carpeta y la misma rama. "
             "El código ya está aquí: léelo antes de cambiar nada.\n\n"
-            "Conversación hasta ahora (mensajes del usuario y respuestas finales de cada vuelta):\n"
+            f"Encargo original del usuario, entero:\n{encargo or '(no consta)'}\n\n"
+            "Conversación desde entonces (mensajes del usuario y respuestas finales de cada vuelta):\n"
             f"{texto_hist.strip() or '(vacía)'}\n\n"
             f"Commits de la rama:\n{chr(10).join(commits) or '(ninguno)'}\n\n"
             f"Archivos que cambió la rama:\n{stat.strip() or '(ninguno)'}\n\n"
@@ -161,6 +176,9 @@ def interpretar(linea):
         return None
     if linea.startswith("Session: ") or linea.startswith("session_id: "):
         return ("sesion", linea.split(": ", 1)[1].strip(), None)
+    if "Gateway disconnected" in linea and "turn outcome is unknown" in linea:
+        # el cliente perdió al gateway: la vuelta puede seguir viva allí dentro (weave/vida.py)
+        return ("desconexion", linea[:500], None)
     try:
         ev = json.loads(linea)
     except json.JSONDecodeError:
@@ -181,11 +199,20 @@ def interpretar(linea):
     return ("sistema", linea[:2000], None)
 
 
+ESPERA_FIN = 90  # s que se espera a que una vuelta parada termine dentro de Hermes
+
+AVISO_VIVA = ("La vuelta anterior seguía viva dentro de Hermes. La acabo de parar para que no haya dos agentes "
+              "escribiendo en la misma carpeta: vuelve a intentarlo en unos segundos.")
+
+
 class Ejecutor:
-    def __init__(self, ruta_db=None, hermes=HERMES, autor=AUTOR):
+    def __init__(self, ruta_db=None, hermes=HERMES, autor=AUTOR, state_db=None):
         self.ruta_db = ruta_db
         self.hermes = hermes
         self.autor = autor
+        # El state.db de Hermes dice si una vuelta sigue viva. Con un Hermes que no es el
+        # instalado (los tests), no hay ninguno salvo que se indique.
+        self.state_db = state_db or (None if hermes == HERMES else Path("sin-state-db"))
         self.procesos = {}
         self.hilos = {}
         self.parar_pedido = set()
@@ -193,6 +220,18 @@ class Ejecutor:
 
     def _con(self):
         return _tareas.conectar(self.ruta_db)
+
+    def _viva(self, sesion_id):
+        return _vida.vuelta_viva(sesion_id, self.state_db)
+
+    def _exigir_sesiones_libres(self, t):
+        """Nunca dos agentes en la misma carpeta: si una sesión de la tarea sigue viva dentro
+        de Hermes (el cliente se cortó, pero la vuelta no), se la para y se rechaza la orden."""
+        vivas = [s for s in _tareas.sesiones(t) if self._viva(s) is True]
+        for s in vivas:
+            _vida.marcar_parada(s, self.ruta_db, "habia otra orden")
+        if vivas:
+            raise ValueError(AVISO_VIVA)
 
     # ----- API -----
     def nueva(self, proyecto_id, texto, manual=None, esperar=False):
@@ -221,6 +260,8 @@ class Ejecutor:
                 raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
             if t["estado"] in _tareas.CERRADAS:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
+            self._exigir_sesiones_libres(t)
+            _vida.quitar_parada(t["sesion_id"], self.ruta_db)  # se retoma: vuelve a poder usar herramientas
             _tareas.evento(con, tarea_id, "usuario", texto, {"imagen": str(imagen)} if imagen else None)
             # ya, no cuando arranque el hilo: si no, la interfaz la ve "lista" un instante
             _tareas.actualizar(con, tarea_id, estado="trabajando", error=None)
@@ -243,6 +284,7 @@ class Ejecutor:
                 raise ValueError("La tarea sigue trabajando: párala antes de escalar.")
             if destino and not _enrutado.modelo_de_alias(destino):
                 raise ValueError(f"No conozco el modelo «{destino}». Prueba: opus, sonnet, haiku, fable, pro, flash.")
+            self._exigir_sesiones_libres(t)
             modelo, nuevo_esf = _enrutado.escalar(t["modelo"], t["esfuerzo"], bool(t["sensible"]),
                                                   _enrutado.modelo_de_alias(destino) if destino else None, esfuerzo)
             proveedor = _enrutado._proveedor(_precios.leer(), modelo)
@@ -266,15 +308,38 @@ class Ejecutor:
 
     def parar(self, tarea_id):
         """Para la vuelta. Si Hermes aún no arrancó, la orden queda anotada y se aplica en
-        cuanto el proceso exista (ver _vuelta_con)."""
+        cuanto el proceso exista (ver _vuelta_con).
+
+        Matar el cliente no basta: la vuelta corre dentro del gateway y seguiría hasta el
+        final. Por eso además se marca la sesión como parada (weave/vida.py): el plugin le
+        bloquea las herramientas y la vuelta termina."""
         with self.cerrojo:
             proc = self.procesos.get(tarea_id)
             hilo = self.hilos.get(tarea_id)
             self.parar_pedido.add(tarea_id)
-        if proc and proc.poll() is None:
+        cliente_vivo = bool(proc and proc.poll() is None)
+        huerfana = False
+        try:
+            con = self._con()
+            try:
+                t = _tareas.tarea(con, tarea_id)
+                for s in (_tareas.sesiones(t) if t is not None else []):
+                    viva = self._viva(s) is True
+                    huerfana = huerfana or viva
+                    if viva or (cliente_vivo and s == t["sesion_id"]):
+                        _vida.marcar_parada(s, self.ruta_db, "usuario")
+            finally:
+                con.close()
+        except sqlite3.Error:
+            pass  # la parada del cliente sigue adelante; _vuelta_con vuelve a marcar la sesión
+        if cliente_vivo:
             proc.terminate()
             return True
-        return hilo is not None and hilo.is_alive()
+        if not (hilo is not None and hilo.is_alive()):
+            with self.cerrojo:  # no había vuelta de Weave que parar: la orden no queda pendiente
+                self.parar_pedido.discard(tarea_id)
+            return huerfana
+        return True
 
     def trabajando(self, tarea_id):
         """True si la tarea tiene una vuelta viva: su hilo (aunque Hermes aún no arrancó) o su proceso."""
@@ -364,9 +429,16 @@ class Ejecutor:
 
         with self.cerrojo:
             parada = tarea_id in self.parar_pedido
+        desconectada = bool(resultado and resultado.get("desconexion"))
+        if parada or desconectada:  # el cliente ya no está, pero la vuelta puede seguir en el gateway
+            self._cortar_en_hermes(con, tarea_id, "usuario" if parada else "desconexion")
         h, fallo_guardar = self._guardar_rama(con, t, (resultado or {}).get("texto"))
         if parada:
             estado, error = "parada", "Parada por el usuario."
+        elif desconectada:
+            estado, error = "parada", ("Se perdió la conexión con Hermes a media vuelta y Weave la paró. Lo que "
+                                       "llevaba hecho está en la carpeta de la tarea: escribe para que siga, o "
+                                       "pulsa [G] para guardarlo y probarlo tal cual.")
         elif codigo != 0 or (resultado and resultado.get("exit_code")):
             estado, error = "error", f"Hermes terminó con código {codigo or resultado.get('exit_code')}."
         else:
@@ -379,6 +451,28 @@ class Ejecutor:
             _tareas.evento(con, tarea_id, "error", error)
         elif estado == "lista":
             self._tests_tras_vuelta(con, tarea_id, automatica)
+
+    def _cortar_en_hermes(self, con, tarea_id, motivo):
+        """La vuelta dejó de verse desde Weave (parada o desconexión) pero puede seguir dentro
+        del gateway: se marca la sesión para que el plugin le bloquee las herramientas, y se
+        espera un poco a que termine antes de guardar la carpeta."""
+        try:
+            sid = _tareas.tarea(con, tarea_id)["sesion_id"]
+            if not sid:
+                return
+            _vida.marcar_parada(sid, self.ruta_db, motivo)
+            if self._viva(sid) is not True:
+                return
+            _tareas.evento(con, tarea_id, "sistema", "La vuelta seguía viva dentro de Hermes: le corté las "
+                           "herramientas y espero a que termine antes de guardar.")
+            if _vida.esperar_fin(sid, ESPERA_FIN, self.state_db):
+                _tareas.evento(con, tarea_id, "sistema", "La vuelta terminó dentro de Hermes.")
+            else:
+                _tareas.evento(con, tarea_id, "sistema", f"Tras {ESPERA_FIN} s la vuelta sigue viva dentro de "
+                               "Hermes (estará a media respuesta). Ya no puede usar herramientas, y Weave no "
+                               "dejará continuar la tarea hasta que termine.")
+        except sqlite3.Error as e:
+            print(f"weave: no se pudo cortar la sesión de la tarea {tarea_id} en Hermes: {e}", file=sys.stderr)
 
     def _guardar_rama(self, con, t, resumen=None):
         """Guarda la carpeta de la tarea en su rama. Devuelve (hash o None, fallo o None).
@@ -467,17 +561,58 @@ class Ejecutor:
         _tareas.actualizar(con, tarea_id, estado="trabajando")
         self._vuelta_con(con, tarea_id, pedido, automatica=True)
 
+    @staticmethod
+    def _sin_perder(escribir, intentos=40):
+        """Una escritura en la base que no puede tumbar la lectura de la vuelta: reintenta si
+        está ocupada y, si no hay manera, la deja pasar (se pierde un evento, no la vuelta)."""
+        for i in range(intentos):
+            try:
+                return escribir()
+            except sqlite3.OperationalError as e:
+                if "locked" not in str(e) and "busy" not in str(e):
+                    raise
+                time.sleep(min(0.1 * (i + 1), 1.0))
+        print("weave: la base siguió ocupada; se pierde un evento de la vuelta", file=sys.stderr)
+        return None
+
     def _leer(self, con, tarea_id, proc):
-        """Lee la salida de Hermes hasta que termina; devuelve los datos del evento final."""
-        buffer, desde, resultado = [], time.monotonic(), None
+        """Lee la salida de Hermes hasta que termina; devuelve los datos del evento final
+        (con `desconexion: True` si el cliente perdió al gateway).
+
+        Un hilo aparte vacía la tubería a una cola y no hace nada más. Si la base tarda, el
+        cliente de Hermes no se queda bloqueado escribiendo: bloqueado no contesta a su
+        gateway, que corta la conexión a los 20 s y deja la vuelta huérfana."""
+        cola = queue.Queue()
+
+        def vaciar():
+            try:
+                for linea in proc.stdout:
+                    cola.put(linea)
+            except (OSError, ValueError):
+                pass
+            finally:
+                cola.put(None)
+
+        threading.Thread(target=vaciar, daemon=True, name=f"weave-t{tarea_id}-salida").start()
+        buffer, desde, resultado, desconexion = [], time.monotonic(), None, False
+
+        def anotar(tipo, texto, datos=None):
+            self._sin_perder(lambda: _tareas.evento(con, tarea_id, tipo, texto, datos))
 
         def volcar():
             nonlocal buffer
             if buffer:
-                _tareas.evento(con, tarea_id, "texto", "".join(buffer))
+                anotar("texto", "".join(buffer))
                 buffer = []
 
-        for linea in proc.stdout:
+        while True:
+            try:
+                linea = cola.get(timeout=JUNTAR_TEXTO_S)
+            except queue.Empty:
+                volcar()  # sin novedades: lo que haya de texto, a la base
+                continue
+            if linea is None:
+                break
             r = interpretar(linea)
             if r is None:
                 continue
@@ -491,13 +626,19 @@ class Ejecutor:
                 continue
             volcar()
             if tipo == "sesion":
-                if not _tareas.tarea(con, tarea_id)["sesion_id"]:
-                    _tareas.actualizar(con, tarea_id, sesion_id=texto)
+                actual = self._sin_perder(lambda: _tareas.tarea(con, tarea_id))
+                if actual is not None and not actual["sesion_id"]:
+                    self._sin_perder(lambda: _tareas.actualizar(con, tarea_id, sesion_id=texto))
                 continue
+            if tipo == "desconexion":
+                desconexion, tipo = True, "sistema"
             if tipo == "fin":
                 resultado = dict(datos or {}, texto=texto)  # el resumen de la vuelta: da el mensaje del commit
                 if resultado.get("session_id"):
-                    _tareas.actualizar(con, tarea_id, sesion_id=resultado["session_id"])
-            _tareas.evento(con, tarea_id, tipo, texto, datos)
+                    sid = resultado["session_id"]
+                    self._sin_perder(lambda: _tareas.actualizar(con, tarea_id, sesion_id=sid))
+            anotar(tipo, texto, datos)
         volcar()
+        if desconexion:
+            resultado = dict(resultado or {}, desconexion=True)
         return resultado

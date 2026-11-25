@@ -66,10 +66,13 @@ _carpetas = {}
 
 
 def _on_pre_tool_call(tool_name="", args=None, session_id="", **_):
-    """Barrera de las ramas de tareas del cliente (weave/barrera.py). Rápida: Hermes
-    corta este hook a los 30 s y entonces bloquea."""
+    """Barrera de las ramas de tareas del cliente (weave/barrera.py) y parada de las
+    sesiones que Weave cortó (weave/vida.py). Rápida: Hermes corta este hook a los 30 s
+    y entonces bloquea."""
     try:
-        from weave import barrera, proyecto
+        from weave import barrera, proyecto, vida
+        if vida.parada(session_id):  # Weave paró esta sesión: ninguna herramienta más
+            return {"action": "block", "message": vida.MENSAJE_PARADA}
         if session_id not in _carpetas:
             _carpetas[session_id] = proyecto.carpeta_de_sesion(session_id)
         return barrera.revisar(tool_name, args, _carpetas[session_id])
@@ -86,6 +89,11 @@ def _on_post_auxiliary_call(**evento):
 
 
 def register(ctx):
+    try:  # una conexión siempre abierta: sin ella, abrir la base tarda a veces segundos
+        from weave import registro
+        registro.ancla()
+    except Exception:
+        log.exception("weave: no se pudo dejar abierta la base")
     ctx.register_hook("pre_llm_call", _on_pre_llm_call)
     ctx.register_hook("pre_tool_call", _on_pre_tool_call)
     ctx.register_hook("post_api_request", _on_post_api_request)

@@ -51,6 +51,14 @@ CREATE TABLE IF NOT EXISTS saldos (
   moneda       TEXT NOT NULL,
   total        REAL NOT NULL
 );
+
+-- Sesiones de Hermes que Weave ha parado: el plugin, dentro del gateway, les bloquea
+-- todas las herramientas (weave/vida.py).
+CREATE TABLE IF NOT EXISTS paradas (
+  sesion_id    TEXT PRIMARY KEY,
+  ts_utc       TEXT NOT NULL,
+  motivo       TEXT
+);
 """
 
 # Columnas añadidas después de crear la tabla (fase 2). conectar() las agrega
@@ -122,6 +130,30 @@ def conectar(ruta=RUTA_DB):
         if clave:
             _PREPARADAS.add(clave)
     return con
+
+
+_ANCLAS = {}
+
+
+def ancla(ruta=RUTA_DB):
+    """Deja una conexión abierta mientras viva el proceso (el servidor, el gateway).
+
+    Sin ninguna conexión abierta, SQLite borra el WAL al cerrar la última y lo recrea al
+    abrir la siguiente. En este equipo eso tarda a veces segundos (medido: abrir pasó de
+    2,5 ms a 2,7 s de mediana, con picos de 9 s y «database is locked»), y el cliente
+    abre una conexión por petición. Con una conexión siempre abierta el WAL persiste."""
+    clave = str(Path(ruta).resolve())
+    with _CERROJO:
+        if clave in _ANCLAS:
+            return _ANCLAS[clave]
+    con = conectar(ruta)
+    try:
+        con.execute("SELECT COUNT(*) FROM saldos").fetchone()  # una lectura: abre el WAL de verdad
+    except sqlite3.OperationalError:
+        pass
+    with _CERROJO:
+        _ANCLAS.setdefault(clave, con)
+    return _ANCLAS[clave]
 
 
 def insertar(con, fila):

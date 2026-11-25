@@ -290,6 +290,64 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
 
+### 25-11-2026, la tarea 8: candado de git, vuelta huérfana y parada de verdad
+
+La tarea 8 (módulo «Laboratorio MT5») terminó tres vueltas en error y costó unos
+23,88 USD (estimación): 12,15 de Opus y 11,72 de Fable. El trabajo estaba hecho;
+fallaba Weave. Se rescató sin gastar más: commit en `weave/t8` y tests en verde.
+
+Qué pasó:
+- **Candado de git huérfano.** Al arrancar cada sesión, Hermes corre
+  `git status` con un límite de 2,5 s y, si se pasa, mata a git a la fuerza
+  (`agent/coding_context.py`). Git muerto deja `index.lock`, y desde entonces
+  ningún `git add` funciona: Weave no podía guardar la rama.
+- **Vuelta huérfana.** El cliente `hermes chat` perdió a su gateway («keepalive
+  ping timeout»). El gateway, por diseño, deja que la vuelta siga hasta el final:
+  Opus trabajó 23 min más (45 llamadas) sin que Weave lo viera, y al escalar a
+  Fable hubo dos agentes en la misma carpeta.
+- **Abrir la base tardaba segundos.** Sin ninguna conexión abierta, SQLite borra
+  el WAL al cerrar la última y lo recrea al abrir la siguiente. Medido aquí:
+  abrir pasaba de 2,5 ms a 2,7 s de mediana, con picos de 9 s y «database is
+  locked». El cliente abría una conexión por petición.
+
+Qué cambió:
+- [x] `ramas.guardar` quita un `index.lock` de más de 30 s y reintenta; a uno
+  reciente lo espera. Las lecturas de Weave llevan `GIT_OPTIONAL_LOCKS=0`. El
+  error de git se muestra corto.
+- [x] Un fallo al guardar ya no tumba la vuelta. `[G]` «guardar y probar»
+  (`/guardar`, `POST /api/tareas/<id>/guardar`) guarda la carpeta en la rama y
+  corre los tests **sin llamar a ningún modelo**.
+- [x] **Parar para de verdad** (`weave/vida.py`): matar el cliente no detiene la
+  vuelta, así que la sesión se marca en la tabla `paradas` y el hook
+  `pre_tool_call` del plugin le bloquea todas las herramientas. Actúa en la
+  siguiente herramienta; no corta una respuesta a medias.
+- [x] **Desconexión = parada** (decisión del usuario): Weave marca la sesión,
+  espera hasta 90 s a que la vuelta termine, guarda lo que haya y deja la tarea
+  «parada».
+- [x] **Nunca dos agentes en una carpeta:** `continuar` y `escalar` se niegan si
+  alguna sesión de la tarea sigue viva en el gateway (se lee, solo lectura, la
+  tabla `session_admissions` del `state.db` de Hermes 0.23; si cambia de
+  versión, la respuesta es «no se sabe» y no bloquea).
+- [x] La salida de Hermes la vacía un hilo aparte: una base lenta ya no puede
+  bloquear al cliente (sospecha del «ping timeout»; sin confirmar).
+- [x] `registro.ancla()`: el servidor y el plugin dejan una conexión siempre
+  abierta, para que el WAL persista.
+- [x] El relevo lleva el encargo original entero (hasta 30.000 caracteres): a
+  Fable le llegó la especificación cortada a 2.000.
+- [x] La nota de la rama pide escribir con `write_file`/`patch`, archivo a
+  archivo, y avisa de que `python -c`, heredocs y borrados recursivos están
+  bloqueados (Opus perdió ~18k tokens de salida descubriéndolo).
+
+Pendiente:
+- Cortar una vuelta **a media respuesta**: el gateway lo admite por WebSocket
+  (`session.resume` → `session.interrupt` con `execution_generation`; tique con
+  `hermes gateway attach --json`). Hace falta un cliente WebSocket; sin probar.
+- Evitar el candado en origen: `GIT_OPTIONAL_LOCKS=0` en el entorno del gateway,
+  o `agent.coding_context: off` en el `config.yaml` de Hermes. Decide el usuario.
+- La elección de modelo de los módulos (Opus · high por la palabra
+  «arquitectura» en la especificación) y un tope de gasto por tarea: el usuario
+  decidió no cambiarlos por ahora.
+
 ### 25-11-2026, Weave se reinicia solo tras una mejora del núcleo
 
 - [x] Reinicio seguro: `POST /api/reiniciar`, `weave reiniciar`, `/reiniciar` y

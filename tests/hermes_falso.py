@@ -65,9 +65,20 @@ if a.resume:
               "or /reasoning after resuming to switch.", flush=True)
         sys.exit(2)
 else:
-    sid = "local-falsa-" + uuid.uuid4().hex[:8]
+    sid = os.environ.get("HERMES_FALSO_SID") or "local-falsa-" + uuid.uuid4().hex[:8]
     estado[sid] = [a.m, a.reasoning]
     ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+if "desconecta" in texto and "(Weave)" not in texto:
+    # Como el Hermes real cuando el cliente pierde al gateway: deja algo hecho, avisa y sale con 1.
+    # (La vuelta de verdad seguiría viva dentro del gateway.)
+    print(json.dumps({"type": "system", "subtype": "init", "model": a.m, "session_id": ""}), flush=True)
+    print(f"Session: {sid}", flush=True)
+    Path("a-medias.txt").write_text("lo que llevaba hecho\n", encoding="utf-8")
+    print("Error: Gateway disconnected; turn outcome is unknown. Resume the printed session ID to check whether "
+          "it completed or was interrupted; do not resend the work.", flush=True)
+    print(json.dumps({"type": "result", "session_id": sid, "exit_code": 1, "text": "",
+                      "tokens": {"input": 0, "output": 0}}), flush=True)
+    sys.exit(1)
 if "No encuentro tests" in texto or "rojo" in texto and "(Weave)" in texto:
     # el pedido automático de Weave: escribe un test que pasa (y quita el que fallaba)
     Path("tests").mkdir(exist_ok=True)

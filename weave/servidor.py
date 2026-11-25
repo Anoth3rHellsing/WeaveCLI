@@ -893,6 +893,10 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         return 3
     Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
+    try:  # una conexión siempre abierta: sin ella, abrir la base tarda a veces segundos (ver registro.ancla)
+        _registro.ancla(Manejador.ruta_db)
+    except Exception as e:
+        print(f"Aviso: no pude dejar abierta la base ({e}).")
     contenido = enlazar(puerto + 1, min(esperar, 10), ManejadorContenido)  # módulos y visor, en otro origen
     if contenido is None:
         print(f"Aviso: el puerto {puerto + 1} está ocupado; los módulos y el visor de webs no estarán.")
