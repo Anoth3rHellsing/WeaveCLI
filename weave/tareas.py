@@ -10,7 +10,7 @@ un mensaje nuevo) → fusionada | descartada.
 """
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from weave import registro as _registro
@@ -63,10 +63,12 @@ CREATE INDEX IF NOT EXISTS eventos_tarea ON eventos(tarea_id, id);
 NUEVAS = {
     "sesiones_previas": "TEXT",  # JSON: sesiones de Hermes anteriores (antes de escalar), para el coste
     "relevo": "INTEGER DEFAULT 0",  # 1: la próxima vuelta abre sesión nueva con el resumen de lo hecho
+    "archivada": "TEXT",  # ISO UTC del momento en que se archivó; NULL: en la lista normal
 }
 
 ABIERTAS = ("preparando", "trabajando")
 CERRADAS = ("fusionada", "descartada")
+DIAS_ARCHIVO = 60  # las archivadas con más antigüedad se borran solas (unos 2 meses)
 
 
 def ahora():
@@ -155,11 +157,51 @@ def tarea(con, tarea_id):
         "FROM tareas t JOIN proyectos p ON p.id = t.proyecto_id WHERE t.id = ?", (tarea_id,)).fetchone()
 
 
-def lista(con, limite=100):
+def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None):
+    """Tareas más recientes primero. `archivadas` elige una lista u otra; `q` busca cada palabra en el
+    título y en el nombre del proyecto."""
+    donde = ["t.archivada IS NOT NULL" if archivadas else "t.archivada IS NULL"]
+    args = []
+    if proyecto_id:
+        donde.append("t.proyecto_id = ?")
+        args.append(int(proyecto_id))
+    for palabra in (q or "").split():
+        like = "%" + palabra.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        donde.append("(t.titulo LIKE ? ESCAPE '\\' OR p.nombre LIKE ? ESCAPE '\\')")
+        args += [like, like]
     return con.execute(
         "SELECT t.id, t.titulo, t.estado, t.clase, t.modelo, t.esfuerzo, t.eleccion, t.creada, t.actualizada, "
-        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, t.proyecto_id, p.nombre AS proyecto FROM tareas t "
-        "JOIN proyectos p ON p.id = t.proyecto_id ORDER BY t.id DESC LIMIT ?", (limite,)).fetchall()
+        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, t.proyecto_id, t.archivada, p.nombre AS proyecto "
+        "FROM tareas t JOIN proyectos p ON p.id = t.proyecto_id WHERE " + " AND ".join(donde) +
+        " ORDER BY " + ("t.archivada DESC, " if archivadas else "") + "t.id DESC LIMIT ?", (*args, limite)).fetchall()
+
+
+def archivar(con, tarea_id, archivar=True):
+    """Saca la tarea de la lista normal (o la devuelve). No toca su rama ni su carpeta.
+    Una tarea que trabaja no se archiva."""
+    t = con.execute("SELECT estado FROM tareas WHERE id = ?", (tarea_id,)).fetchone()
+    if t is None:
+        raise KeyError(tarea_id)
+    if archivar and t["estado"] in ABIERTAS:
+        raise ValueError("La tarea está trabajando: espera a que acabe o párala antes de archivarla.")
+    with con:
+        con.execute("UPDATE tareas SET archivada = ? WHERE id = ?", (ahora() if archivar else None, tarea_id))
+
+
+def purgar_archivadas(con, dias=DIAS_ARCHIVO, ahora_utc=None):
+    """Borra de la base las archivadas hace más de `dias` días y devuelve cuántas.
+
+    Solo las que no dejan trabajo suelto: fusionadas o descartadas, o sin rama. Una archivada con rama
+    sin fusionar se conserva (su rama sigue ahí). El gasto (tabla runs) no se toca."""
+    corte = ((ahora_utc or datetime.now(timezone.utc)) - timedelta(days=dias)).isoformat(timespec="milliseconds")
+    ids = [f["id"] for f in con.execute(
+        "SELECT id FROM tareas WHERE archivada IS NOT NULL AND archivada < ? "
+        "AND (estado IN ('fusionada', 'descartada') OR rama IS NULL)", (corte,))]
+    with con:
+        for i in ids:
+            con.execute("DELETE FROM eventos WHERE tarea_id = ?", (i,))
+            con.execute("DELETE FROM tareas WHERE id = ?", (i,))
+    return len(ids)
 
 
 def actualizar(con, tarea_id, **campos):
