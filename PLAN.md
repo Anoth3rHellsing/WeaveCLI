@@ -290,6 +290,36 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
 
+### 25-11-2026, «weave»: la entrada a la automejora
+
+- [x] En «nueva tarea», el selector trae siempre **◆ weave · automejora**,
+  primero y elegido por defecto. El repo de Weave y el de módulos ya no salen
+  sueltos: se llega a ellos desde aquí.
+- [x] Con weave elegido, el inicio es un menú propio:
+  - `[1]` mejora modular: entrevista y módulo nuevo;
+  - `[2]` mejorar el núcleo: una tarea en el propio repo de Weave (`/api/weave/nucleo`
+    lo da de alta solo, con `python -m unittest discover -s tests -t .`), con
+    rama, tests y merge como cualquier tarea;
+  - `[3]` módulos y `[4]` visor;
+  - lo que está en obra.
+
+  Lo que se escribe en el prompt crea un módulo o una mejora del núcleo; Tab
+  cambia entre los dos.
+- [x] **Arranque propio**, inspirado en el de la PS2 pero a nuestro estilo:
+  - un vacío índigo con una rejilla de puntos;
+  - torres de caracteres que crecen con una luz en la punta;
+  - hilos de luz que tejen entre ellas y forman el logo;
+  - un acorde sintetizado propio (`s` lo apaga).
+
+  Se salta con un clic o una tecla. Sale completo al abrir Weave y al elegir
+  weave en el selector; al volver con «nueva», va directo al menú. Respeta la
+  preferencia de movimiento reducido.
+- Tras fusionar una mejora del núcleo, Weave avisa: lo del panel se ve al
+  recargar; lo del servidor (`.py`) necesita reiniciar Weave. El reinicio
+  automático queda **pendiente**.
+- Arreglado de paso: los atajos de una letra (`n`, `p`, `g`…) se escribían
+  también en el prompt.
+
 ### 25-11-2026, módulos autoprogramables y visor de webs
 
 - [x] **Módulos**: pestañas (dashboards, vistas, herramientas) que programan los

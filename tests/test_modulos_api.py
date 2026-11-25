@@ -185,6 +185,21 @@ class TestModulosAPI(unittest.TestCase):
         _, r, _ = self.pedir("GET", "/api/modulos/uno/datos")
         self.assertEqual(r["datos"], {"a": [1, 2]})
 
+    def test_0_weave_nucleo(self):
+        self.srv.RequestHandlerClass.raiz_weave = self.repo  # el repo temporal hace de núcleo
+        _, w, _ = self.pedir("GET", "/api/weave")
+        self.assertIsNone(w["nucleo"])
+        self.assertEqual(w["raiz"], str(self.repo))
+        st, r, _ = self.pedir("POST", "/api/weave/nucleo", {})
+        self.assertEqual(st, 200, r)
+        st, r2, _ = self.pedir("POST", "/api/weave/nucleo", {})  # repetirlo no duplica
+        self.assertEqual(r2["id"], r["id"])
+        _, w, _ = self.pedir("GET", "/api/weave")
+        self.assertEqual(w["nucleo"], r["id"])
+        _, proys, _ = self.pedir("GET", "/api/proyectos")
+        p = next(x for x in proys if x["id"] == r["id"])
+        self.assertEqual(p["comando_tests"], servidor.COMANDO_TESTS_NUCLEO)
+
     def test_4b_gasto_por_dia(self):
         st, r, _ = self.pedir("GET", "/api/gasto?dias=3")
         self.assertEqual(st, 200, r)

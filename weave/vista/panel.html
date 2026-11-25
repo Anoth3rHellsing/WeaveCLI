@@ -72,6 +72,23 @@ select option{background:#120c1e}
 .tabs button .x{color:#5a5070;margin-left:.6ch}.tabs button .x:hover{color:#ff8a8a}
 .tabs .aviso{color:#ffcf6a}.tabs .sep{color:#3a3150;padding:4px .5ch;align-self:center}
 
+/* weave: el menú de automejora, con su propio arranque */
+#weavev{grid-template-columns:minmax(0,1fr);overflow:hidden;background:#020107}
+#wbcv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wmenu{position:absolute;left:50%;bottom:10px;transform:translate(-50%,14px);width:min(80ch,calc(100% - 2ch));height:auto;opacity:0;pointer-events:none;background:rgba(4,4,14,.82);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
+.wmenu.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.wmenu .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;max-height:calc(52vh - var(--lh)*2);overflow-y:auto;scrollbar-width:none}
+.wops{display:grid;grid-template-columns:1fr 1fr;gap:2px 1ch;margin:8px 0}
+.wops button{display:grid;gap:2px;white-space:normal;line-height:var(--lh);padding:6px 1ch;border-left:2px solid transparent}
+.wops button:hover,.wops button:focus-visible{border-left-color:#8fb0ff;background:rgba(122,162,255,.14)}
+.wops b{color:#cfdcff;font-weight:600}.wops span{color:var(--dim)}
+.wmodo{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;color:var(--dim);margin-top:4px}
+.wmodo button{padding:2px 1ch;min-height:26px}.wmodo button.on{color:#fff;background:rgba(122,162,255,.26)}
+.wobra button{display:block;width:100%;white-space:normal;padding:4px 1ch}
+.wsalta{position:absolute;right:12px;top:8px;color:#4a5684;font-size:12px;transition:opacity .6s}
+.wsalta.no{opacity:0}
+@media(max-width:680px){.wops{grid-template-columns:1fr}.wmenu .in{max-height:calc(58vh - var(--lh)*2)}}
+
 /* módulo y visor */
 #modv,#visorv{grid-template-columns:minmax(0,1fr)}
 .caja{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;white-space:normal}
@@ -221,6 +238,15 @@ select option{background:#120c1e}
 <section class="pnl pend" data-t="PENDIENTE :: debrief">
 <pre class="frm"></pre>
 <div class="in" id="pd"></div>
+</section>
+</section>
+
+<section class="v" id="weavev" aria-label="Weave: automejora">
+<canvas id="wbcv" aria-hidden="true"></canvas>
+<span class="wsalta" id="wsalta">clic o una tecla para saltar</span>
+<section class="pnl wmenu" id="wmenu" data-t="WEAVE :: AUTOMEJORA">
+<pre class="frm"></pre>
+<div class="in" id="wmc"></div>
 </section>
 </section>
 
@@ -673,8 +699,11 @@ function enVista(m){return S.vista==='sesion'&&S.act&&modo()===m}
 let vkey='';
 function show(){
  const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion',propia=S.vista==='modulo'||S.vista==='visor';
- const k=S.vista+(S.act||'h')+modo()+(MOD.act||'');
- $('home').classList.toggle('show',home);
+ const wv=home&&esWeave();
+ const k=S.vista+(S.act||'h')+modo()+(MOD.act||'')+(wv?'w':'');
+ $('home').classList.toggle('show',home&&!wv);
+ $('weavev').classList.toggle('show',wv);
+ if(wv)entrarWeave();else if(WV.activo)salirWeave();
  $('codev').classList.toggle('show',!home&&!otra&&modo()==='code');
  $('chatv').classList.toggle('show',!home&&!otra&&modo()==='chat');
  $('otrav').classList.toggle('show',otra&&!propia);
@@ -683,20 +712,22 @@ function show(){
  if(k!==vkey){vkey=k;requestAnimationFrame(()=>pnls.forEach(frame))}
  $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===modo()));
  const md=S.vista==='modulo'?modInfo(MOD.act):null;
- $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:'nueva tarea';
+ $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:wv?'automejora':'nueva tarea';
  renderTabs();
  if(S.vista==='modulo')renderModulo();
  if(S.vista==='visor'){renderConsola('vcons','visor');requestAnimationFrame(ajustarVisor)}
  const tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
- $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':!S.act?(S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
+ $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':wv?(WV.modo==='modulo'?'describe el módulo que quieres: empieza la entrevista · [tab] núcleo':'describe la mejora del núcleo de weave · [tab] módulo'):!S.act?(S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
  applyState();renderSb();
- if(home)renderPend();
+ if(home&&!wv)renderPend();
+ if(wv)renderWeaveMenu();
  renderEd();renderLog();renderInfo();drawDec();renderTr();
  retitle($('chp'),'CHAT :: '+(tt?tt.titulo:''));
 }
 function applyState(){
- const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const c=st==='idle'?MODEC[modo()]:C[st];wcol=c;
- $('stl').textContent=S.vista==='sesion'?LBL[st]:S.vista.toUpperCase();
+ const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const enWeave=S.vista==='sesion'&&!S.act&&esWeave();
+ const c=enWeave?WCOL:st==='idle'?MODEC[modo()]:C[st];wcol=c;
+ $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?LBL[st]:S.vista.toUpperCase();
  const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${MODEC[modo()].join(',')})`);
  const tt=S.t;$('tk').textContent=num(tt?tt.tokens:0);$('co').textContent=tt?usd(tt.coste_usd):'$0.000';
 }
@@ -718,17 +749,21 @@ async function abrir(id){
  if(matchMedia('(max-width:900px)').matches)sb(false);
  show();await refrescar(true);
 }
-function nueva(){ruta('');S.vista='sesion';S.act=null;S.t=null;S.evs=[];show();$('q').focus()}
+function nueva(){ruta('');S.vista='sesion';S.act=null;S.t=null;S.evs=[];$('proy').value='weave';show();$('q').focus()}
 async function otraVista(v){ruta('#/'+v);S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
+/* «weave» va siempre primero y elegido por defecto: es la entrada a la automejora (núcleo y
+   módulos). El repo de Weave y el de módulos no salen sueltos: se llega a ellos desde ahí. */
 async function cargarProyectos(){
- S.proyectos=await api('GET','/api/proyectos');
- const sel=$('proy'),prev=sel.value||(()=>{try{return localStorage.getItem('weave-proy')}catch(e){return null}})();
- sel.innerHTML=S.proyectos.length?S.proyectos.map(p=>`<option value="${p.id}">${esc(p.nombre)}${p.sensible?' (sensible)':''}</option>`).join(''):'<option value="">sin proyectos</option>';
- if(prev&&S.proyectos.some(p=>String(p.id)===String(prev)))sel.value=prev;
+ const [ps,w]=await Promise.all([api('GET','/api/proyectos'),api('GET','/api/weave').catch(()=>null)]);
+ S.proyectos=ps;if(w)S.weave=w;
+ const propios=new Set([S.weave?.nucleo,S.weave?.modulos].filter(Boolean));
+ const sel=$('proy'),prev=sel.value||'weave';
+ sel.innerHTML='<option value="weave">◆ weave · automejora</option>'+S.proyectos.filter(p=>!propios.has(p.id)).map(p=>`<option value="${p.id}">${esc(p.nombre)}${p.sensible?' (sensible)':''}</option>`).join('');
+ sel.value=[...sel.options].some(o=>o.value===String(prev))?String(prev):'weave';
 }
-$('proy').addEventListener('change',()=>{try{localStorage.setItem('weave-proy',$('proy').value)}catch(e){}});
+$('proy').addEventListener('change',()=>{if(!esWeave())show()});  // weave tiene su propio oyente (con arranque)
 let firma='';
 async function refrescar(forzar){
  try{
@@ -739,7 +774,7 @@ async function refrescar(forzar){
    firma=JSON.stringify([tt.estado,tt.trabajando,tt.coste_usd,tt.tests_ok,tt.diff_mas,tt.diff_menos]);
    S.t=tt;for(const e of evs){S.evs.push(e);S.ult=e.id}
    if(cambio){await cargarArchivo(forzar);if(S.verDiff)await cargarDiff();show()}else{renderSb();applyState()}
-  }else{renderSb();if(S.vista==='sesion')renderPend()}
+  }else{renderSb();if(S.vista==='sesion'){if(esWeave())renderWeaveMenu();else renderPend()}}
  }catch(e){toast('⚠ sin conexión con el servidor de weave: '+e.message,5000)}
 }
 async function cargarDiff(){if(S.act&&S.t&&S.t.rama&&!cerrada(S.t.estado))S.diff=await api('GET',`/api/tareas/${S.act}/diff`)}
@@ -768,7 +803,10 @@ async function accion(k){
    toast('fusionando…',30000);
    const r=await api('POST',`/api/tareas/${tt.id}/fusionar`,{borrar_rama:borrar});
    toast(`fusionada en ${tt.base}`+(r.rama_borrada?' · rama borrada':` · rama ${tt.rama} conservada`)+(r.restos.length?' · su carpeta se borrará sola en unos minutos':''),6000);S.verDiff=false;await refrescar(true);
-   if(esDeModulos(tt))await trasFusionModulos()}
+   if(esDeModulos(tt))await trasFusionModulos();
+   if(S.weave&&tt.proyecto_id===S.weave.nucleo){
+    const x=await modal('NÚCLEO ACTUALIZADO',`<div style="margin-top:8px;white-space:pre-wrap">weave ya tiene el cambio en main.\n\nlo de la interfaz (panel.html) se ve al recargar el panel. lo del servidor (archivos .py) necesita reiniciar weave: cierra la ventana y ábrela con el acceso «Weave», o reinicia la tarea programada «Weave panel».</div>`,[['r','recargar el panel ahora'],['esc','luego']]);
+    if(x==='r')location.reload()}}
   else if(k==='x'){if(!await confirmar('DESCARTAR','¿descartar la tarea? se borran su rama y su carpeta; main no cambia.'))return;const r=await api('POST',`/api/tareas/${tt.id}/descartar`);toast('descartada'+(r.restos.length?' · quedó una carpeta en uso':''),5000);await refrescar(true)}
  }catch(e){toast('⚠ '+e.message,8000)}finally{ocupado=false}
 }
@@ -1070,6 +1108,153 @@ async function capturaVisor(){
  }catch(e){toast('⚠ '+e.message,9000)}
 }
 
+/* ---------- weave: automejora, con su propio arranque ---------- */
+/* Arranque propio, inspirado en el de la PS2 pero a nuestro estilo: un vacío índigo, una
+   rejilla de puntos como suelo, columnas de caracteres que crecen con una luz en la punta,
+   hilos de luz que van de una a otra (tejen: de ahí weave) y que al final forman el logo.
+   El sonido es un acorde sintetizado propio. Se salta con un clic o una tecla. */
+const WCOL=[122,162,255];
+const NUCLEO_NOTA='\n\n[Weave] Es una mejora del propio Weave: trabajas en su repositorio. Sigue AGENTS.md y la fase activa de PLAN.md. Si te falta un dato clave para hacerlo bien, pregunta antes de programar.';  // al final: el título de la tarea sale de la primera línea
+const FUENTE='"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace';
+const W_PROF=[34,26,104],W_LUZ=[150,176,255],W_LOGO=[218,210,255],W_GLIFOS=['█','▓','▒','░'];
+const WV={activo:false,intro:false,completa:true,t0:0,raf:0,ult:0,escena:null,menu:'',
+ modo:(()=>{try{return localStorage.getItem('weave-wv-modo')==='nucleo'?'nucleo':'modulo'}catch(e){return'modulo'}})(),
+ sonido:(()=>{try{return localStorage.getItem('weave-sonido')!=='0'}catch(e){return true}})()};
+function esWeave(){return $('proy').value==='weave'}
+const c01=x=>x<0?0:x>1?1:x,suave=x=>1-Math.pow(1-c01(x),3),suave2=x=>{x=c01(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const tramo=(t,a,b)=>c01((t-a)/(b-a)),mezclaC=(a,b,k)=>a.map((v,i)=>Math.round(v+(b[i]-v)*k));
+function semilla(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+function escenaWeave(){
+ const pilares=[];
+ for(let i=0;i<36;i++){const lado=i%2?1:-1;pilares.push({x:lado*(.7+semilla(i)*4.6),z:1.4+semilla(i+50)*10,h:.35+Math.pow(semilla(i+99),1.5)*2.5,w:.14+semilla(i+77)*.34,f:semilla(i+7)*6.28,ret:semilla(i+3)})}
+ const motas=[];for(let i=0;i<64;i++)motas.push({a:i%36,b:(i*11+5)%36,p:semilla(i+200),v:.15+semilla(i+300)*.3});
+ return {pilares,motas,logo:null,W:0,H:0};
+}
+function proyectar(X,Y,Z,cam,W,H){const z=Z-cam.z;if(z<.3)return null;const f=H*.95;return {x:W/2+(X-cam.x)*f/z,y:H*.6-(Y-cam.y)*f/z,s:f/z}}
+function prepararLogo(E,W,H){
+ // el logo y su subtítulo, centrados en el hueco que deja el menú
+ const tope=Math.max(H*.3,Math.min(H*.62,$('wmenu').offsetTop||H*.6))-8,filas=LOGO.length*1.05+2;
+ const ancho=Math.max(...LOGO.map(l=>l.length)),fs=Math.max(8,Math.min(26,W*.86/(ancho*.6),tope/filas)),cw=fs*.6;
+ const x0=W/2-ancho*cw/2,y0=Math.max(8,(tope-filas*fs)/2+fs*.5),cs=[];
+ const tops=E.pilares.filter(p=>p._sx!=null);
+ LOGO.forEach((l,r)=>[...l].forEach((ch,c)=>{if(ch===' ')return;const o=tops.length?tops[(r*31+c*7)%tops.length]:{_sx:W/2,_sy:H*.6};
+  cs.push({ch,x:x0+(c+.5)*cw,y:y0+r*fs*1.05,sx:o._sx+(semilla(r*50+c)-.5)*30,sy:o._sy+(semilla(r*90+c)-.5)*30,d:semilla(r*13+c*3)*.35})}));
+ E.logo={cs,fs,yfin:y0+LOGO.length*fs*1.05};
+}
+function dibujarWeave(now){
+ if(!WV.activo)return;WV.raf=requestAnimationFrame(dibujarWeave);
+ const t=(now-WV.t0)/1000;
+ if(WV.intro&&t>4.7){WV.intro=false;$('wsalta').classList.add('no')}
+ if(t>3.9&&!$('wmenu').classList.contains('on')){$('wmenu').classList.add('on');renderWeaveMenu();frame($('wmenu'))}
+ if(!WV.intro&&now-WV.ult<55)return;  // pasado el arranque, el fondo va a ~18 fps
+ WV.ult=now;
+ const cv=$('wbcv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+ if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
+ const E=WV.escena;if(E.W!==W||E.H!==H){E.W=W;E.H=H;E.logo=null}
+ const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);g.fillStyle='#020107';g.fillRect(0,0,W,H);
+ const quieto=!WV.intro,lento=RM?0:1;
+ const cam={x:Math.sin(t*.11*lento)*.4,y:.78+Math.sin(t*.19*lento)*.05,z:-1.4+Math.min(t,5)*.2*lento+(quieto?Math.sin(t*.04)*.35*lento:0)};
+ // horizonte: una banda de luz fría que se enciende
+ const hy=H*.6,bri=tramo(t,.15,1.4),gr=g.createLinearGradient(0,hy-H*.35,0,hy+H*.25);
+ gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(.6,`rgba(52,70,170,${.2*bri})`);gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,W,H);
+ g.textAlign='center';g.textBaseline='middle';
+ // chispa inicial
+ if(t<1.2){const a=Math.sin(Math.PI*tramo(t,0,1.2));g.shadowColor='rgba(170,195,255,1)';g.shadowBlur=24*a;g.fillStyle=`rgba(235,240,255,${a})`;g.font=`18px ${FUENTE}`;g.fillText('◆',W/2,hy);g.shadowBlur=0}
+ // suelo: rejilla de puntos que corre hacia la cámara
+ const aS=tramo(t,.4,1.8),paso=.65,base=Math.floor(cam.z/paso)*paso;
+ for(let zz=1;zz<=15;zz+=paso)for(let xx=-8;xx<=8;xx+=paso){
+  const p=proyectar(xx,0,base+zz,cam,W,H);if(!p)continue;const a=aS*Math.max(0,1-(base+zz-cam.z)/15)*.6;if(a<.03)continue;
+  g.fillStyle=`rgba(96,116,214,${a})`;g.font=`${Math.max(6,Math.min(15,p.s*.08))}px ${FUENTE}`;g.fillText('·',p.x,p.y)}
+ // columnas que crecen, de la más lejana a la más cercana
+ const apaga=quieto?.4:1-.6*tramo(t,2.9,3.9);
+ const orden=E.pilares.map(p=>({p,z:p.z-cam.z})).filter(o=>o.z>.35).sort((a,b)=>b.z-a.z);
+ for(const p of E.pilares)p._sx=null;
+ for(const {p,z} of orden){
+  const r=suave((t-.6-p.ret*1.3)/1.5),h=p.h*r*(1+.05*Math.sin(t*1.2+p.f));if(h<.03)continue;
+  const b0=proyectar(p.x,0,p.z,cam,W,H);if(!b0)continue;
+  const fs=Math.max(7,Math.min(32,b0.s*.12)),dy=fs/b0.s,dx=fs*.6/b0.s,prof=c01(1-z/12.5);g.font=`${fs}px ${FUENTE}`;
+  const ncol=Math.max(1,Math.min(7,Math.round(p.w/dx)));  // una torre: varias columnas de caracteres
+  for(let y=0;y<h;y+=dy){const k=y/h;
+   for(let ci=0;ci<ncol;ci++){const lado=ncol>1?Math.abs(ci-(ncol-1)/2)/((ncol-1)/2):0,q=proyectar(p.x+(ci-(ncol-1)/2)*dx,y,p.z,cam,W,H);
+    const c=mezclaC(W_PROF,W_LUZ,k*.9*(1-lado*.45));  // la cara del centro, más luminosa
+    g.fillStyle=`rgba(${c[0]},${c[1]},${c[2]},${apaga*(.2+.8*prof)*(.3+.7*k)*(1-lado*.35)})`;g.fillText(W_GLIFOS[Math.min(3,Math.floor(k*4+lado))],q.x,q.y)}}
+  const tp=proyectar(p.x,h,p.z,cam,W,H);p._sx=tp.x;p._sy=tp.y-fs*.7;p._v=prof*r;
+  g.shadowColor='rgba(160,190,255,.95)';g.shadowBlur=14*prof;g.fillStyle=`rgba(226,234,255,${apaga*prof*r})`;g.fillText('◆',p._sx,p._sy);g.shadowBlur=0;
+ }
+ // hilos de luz entre las puntas: tejen
+ const aH=tramo(t,1.3,2.3)*apaga;
+ if(aH>0)for(const m of E.motas){const A=E.pilares[m.a],B=E.pilares[m.b];if(A._sx==null||B._sx==null||A._v<.15||B._v<.15)continue;
+  const p0=(m.p+t*m.v*(quieto?.12:.45))%1,cx=(A._sx+B._sx)/2,cy=Math.min(A._sy,B._sy)-40-Math.abs(A._sx-B._sx)*.15;
+  for(let j=0;j<7;j++){const u=p0-j*.022;if(u<0)break;const x=(1-u)*(1-u)*A._sx+2*(1-u)*u*cx+u*u*B._sx,y=(1-u)*(1-u)*A._sy+2*(1-u)*u*cy+u*u*B._sy;
+   g.fillStyle=`rgba(${j?'170,190,255':'240,244,255'},${aH*(1-j/7)*Math.min(A._v,B._v)})`;g.font=`${j?11:13}px ${FUENTE}`;g.fillText(j?'·':'*',x,y)}}
+ // los hilos se juntan y forman el logo
+ if(t>2.75){
+  if(!E.logo)prepararLogo(E,W,H);
+  const L=E.logo;g.font=`600 ${L.fs}px ${FUENTE}`;
+  const pulso=quieto?.5+.5*Math.sin(t*1.1):1;
+  for(const c of L.cs){const k=suave2((t-2.9-c.d)/1.15),x=c.sx+(c.x-c.sx)*k,y=c.sy+(c.y-c.sy)*k,col=mezclaC(W_LUZ,W_LOGO,k);
+   g.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},${.35+.65*k})`;
+   if(k>=1){g.shadowColor='rgba(150,120,255,.8)';g.shadowBlur=8+8*pulso}
+   g.fillText(k<.92?'·':c.ch,x,y);g.shadowBlur=0}
+  const aT=tramo(t,3.9,4.6);
+  if(aT>0){g.font=`${Math.max(11,L.fs*.55)}px ${FUENTE}`;g.fillStyle=`rgba(154,139,192,${aT})`;g.fillText('automejora  ::  núcleo y módulos',W/2,L.yfin+L.fs*.9)}
+ }
+}
+function sonidoArranque(){
+ if(!WV.sonido||RM)return;
+ try{
+  const A=new (window.AudioContext||window.webkitAudioContext)(),o=A.currentTime+.05;
+  const sal=A.createGain();sal.gain.setValueAtTime(.0001,o);sal.gain.exponentialRampToValueAtTime(.07,o+1.4);sal.gain.setValueAtTime(.07,o+3.2);sal.gain.exponentialRampToValueAtTime(.0001,o+6.8);sal.connect(A.destination);
+  const fl=A.createBiquadFilter();fl.type='lowpass';fl.Q.value=4;fl.frequency.setValueAtTime(220,o);fl.frequency.exponentialRampToValueAtTime(2600,o+3.1);fl.frequency.exponentialRampToValueAtTime(900,o+6.5);fl.connect(sal);
+  // un colchón propio: re menor con novena, voces un poco desafinadas
+  for(const [f,dt] of [[73.42,0],[110,.003],[146.83,-.004],[220,.002],[329.63,-.003],[164.81,.005]]){
+   const v=A.createOscillator();v.type='sawtooth';v.frequency.value=f*(1+dt);const gv=A.createGain();gv.gain.value=.11;v.connect(gv);gv.connect(fl);v.start(o);v.stop(o+7)}
+  // tres campanas cuando el logo se forma
+  for(const [f,dt] of [[587.33,3.25],[880,3.38],[1318.5,3.52]]){
+   const v=A.createOscillator();v.type='sine';v.frequency.value=f;const gv=A.createGain();gv.gain.setValueAtTime(.0001,o+dt);gv.gain.exponentialRampToValueAtTime(.045,o+dt+.02);gv.gain.exponentialRampToValueAtTime(.0001,o+dt+2.4);
+   v.connect(gv);gv.connect(A.destination);v.start(o+dt);v.stop(o+dt+2.5)}
+  setTimeout(()=>A.close().catch(()=>{}),8000);
+ }catch(e){}
+}
+function entrarWeave(){
+ if(WV.activo)return;
+ WV.activo=true;WV.escena=escenaWeave();WV.t0=performance.now();WV.ult=0;WV.menu='';
+ const completa=WV.completa&&!RM;WV.completa=false;
+ $('wmenu').classList.remove('on');
+ if(completa){WV.intro=true;$('wsalta').classList.remove('no');sonidoArranque()}
+ else{WV.intro=false;WV.t0-=4800;$('wsalta').classList.add('no')}
+ WV.raf=requestAnimationFrame(dibujarWeave);
+}
+function salirWeave(){WV.activo=false;WV.intro=false;cancelAnimationFrame(WV.raf)}
+function saltarIntro(){if(!WV.intro)return;WV.intro=false;WV.t0=performance.now()-4800;$('wsalta').classList.add('no')}
+$('weavev').addEventListener('click',e=>{if(WV.intro&&!e.target.closest('.wmenu'))saltarIntro()});
+$('proy').addEventListener('change',()=>{if(esWeave()){WV.completa=true;salirWeave();show()}});
+function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e){}}
+function cambiarModoWeave(){WV.modo=WV.modo==='modulo'?'nucleo':'modulo';guardarModo();show()}
+function accionWeave(k){
+ if(k==='1')nuevoModulo();
+ else if(k==='2'){WV.modo='nucleo';guardarModo();show();$('q').focus();toast('describe abajo la mejora del núcleo; va a una rama con tests y tu merge',5000)}
+ else if(k==='3')otraVista('modulos');
+ else if(k==='4')abrirVisor();
+}
+function renderWeaveMenu(){
+ const w=S.weave||{},propios=new Set([w.nucleo,w.modulos].filter(Boolean));
+ const obra=S.tareas.filter(t=>propios.has(t.proyecto_id)&&!cerrada(t.estado));
+ const nm=(MOD.est?.modulos||[]).length;
+ const h=`<div class="dim">aquí weave se mejora a sí mismo. todo va en una rama, con tests, y nada entra sin tu merge.</div>
+<div class="wops">
+<button data-w="1"><b>[1] ◇ mejora modular</b><span>una pestaña nueva: dashboard, vista o herramienta. empieza con una entrevista.</span></button>
+<button data-w="2"><b>[2] ◆ mejorar el núcleo</b><span>cambiar weave por dentro: panel, servidor, enrutado. tarea en el repo de weave.</span></button>
+<button data-w="3"><b>[3] ≡ módulos</b><span>${nm?nm+(nm===1?' instalado':' instalados'):'ninguno todavía'}: backends, vista previa y estado.</span></button>
+<button data-w="4"><b>[4] ⌖ visor de webs</b><span>probar el html de un proyecto o de una rama, con su consola.</span></button>
+</div>
+<div class="wmodo">lo que escribas abajo crea <button data-wm="modulo"${WV.modo==='modulo'?' class="on"':''}>un módulo</button><button data-wm="nucleo"${WV.modo==='nucleo'?' class="on"':''}>una mejora del núcleo</button><span>· [tab] cambia · [s] sonido: ${WV.sonido?'sí':'no'}</span></div>
+${obra.length?`<div class="grp">-- en obra ----------------</div><div class="wobra">${obra.map(t=>`<button data-t="${t.id}">${mark(t)} #${t.id} ${esc(t.titulo)} <span class="dim">· ${esc(t.estado)}</span></button>`).join('')}</div>`:''}`;
+ if(WV.menu!==h){WV.menu=h;$('wmc').innerHTML=h;if($('wmenu').classList.contains('on'))frame($('wmenu'))}
+}
+$('wmc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.w)accionWeave(b.dataset.w);else if(b.dataset.wm){WV.modo=b.dataset.wm;guardarModo();show()}else if(b.dataset.t)abrir(+b.dataset.t)});
+
 /* ---------- prompt ---------- */
 const CMD={'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
 async function enviar(v){
@@ -1085,8 +1270,11 @@ async function enviar(v){
     if(r==='s')return escalar(destino,null,v);
    }
    await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;await refrescar(true);return}
-  const pid=tt?tt.proyecto_id:+$('proy').value;
+  const weave=!tt&&S.vista==='sesion'&&esWeave();
+  if(weave&&WV.modo==='modulo')return nuevoModulo(v);
+  const pid=tt?tt.proyecto_id:weave?(await api('POST','/api/weave/nucleo',{})).id:+$('proy').value;
   if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
+  if(weave){v=v+NUCLEO_NOTA;cargarProyectos().catch(()=>{})}
   const e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v});
   toast(`weave elige ${e.modelo} · ${e.esfuerzo} (clase ${e.clase}${e.sensible?', proyecto sensible':''})`,5000);
   const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v});
@@ -1102,6 +1290,7 @@ $('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('
 $$('.seg button').forEach(b=>b.addEventListener('click',()=>setModo(b.dataset.m)));
 $$('[data-h]').forEach(b=>b.addEventListener('click',()=>hk(b.dataset.h)));
 $('q').addEventListener('keydown',e=>{
+ if(e.key==='Tab'&&S.vista==='sesion'&&!S.act&&esWeave()){e.preventDefault();cambiarModoWeave();return}
  if(e.key==='Enter'&&e.target.value.trim()){const v=e.target.value.trim();e.target.value='';enviar(v)}
  if(e.ctrlKey&&e.key.toLowerCase()==='b'){e.preventDefault();sb(!sbOpen())}
  if(e.key==='Escape')e.target.blur();
@@ -1115,8 +1304,14 @@ addEventListener('keydown',e=>{
   if(!enCampo&&e.key.length===1){const b=$('mc').querySelector(`[data-r="${e.key.toLowerCase()}"]`);if(b){e.preventDefault();b.click()}}
   return;
  }
+ if(WV.activo&&WV.intro){saltarIntro();e.preventDefault();return}
  const a=document.activeElement;if(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
+ if(WV.activo&&S.vista==='sesion'&&!S.act){
+  if('1234'.includes(k)&&k){e.preventDefault();accionWeave(k);return}
+  if(k==='s'){WV.sonido=!WV.sonido;try{localStorage.setItem('weave-sonido',WV.sonido?'1':'0')}catch(x){}toast('sonido del arranque: '+(WV.sonido?'sí':'no'));renderWeaveMenu();return}
+  if(e.key==='Tab'){e.preventDefault();cambiarModoWeave();return}
+ }
  if(k==='escape'&&$('dec').classList.contains('on')){accion('esc');return}
  if(k.length!==1){if(k==='enter'){e.preventDefault();$('q').focus()}return}
  if(S.vista==='proyectos'&&k==='e'){$('p-expl')?.click();return}
@@ -1130,7 +1325,7 @@ addEventListener('keydown',e=>{
  if(tt&&k==='w'&&esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)){accion('w');return}
  if(S.vista==='visor'&&k==='r'){recargarVisor();return}
  if(S.vista==='modulo'&&k==='r'){recargarModulo();return}
- if('bmnpg!wo'.includes(k)){hk(k);return}
+ if('bmnpg!wo'.includes(k)){e.preventDefault();hk(k);return}  // sin preventDefault, la letra acababa escrita en el prompt
  if(k==='/'){e.preventDefault();$('q').focus()}
 });
 let tickN=0;

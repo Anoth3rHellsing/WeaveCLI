@@ -50,6 +50,7 @@ from weave import visor as _visor
 ESFUERZOS = ["none", "low", "medium", "high", "max"]
 MAX_DIFF = 300_000
 MAX_CUERPO = 1_200_000  # los datos de un módulo llegan a 1 MB
+COMANDO_TESTS_NUCLEO = "python -m unittest discover -s tests -t ."
 DIR_CAPTURAS = _panel.RAIZ / "data" / "capturas"
 TIPOS = {".html": "text/html", ".htm": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
          ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
@@ -152,6 +153,7 @@ class Manejador(BaseHTTPRequestHandler):
     dir_capturas = DIR_CAPTURAS
     ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
     modulos = _modulos.Modulos()
+    raiz_weave = _panel.RAIZ  # el propio repo de Weave: el proyecto «núcleo» de la automejora
     puerto_contenido = None  # el segundo origen (módulos y visor); None si no arrancó
     navegador = None  # para las capturas; None: se busca Edge o Chrome
 
@@ -491,6 +493,32 @@ class Manejador(BaseHTTPRequestHandler):
         borradas, fallidas = _ramas.barrer(p["ruta"])
         return self._json(200, {"borradas": borradas, "fallidas": fallidas})
 
+    # ---------- weave: automejora (núcleo y módulos) ----------
+    def _proyecto_nucleo(self, con):
+        for p in _tareas.proyectos(con):
+            try:
+                if Path(p["ruta"]).resolve() == Path(self.raiz_weave).resolve():
+                    return p
+            except OSError:
+                pass
+        return None
+
+    def api_weave(self, con, url, _):
+        n, m = self._proyecto_nucleo(con), self._proyecto_modulos(con)
+        return self._json(200, {"raiz": str(self.raiz_weave), "nucleo": n["id"] if n else None,
+                                "modulos": m["id"] if m else None, "modulos_ruta": str(self.modulos.ruta)})
+
+    def api_weave_nucleo(self, con, url, _):
+        """El repo de Weave como proyecto, para mejorarse a sí mismo (rama, tests y merge como cualquier tarea)."""
+        p = self._proyecto_nucleo(con)
+        if p is None:
+            if not (Path(self.raiz_weave) / ".git").exists():
+                raise ErrorUsuario("La carpeta de Weave no es un repositorio git.")
+            p = _tareas.alta_proyecto(con, str(Path(self.raiz_weave).resolve()), COMANDO_TESTS_NUCLEO)
+        elif not p["comando_tests"]:
+            _tareas.cambiar_tests(con, p["id"], COMANDO_TESTS_NUCLEO)
+        return self._json(200, {"id": p["id"]})
+
     # ---------- módulos ----------
     def _proyecto_modulos(self, con):
         for p in _tareas.proyectos(con):
@@ -675,6 +703,8 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
     ("POST", r"/api/paquete", "api_paquete"),
+    ("GET", r"/api/weave", "api_weave"),
+    ("POST", r"/api/weave/nucleo", "api_weave_nucleo"),
     ("GET", r"/api/modulos", "api_modulos"),
     ("POST", r"/api/modulos/preparar", "api_modulos_preparar"),
     ("GET", r"/api/modulos/rama/(\d+)", "api_modulos_rama"),
