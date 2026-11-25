@@ -266,6 +266,29 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   macOS, y con tests; **sin probar en un Mac real**. Weave ya no depende de
   rutas de Windows (`WEAVE_HERMES`, `WEAVE_PELICULAS`), y
   `.gitattributes` obliga a LF en los `.sh`.
+- El gateway se reinició al acabar t5: el plugin ya corre con el código nuevo.
+
+### 25-11-2026, instalador de Windows y arranque con Windows
+
+- [x] **Instalador de Windows** en `instalar/windows/` (doble clic en
+  `instalar.cmd`; `-Si`, `-Simular`, `-SinArranque`). Comprueba git y
+  Python ≥ 3.12 (ofrece winget) y Hermes (ofrece su instalador oficial), pasa
+  los tests, enlaza el plugin, y deja **arrancando solos al iniciar sesión** el
+  gateway (`hermes gateway install`, que aquí eligió la carpeta Inicio) y el
+  cliente (tarea programada «Weave panel»). Crea el comando `weave` y el acceso
+  **«Weave»** en el Escritorio y el menú Inicio, que arranca lo que falte
+  (gateway y cliente) y abre el navegador. Se puede repetir sin estropear nada.
+  Instalado y probado en este equipo: con todo parado, el acceso lo levantó
+  todo en 13 s. Hay un desinstalador, `desinstalar.cmd`.
+- Los lanzadores van en `%USERPROFILE%\.weave` y no en `%LOCALAPPDATA%`: la
+  app de Claude es MSIX y desvía a su almacén privado las carpetas nuevas que
+  crea en AppData, así que la tarea programada no las veía. Si alguna vez algo
+  «existe para mí pero no para Windows», es esto.
+- **Un solo cliente por puerto:** un segundo `weave panel` (por ejemplo, el
+  de inicio de sesión más uno abierto a mano) compartía el puerto en Windows
+  y, antes de fallar, marcaba como «parada» las tareas del primero. Ahora
+  reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
+  nada. Los cortes del navegador ya no llenan el registro de trazas.
 
 ## Fase 2 — Una semana en modo sombra
 

@@ -222,5 +222,46 @@ class TestAPI(unittest.TestCase):
         self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": False})
 
 
+class TestUnSoloCliente(unittest.TestCase):
+    """Con el arranque automático, abrir Weave a mano lanza un segundo servidor: no debe
+    compartir el puerto ni marcar como paradas las tareas del primero."""
+
+    def test_segundo_servidor_no_toca_nada(self):
+        from weave import tareas
+        d = Path(tempfile.mkdtemp())
+        db = d / "weave.db"
+        con = tareas.conectar(db)
+        p = tareas.alta_proyecto(con, str(d))
+        tid = tareas.crear(con, p["id"], "algo", {"proveedor": "anthropic", "modelo": "x", "esfuerzo": "low"})
+        tareas.actualizar(con, tid, estado="trabajando")
+        primero = servidor.Servidor(("127.0.0.1", 0), servidor.Manejador)
+        antes = servidor.Manejador.ruta_db
+        servidor.Manejador.ruta_db = db
+        try:
+            self.assertEqual(servidor.servir(primero.server_address[1], d), 3)
+            self.assertEqual(tareas.tarea(con, tid)["estado"], "trabajando")
+        finally:
+            servidor.Manejador.ruta_db = antes
+            primero.server_close()
+            con.close()
+            shutil.rmtree(d, ignore_errors=True)
+
+    def test_cliente_que_corta_no_deja_traza(self):
+        import contextlib
+        import io
+        srv = servidor.Servidor(("127.0.0.1", 0), servidor.Manejador)
+        try:
+            for exc, traza in ((ConnectionAbortedError(), False), (ValueError("de verdad"), True)):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    try:
+                        raise exc
+                    except Exception:
+                        srv.handle_error(None, ("127.0.0.1", 1))
+                self.assertEqual(bool(err.getvalue()), traza, type(exc).__name__)
+        finally:
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,6 @@
 # Los scripts de shell siempre con LF: con CRLF no funcionan en macOS ni Linux.
 *.sh text eol=lf
 *.command text eol=lf
+# Los de Windows con CRLF; los .ps1 llevan BOM para que PowerShell 5.1 lea bien los acentos.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf

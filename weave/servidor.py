@@ -26,6 +26,8 @@ Rutas (JSON salvo las dos primeras):
 import json
 import os
 import re
+import socket
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -460,7 +462,30 @@ RUTAS = [
 ]
 
 
+class Servidor(ThreadingHTTPServer):
+    """Un solo cliente por puerto. En Windows, SO_REUSEADDR deja que un segundo servidor
+    comparta el puerto con el primero; SO_EXCLUSIVEADDRUSE lo impide."""
+
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def handle_error(self, request, client_address):
+        # Que el navegador cierre la pestaña a media respuesta no es un fallo: sin traza en el registro.
+        if isinstance(sys.exc_info()[1], (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
+    try:  # primero el puerto: si ya hay un cliente abierto, este no toca nada
+        srv = Servidor(("127.0.0.1", puerto), Manejador)
+    except OSError:
+        print(f"Weave ya está abierto en http://127.0.0.1:{puerto} (u otro programa usa el puerto).")
+        return 3
     Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
     con = _tareas.conectar(Manejador.ruta_db)
@@ -477,7 +502,6 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
                     print(f"No se pudo limpiar (en uso): {x}")
     finally:
         con.close()
-    srv = ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
     print(f"Weave en http://127.0.0.1:{puerto}  (Ctrl+C para parar)")
     try:
         srv.serve_forever()
