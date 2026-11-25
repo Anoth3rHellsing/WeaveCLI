@@ -1,576 +1,752 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Weave</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root {
-  --bg: #f6f4ef; --card: #ffffff; --ink: #1d1c1a; --muted: #6d6a63; --line: #e4e0d6;
-  --accent: #b5482b; --good: #2f7a4b; --bad: #b23a2e; --warn: #9a6a12; --chip: #efebe2;
-  --user: #f1e7dc; --code: #f2efe8; --shadow: 0 1px 2px rgba(0,0,0,.06);
+/* Diseño del usuario (WEAVE ASCII TUI), conectado a las tareas reales de Weave.
+   VOICE: terminal de nave, sobrio · base lavanda/morado (code) u orquídea (chat) · acento por estado */
+@property --acc{syntax:'<color>';inherits:true;initial-value:#bca0ff}
+@property --acc2{syntax:'<color>';inherits:true;initial-value:#3e1a72}
+@property --mode{syntax:'<color>';inherits:true;initial-value:#bca0ff}
+:root{color-scheme:dark;--bg:#07050c;--ink:#dad4ea;--dim:#8a81a6;--acc:#bca0ff;--acc2:#3e1a72;--mode:#bca0ff;--pn:rgba(9,6,16,.84);--lh:16px;--sbw:36ch;transition:--acc 1.1s ease,--acc2 1.1s ease,--mode .8s ease}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/var(--lh) "IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;overflow:hidden}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.scan{position:fixed;inset:0;z-index:50;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.16) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+.vig{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65))}
+.app{position:relative;z-index:2;height:100dvh;display:grid;grid-template-columns:var(--sbw) minmax(0,1fr);gap:8px;padding:10px;transition:grid-template-columns .35s ease}
+.app.nosb{grid-template-columns:0 minmax(0,1fr);gap:0}
+.col{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;min-height:0}
+.pnl{position:relative;background:var(--pn);min-height:0;overflow:hidden}
+.frm{position:absolute;inset:0;margin:0;color:transparent;background:linear-gradient(155deg,color-mix(in srgb,var(--acc) 85%,#fff) 0%,var(--acc) 30%,var(--acc2) 100%);-webkit-background-clip:text;background-clip:text;white-space:pre;pointer-events:none;font:inherit;line-height:var(--lh)}
+.in{position:absolute;inset:var(--lh) 2ch;overflow:hidden;white-space:pre}
+.dim{color:var(--dim)}.a{color:var(--acc)}
+.kw{color:var(--acc)}.st{color:#ab9ed0;font-style:italic}.cm{color:#6c6488}
+.ln{color:#4e4668;display:inline-block;width:5ch;text-align:right;margin-right:2ch;user-select:none}
+.cl{color:#ff8a2e}.ds{color:#5f86ff}.sy{color:#a197c0}.us{color:#ff5a5a}.okc{color:#40e276}.tu{color:#d8dce4}.er{color:#ff5a5a}
+.add{color:#40e276}.del{color:#ff6a6a}.hun{color:var(--acc)}
+.blk{display:inline-block;width:1ch;background:var(--acc);animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+button{font:inherit;color:var(--ink);background:transparent;border:0;padding:6px 1ch;min-height:32px;text-align:left;cursor:pointer;white-space:pre;transition:background .25s ease,color .25s ease}
+button:hover,button:focus-visible{background:color-mix(in srgb,var(--acc) 22%,transparent);color:#fff;outline:none}
+button:disabled{opacity:.4;cursor:not-allowed}
+input,select,textarea{font:inherit;color:#fff;background:rgba(255,255,255,.04);border:0;border-bottom:1px solid color-mix(in srgb,var(--acc) 45%,transparent);padding:6px 1ch;outline:none}
+input:focus,select:focus,textarea:focus{background:rgba(255,255,255,.07);border-bottom-color:var(--acc)}
+select option{background:#120c1e}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* barra lateral */
+.sb .in{display:flex;flex-direction:column;gap:2px;white-space:normal;overflow-y:auto;scrollbar-width:none}
+.sbh{display:flex;justify-content:space-between;align-items:center;white-space:pre;padding-bottom:6px}
+.sbh b{background:linear-gradient(90deg,#c4aaff,#5a2a9e);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:600}
+.si{display:block;width:100%;line-height:var(--lh);padding:6px 1ch}
+.si .mw{display:block;white-space:pre;overflow:hidden;font-size:12px;line-height:14px;height:14px;opacity:.9}
+.si.on{background:color-mix(in srgb,var(--acc) 16%,transparent);color:#fff}
+.si .t{display:block;overflow:hidden;text-overflow:ellipsis}
+.si .m{display:block;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.blink{animation:bl 1s steps(1) infinite}
+.grp{color:#5a5070;padding:10px 1ch 2px;white-space:pre}
+.nav2{display:flex;flex-wrap:wrap;gap:0 1ch;padding-top:8px;margin-top:auto}
+
+/* barra superior */
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;white-space:nowrap;color:var(--dim);min-height:34px}
+.top .ttl{color:var(--ink);overflow:hidden;text-overflow:ellipsis;max-width:38ch}
+.seg{display:inline-flex}
+.seg button{color:var(--dim);padding:6px 1ch}
+.seg button.on{color:var(--mode);background:color-mix(in srgb,var(--mode) 16%,transparent)}
+#stl{color:var(--acc);font-weight:600}
+.top .sp{flex:1}
+.top b{color:var(--ink);font-weight:600}
+#proy{max-width:24ch;padding:4px 1ch}
+
+/* vistas */
+.view{position:relative;min-height:0}
+.v{position:absolute;inset:0;display:none}
+.v.show{display:grid;animation:vin .45s cubic-bezier(.2,.7,.2,1)}
+@keyframes vin{from{opacity:0;transform:translateY(10px)}}
+#home{grid-template-rows:minmax(0,1fr) auto;gap:8px}
+.hero{display:grid;place-items:center;align-content:center;gap:14px;text-align:center}
+#logo{margin:0;font-size:clamp(14px,3.4vw,30px);line-height:1.04;white-space:pre;font-weight:600}
+.sub{color:#9a8bc0}
+.pend{height:auto;min-height:calc(var(--lh)*7);max-height:46vh}
+.pend .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;overflow-y:auto;max-height:calc(46vh - var(--lh)*2)}
+.pend button{display:grid;grid-template-columns:4ch 30ch minmax(0,1fr);gap:1ch;width:100%;white-space:normal;line-height:var(--lh)}
+.pend .dbf{white-space:pre-wrap;padding:0 1ch 6px}
+#codev{grid-template-columns:minmax(0,1fr) 34ch;gap:8px}
+.mid{display:grid;grid-template-rows:minmax(0,1fr) minmax(0,36%);gap:8px;min-height:0}
+#ed{overflow:auto;scrollbar-width:thin}
+#lg{display:flex;flex-direction:column;justify-content:flex-end;white-space:pre-wrap;word-break:break-word}
+#lg .l{display:grid;grid-template-columns:9ch 9ch minmax(0,1fr);gap:0}
+#sea{margin:0;font:inherit;line-height:13px;white-space:pre;overflow:hidden;color:transparent;background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 80%,#fff),var(--acc) 40%,var(--acc2));-webkit-background-clip:text;background-clip:text}
+.right .in{white-space:pre-wrap;overflow-y:auto;scrollbar-width:none}
+.acts{display:flex;flex-direction:column;gap:2px;margin-top:8px}
+.dec{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3;background:rgba(6,10,8,.95);display:none;max-width:calc(100% - 2ch)}
+.dec.on{display:block}
+.dec.rojo{background:rgba(12,3,3,.95);animation:pulse 1.1s ease-in-out infinite}
+.dec pre{margin:0;font:inherit;white-space:pre;overflow:hidden}
+.dec.verde pre{color:#40e276}.dec.rojo pre{color:#ff5a5a}
+.opts{display:flex;flex-direction:column;gap:2px;padding:0 2ch 8px}
+.dec.rojo button{color:#ffb3b3}.dec.rojo button:hover,.dec.rojo button:focus-visible{background:rgba(255,60,60,.25)}
+.dec.verde button{color:#bff5d2}.dec.verde button:hover,.dec.verde button:focus-visible{background:rgba(64,226,118,.2)}
+@keyframes pulse{50%{box-shadow:0 0 28px rgba(255,50,50,.35)}}
+#chatv,#otrav{grid-template-columns:minmax(0,1fr)}
+#tr{white-space:normal;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:14px;max-width:120ch}
+.msg{display:grid;grid-template-columns:10ch minmax(0,1fr);gap:1ch}
+.msg>span{white-space:pre}.msg .b{white-space:pre-wrap;overflow-wrap:anywhere}
+.msg pre{margin:6px 0 0;padding:6px 1ch;font:inherit;white-space:pre;overflow-x:auto;background:rgba(255,255,255,.03);border-left:1px solid #2a2e35}
+.msg code{background:rgba(255,255,255,.05);padding:0 .5ch}
+#ot{white-space:normal;overflow-y:auto;scrollbar-width:thin}
+#ot h2{font-size:13px;margin:14px 0 6px;color:var(--acc);font-weight:600}
+#ot table{border-collapse:collapse;width:100%}
+#ot th,#ot td{padding:2px 1ch;text-align:right;white-space:nowrap}
+#ot th{color:var(--dim);font-weight:400;border-bottom:1px dashed #3a3150}
+#ot th:first-child,#ot td:first-child,#ot .izq{text-align:left}
+#ot .tabla{overflow-x:auto}
+#ot .campo{display:grid;gap:4px;margin:6px 0}
+#ot .pr{border-left:1px solid #3a3150;padding:4px 0 8px 1.5ch;margin:8px 0}
+.pos{color:#40e276}.neg{color:#ff6a6a}
+.aviso{color:#ffcf6a;white-space:pre-wrap}.fuga{color:#ff6a6a;white-space:pre-wrap}
+
+/* prompt */
+.foot{height:calc(var(--lh)*3 + 8px)}
+.foot .a{color:var(--mode)}
+.foot .in{display:flex;align-items:center;gap:1ch;top:calc(var(--lh) - 4px);bottom:calc(var(--lh) - 4px)}
+#q{flex:1;font-size:16px;color:#fff;background:transparent;border:0;outline:none;caret-color:var(--mode);min-height:32px;padding:0}
+#q::placeholder{color:#5a5070}
+.hints{display:flex;overflow-x:auto;scrollbar-width:none}
+.hints button{color:var(--dim);padding:4px 1ch;min-height:30px}
+
+/* modal */
+#modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(3,2,6,.7)}
+#modal.on{display:grid}
+#mbox{width:min(76ch,calc(100vw - 20px));max-height:calc(100dvh - 20px);min-height:12em}
+#mbox .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;overflow-y:auto;max-height:calc(100dvh - 20px - var(--lh)*2)}
+#mbox .fila{display:flex;flex-wrap:wrap;gap:1ch;justify-content:flex-end;margin-top:12px}
+#mbox textarea{width:100%;min-height:5em;resize:vertical}
+#mbox .bug{display:grid;gap:4px;grid-template-columns:1fr 1fr;margin:8px 0;padding-left:1.5ch;border-left:1px solid #3a3150}
+#mbox .bug textarea{grid-column:1/-1}
+#toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:70;background:rgba(10,7,18,.96);color:#fff;padding:8px 2ch;border-left:2px solid var(--acc);max-width:calc(100vw - 24px);white-space:pre-wrap;display:none}
+#toast.on{display:block}
+
+@media(max-width:1100px){#codev{grid-template-columns:minmax(0,1fr) 30ch}}
+@media(max-width:900px){
+ .app,.app.nosb{grid-template-columns:minmax(0,1fr);gap:0}
+ .col{gap:6px}
+ .sb{position:fixed;z-index:20;left:10px;top:10px;bottom:10px;width:min(36ch,86vw);background:rgba(6,5,10,.97);transition:transform .3s ease}
+ .app.nosb .sb{transform:translateX(-110%)}
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #151514; --card: #1f1e1c; --ink: #ecebe6; --muted: #a29f96; --line: #33312d;
-          --accent: #e0754f; --good: #5fbf85; --bad: #ef7a6c; --warn: #e3b34f; --chip: #2a2926;
-          --user: #2e2620; --code: #171615; --shadow: none; }
+@media(max-width:680px){
+ :root{--lh:15px}body{font-size:12.5px}
+ .app{padding:6px}
+ #codev{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+ .right{height:15.5em}.right #sea{display:none}
+ .mid{grid-template-rows:minmax(0,1fr) minmax(0,30%)}
+ #lg .l{grid-template-columns:9ch minmax(0,1fr)}#lg .l .hh{display:none}
+ .pend button{grid-template-columns:4ch minmax(0,1fr)}.pend button .x{grid-column:2}
+ .hints{display:none}.top .tk,.top #clk{display:none}.top{gap:6px}#proy{max-width:16ch}
+ .msg{grid-template-columns:minmax(0,1fr)}
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-a { color: var(--accent); }
-header.top { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between;
-             padding: 14px clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); background: var(--card);
-             position: sticky; top: 0; z-index: 5; }
-.marca { font-weight: 750; font-size: 19px; letter-spacing: -.01em; text-decoration: none; color: var(--ink); }
-nav { display: flex; gap: 4px; flex-wrap: wrap; }
-nav a { text-decoration: none; color: var(--muted); padding: 6px 12px; border-radius: 9px; font-weight: 600; }
-nav a[aria-current="page"] { color: var(--ink); background: var(--chip); }
-main { padding: 20px clamp(16px, 4vw, 40px) 60px; display: grid; gap: 20px; max-width: 1200px;
-       grid-template-columns: minmax(0, 1fr); margin: 0 auto; }
-main > * { min-width: 0; }
-h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
-h2 { font-size: 17px; margin: 0 0 12px; }
-.meta, .nota { color: var(--muted); font-size: 13px; }
-.nota { margin: 8px 0 0; }
-.badge { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--chip);
-         color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; }
-.aviso { background: color-mix(in srgb, var(--accent) 14%, var(--card)); border: 1px solid var(--accent);
-         padding: 10px 14px; border-radius: 10px; }
-.fuga { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, var(--card)); }
-.fuga ul { margin: 6px 0 0; padding-left: 20px; }
-section, .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-                 padding: 18px; box-shadow: var(--shadow); min-width: 0; }
-.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
-.tile .k { color: var(--muted); font-size: 13px; }
-.tile .v { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.tile .s { color: var(--muted); font-size: 12px; }
-.pelis { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
-.pelis > * { min-width: 0; }
-.peli h3 { margin: 0 0 2px; font-size: 16px; }
-dl.datos { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 10px 0; font-size: 14px; }
-dl.datos dt { color: var(--muted); }
-dl.datos dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.marco { aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; display: grid; place-items: center; }
-.marco iframe { width: 100%; height: 100%; border: 0; }
-.tabla { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap;
-         font-variant-numeric: tabular-nums; }
-th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
-th:first-child, td:first-child, td.izq, th.izq { text-align: left; }
-.pos { color: var(--good); } .neg { color: var(--bad); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
-.chip { border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 99px;
-        padding: 3px 10px; font-size: 13px; cursor: pointer; }
-.chip[aria-pressed="true"] { text-decoration: line-through; color: var(--muted); }
-button, .boton { font: inherit; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
-                 color: var(--ink); padding: 7px 14px; cursor: pointer; text-decoration: none; display: inline-block; }
-button:disabled { opacity: .45; cursor: not-allowed; }
-button.prim { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-button.peligro { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
-button.bien { background: var(--good); border-color: var(--good); color: #fff; font-weight: 600; }
-button:focus-visible, .chip:focus-visible, .boton:focus-visible, nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.fila.fin { justify-content: flex-end; }
-label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
-input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
-                          border-radius: 8px; padding: 7px 9px; width: 100%; }
-textarea { min-height: 90px; resize: vertical; }
-.oculto { display: none !important; }
-.ok { color: var(--good); font-weight: 600; }
-.error-txt { color: var(--bad); }
-/* estados */
-.estado { display: inline-block; padding: 1px 9px; border-radius: 99px; font-size: 12px; font-weight: 700;
-          letter-spacing: .02em; white-space: nowrap; background: var(--chip); color: var(--muted); }
-.estado.trabajando, .estado.preparando { background: color-mix(in srgb, var(--accent) 20%, var(--card)); color: var(--accent); }
-.estado.lista { background: color-mix(in srgb, var(--good) 18%, var(--card)); color: var(--good); }
-.estado.error { background: color-mix(in srgb, var(--bad) 18%, var(--card)); color: var(--bad); }
-.estado.parada { background: color-mix(in srgb, var(--warn) 18%, var(--card)); color: var(--warn); }
-.pulso { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 6px;
-         animation: pulso 1.2s ease-in-out infinite; vertical-align: 1px; }
-@keyframes pulso { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .pulso { animation: none; } }
-/* lista de tareas */
-.tareas { display: grid; gap: 8px; }
-.tarea-fila { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; align-items: center;
-              padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card);
-              text-decoration: none; color: var(--ink); }
-.tarea-fila:hover { border-color: var(--accent); }
-.tarea-fila .tit { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tarea-fila .sub { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
-.tarea-fila .cst { font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
-.eleccion { margin: 10px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--chip); font-size: 14px; }
-.grid2 { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
-/* conversación */
-.cabecera-tarea { display: grid; gap: 10px; }
-.conv { display: grid; gap: 10px; }
-.ev { font-size: 14px; min-width: 0; }
-.ev.usuario { justify-self: end; max-width: min(720px, 92%); background: var(--user); border-radius: 14px 14px 4px 14px;
-              padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ev.texto { background: var(--card); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; padding: 12px 14px;
-            overflow-wrap: anywhere; }
-.ev.texto p { margin: 0 0 8px; } .ev.texto p:last-child { margin: 0; }
-.ev.sistema, .ev.fin { color: var(--muted); font-size: 12.5px; text-align: center; }
-.ev.error { color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); border-radius: 10px;
-            padding: 8px 12px; white-space: pre-wrap; }
-details.ev { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 6px 12px; }
-details.ev summary { cursor: pointer; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-details.ev summary b { color: var(--ink); font-weight: 600; }
-details.ev.tests-ok summary b { color: var(--good); } details.ev.tests-mal summary b { color: var(--bad); }
-pre, code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12.5px; }
-pre { background: var(--code); border-radius: 8px; padding: 10px; overflow-x: auto; margin: 8px 0 0; max-height: 420px; }
-code { background: var(--code); padding: 1px 4px; border-radius: 4px; }
-pre code { background: none; padding: 0; }
-.compositor { position: sticky; bottom: 0; background: var(--bg); padding: 10px 0 4px; display: grid; gap: 8px; }
-.compositor textarea { min-height: 70px; }
-.diff .add { color: var(--good); } .diff .del { color: var(--bad); } .diff .hun { color: var(--accent); }
-dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink);
-         width: min(680px, calc(100vw - 32px)); padding: 22px; }
-dialog::backdrop { background: rgba(0,0,0,.45); }
-dialog h2 { font-size: 19px; }
-.bug { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; border: 1px solid var(--line);
-       border-radius: 10px; padding: 10px; margin-bottom: 10px; }
-.bug textarea { grid-column: 1 / -1; }
-.valor { display: grid; gap: 8px; grid-template-columns: 1fr 90px; align-items: end; margin-bottom: 8px; }
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: var(--bg);
-         padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: calc(100vw - 32px); }
-.vacio { color: var(--muted); text-align: center; padding: 26px 10px; }
-/* pantallas estrechas: barra en una línea, cabecera de tarea compacta y caja de mensaje sin fijar */
-@media (max-width: 700px) {
-  header.top { padding: 10px 16px; gap: 6px 10px; flex-wrap: nowrap; }
-  header.top .marca { font-size: 17px; } nav a { padding: 5px 8px; font-size: 14px; }
-  #btn-bugs { padding: 5px 9px; font-size: 13px; white-space: nowrap; }
-  main { padding-top: 14px; gap: 14px; }
-  .cabecera-tarea { padding: 14px; gap: 8px; } .cabecera-tarea h1 { font-size: 17px !important; }
-  .cabecera-tarea dl.datos { gap: 0 10px; font-size: 13px; line-height: 1.4; }
-  .compositor { position: static; }
-}
-@media (max-width: 380px) { #btn-bugs { font-size: 0; padding: 5px 8px; } #btn-bugs::after { content: "Bugs"; font-size: 13px; } }
-@media (max-width: 560px) { .bug, .valor { grid-template-columns: 1fr; } .tile .v { font-size: 22px; }
-  .tarea-fila { grid-template-columns: minmax(0, 1fr) auto; } .tarea-fila .estado { grid-row: 1; grid-column: 2; }
-  .tarea-fila .tit { grid-column: 1; grid-row: 1; } .tarea-fila .cst { grid-column: 2; } .tarea-fila .sub { grid-column: 1 / 3; } }
+@media(prefers-reduced-motion:reduce){.blk,.blink,.dec.rojo,.v.show{animation:none}}
 </style>
 </head>
 <body>
-<header class="top">
-  <a class="marca" href="#/tareas">Weave</a>
-  <nav aria-label="Secciones">
-    <a href="#/tareas" data-v="tareas">Tareas</a>
-    <a href="#/proyectos" data-v="proyectos">Proyectos</a>
-    <a href="#/gasto" data-v="gasto">Gasto</a>
-  </nav>
-  <button id="btn-bugs" type="button">Reportar bugs</button>
-</header>
-<main id="vista"></main>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="vig"></div><div class="scan"></div>
+<div class="app" id="app">
 
-<dialog id="dlg" aria-labelledby="dlg-titulo">
-  <form method="dialog">
-    <h2 id="dlg-titulo">¿Viste algún bug?</h2>
-    <p class="nota" style="margin-top:-6px">En cualquier parte del cliente o en las películas. Todo lo que pongas aquí
-      se guarda junto, en un solo paquete.</p>
-    <div class="fila" id="pregunta">
-      <button type="button" class="prim" id="si-bugs">Sí, anotar bugs</button>
-      <button type="button" id="no-bugs">No vi ninguno</button>
-    </div>
-    <div id="cuerpo" class="oculto">
-      <div id="lista-bugs"></div>
-      <button type="button" id="mas-bug">+ Otro bug</button>
-      <div id="bloque-valor">
-        <h3 style="font-size:15px;margin:18px 0 8px">Calidad de las películas</h3>
-        <div id="valoraciones"></div>
-        <label>¿Cuál te gustó más?<select id="preferida"></select></label>
-      </div>
-      <label style="margin-top:10px">Notas<textarea id="notas" placeholder="Opcional"></textarea></label>
-      <div class="fila fin" style="margin-top:16px">
-        <button type="button" id="cancelar">Cancelar</button>
-        <button type="button" class="prim" id="enviar">Enviar paquete</button>
-      </div>
-    </div>
-    <p id="enviado" class="ok oculto" role="status"></p>
-  </form>
-</dialog>
+<aside class="pnl sb" data-t="TAREAS">
+<pre class="frm"></pre>
+<div class="in">
+<div class="sbh"><b>weave</b><button id="sbx" aria-label="Cerrar la lista de tareas">[x]</button></div>
+<button class="si" id="newb">[+] nueva tarea</button>
+<div id="sl"></div>
+<div class="nav2"><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="!">[!] bugs</button></div>
+</div>
+</aside>
+
+<div class="col">
+<div class="top">
+<button id="sbt" aria-label="Mostrar u ocultar la lista de tareas">[=]</button>
+<span class="ttl" id="ttl">nueva tarea</span>
+<label class="sr" for="proy">Proyecto</label><select id="proy" title="Proyecto de la tarea nueva"></select>
+<span class="seg" role="group" aria-label="Vista"><button data-m="code">CODE</button><button data-m="chat">CHAT</button></span>
+<span class="sp"></span>
+<span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
+<span class="tk">tokens <b id="tk">0</b></span>
+<span class="tk" title="Estimación a partir de precios.yaml">coste <b id="co">$0.000</b> <span class="dim">est.</span></span>
+<b id="clk">--:--:--</b>
+</div>
+
+<div class="view">
+<section class="v" id="home">
+<div class="hero">
+<pre id="logo" aria-label="Weave"></pre>
+<div class="sub">orquestador multimodelo :: claude + deepseek</div>
+</div>
+<section class="pnl pend" data-t="PENDIENTE :: debrief">
+<pre class="frm"></pre>
+<div class="in" id="pd"></div>
+</section>
+</section>
+
+<section class="v" id="codev">
+<div class="mid">
+<section class="pnl" id="edp" data-t="EDITOR">
+<pre class="frm"></pre>
+<div class="in" id="ed"></div>
+<div class="dec" id="dec" role="dialog" aria-label="Revisión de la tarea">
+<pre id="decf"></pre>
+<div class="opts" id="deco"></div>
+</div>
+</section>
+<section class="pnl" data-t="SALIDA">
+<pre class="frm"></pre>
+<div class="in" id="lg" aria-live="polite"></div>
+</section>
+</div>
+<section class="pnl right" data-t="ESTADO">
+<pre class="frm"></pre>
+<div class="in"><div class="dim">oleaje</div><pre id="sea"></pre><div id="mt"></div><div class="acts" id="acts"></div></div>
+</section>
+</section>
+
+<section class="v" id="chatv">
+<section class="pnl" id="chp" data-t="CHAT">
+<pre class="frm"></pre>
+<div class="in" id="tr" aria-live="polite"></div>
+</section>
+</section>
+
+<section class="v" id="otrav">
+<section class="pnl" id="otp" data-t="">
+<pre class="frm"></pre>
+<div class="in" id="ot"></div>
+</section>
+</section>
+</div>
+
+<section class="pnl foot" data-t="PROMPT">
+<pre class="frm"></pre>
+<div class="in">
+<span class="a">&gt;</span>
+<input id="q" autocomplete="off" spellcheck="false" aria-label="Prompt: describe una tarea o escribe al agente">
+<div class="hints">
+<button data-h="b">[b] tareas</button><button data-h="m">[m] code/chat</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="!">[!] bugs</button>
+</div>
+</div>
+</section>
+</div>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mtit"><section class="pnl" id="mbox" data-t="WEAVE"><pre class="frm"></pre><div class="in" id="mc"></div></section></div>
+<div id="toast" role="status"></div>
 
 <script>
+{
 "use strict";
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const usd = n => n == null ? "—" : (Math.abs(n) < 0.01 && n !== 0 ? n.toFixed(4) : n.toFixed(Math.abs(n) < 1 ? 4 : 2)) + " $";
-const num = n => n == null ? "—" : Number(n).toLocaleString("es-CO");
-const fecha = iso => iso ? new Date(iso).toLocaleString("es-CO", { dateStyle: "short", timeStyle: "short" }) : "—";
-const ESTADOS = { preparando: "preparando", trabajando: "trabajando", lista: "lista para revisar", error: "error",
-                  parada: "parada", fusionada: "fusionada", descartada: "descartada" };
-const abierta = e => e === "preparando" || e === "trabajando";
-const estadoHtml = e => `<span class="estado ${esc(e)}">${abierta(e) ? '<span class="pulso"></span>' : ""}${esc(ESTADOS[e] || e)}</span>`;
+const $=id=>document.getElementById(id);
+const $$=(s,el=document)=>[...el.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const usd=n=>n==null?'—':'$'+(Math.abs(n)<1?n.toFixed(4):n.toFixed(2));
+const num=n=>n==null?'—':Number(n).toLocaleString('es');
 
-async function api(metodo, ruta, cuerpo) {
-  const op = { method: metodo, headers: {} };
-  if (metodo === "POST") { op.headers = { "Content-Type": "application/json", "X-Weave": "1" }; op.body = JSON.stringify(cuerpo || {}); }
-  const r = await fetch(ruta, op);
-  const tipo = r.headers.get("Content-Type") || "";
-  const datos = tipo.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error((datos && datos.error) || datos || ("HTTP " + r.status));
-  return datos;
-}
-function toast(texto, ms = 3200) {
-  const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = texto;
-  document.body.append(t); setTimeout(() => t.remove(), ms);
-}
-async function accion(boton, f) {
-  boton.disabled = true;
-  try { await f(); } catch (e) { toast("⚠ " + e.message, 6000); } finally { boton.disabled = false; }
-}
+/* ---------- colores y estados ---------- */
+const C={idle:[188,160,255],claude:[255,138,46],deepseek:[64,112,255],decision:[255,52,52],ok:[64,226,118]};
+const MODEC={code:[188,160,255],chat:[236,132,214]};
+const DEEPP=[46,16,92];
+const EN={idle:{s:.28,a:.7,c:0},claude:{s:1.05,a:1,c:.16},deepseek:{s:1.05,a:1,c:.16},decision:{s:2.7,a:1.4,c:.75},ok:{s:.7,a:.92,c:.05}};
+const SEA={idle:'calma',claude:'normal',deepseek:'normal',decision:'tormenta',ok:'suave'};
+const LBL={idle:'EN ESPERA',claude:'CLAUDE PROGRAMANDO',deepseek:'DEEPSEEK PROGRAMANDO',decision:'REQUIERE DECISION',ok:'LISTA PARA REVISAR'};
+const abierta=e=>e==='preparando'||e==='trabajando';
+const cerrada=e=>e==='fusionada'||e==='descartada';
+function estV(t){if(!t)return'idle';if(t.trabajando||abierta(t.estado))return t.proveedor==='deepseek'?'deepseek':'claude';if(t.estado==='lista')return'ok';if(t.estado==='error'||t.estado==='parada')return'decision';return'idle'}
+function deepOf(c){return c.map((v,i)=>v+(DEEPP[i]-v)*.68|0)}
+const HOVER=[120,200,255];
 
-/* texto del agente: escapado, con bloques de código, `código` y **negrita** */
-function md(texto) {
-  const partes = String(texto || "").split(/```(?:[\w+-]*)\n?/);
-  return partes.map((p, i) => i % 2 ? `<pre><code>${esc(p.replace(/\n$/, ""))}</code></pre>`
-    : p.split(/\n{2,}/).filter(x => x.trim()).map(par => "<p>" + esc(par).replace(/`([^`\n]+)`/g, "<code>$1</code>")
-        .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>") + "</p>").join("")).join("");
+/* ---------- API ---------- */
+async function api(m,ruta,cuerpo){
+ const op={method:m,headers:{}};
+ if(m==='POST'){op.headers={'Content-Type':'application/json','X-Weave':'1'};op.body=JSON.stringify(cuerpo||{})}
+ const r=await fetch(ruta,op);const ct=r.headers.get('Content-Type')||'';
+ const d=ct.includes('json')?await r.json():await r.text();
+ if(!r.ok)throw new Error((d&&d.error)||d||('HTTP '+r.status));return d;
 }
+let toastT=null;
+function toast(t,ms=3600){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),ms)}
 
-/* ---------- enrutado de vistas ---------- */
-let temporizador = null, vistaActual = "";
-function limpiarTemporizador() { if (temporizador) { clearTimeout(temporizador); temporizador = null; } }
-async function irA() {
-  limpiarTemporizador();
-  const h = location.hash || "#/tareas";
-  const m = h.match(/^#\/tarea\/(\d+)/);
-  vistaActual = m ? "tarea" : (h.slice(2) || "tareas");
-  $$("nav a").forEach(a => a.setAttribute("aria-current", a.dataset.v === (m ? "tareas" : vistaActual) ? "page" : "false"));
-  const v = $("#vista");
-  v.innerHTML = '<p class="vacio">Cargando…</p>';
-  try {
-    if (m) await vistaTarea(v, +m[1]);
-    else if (vistaActual === "proyectos") await vistaProyectos(v);
-    else if (vistaActual === "gasto") await vistaGasto(v);
-    else await vistaTareas(v);
-  } catch (e) { v.innerHTML = `<section><p class="error-txt">No se pudo cargar: ${esc(e.message)}</p></section>`; }
-}
-addEventListener("hashchange", irA);
+/* ---------- estado de la app ---------- */
+const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',archivo:null,archivoT:0,diff:null,verDiff:false,resumen:null,excluidos:new Set(['weave-pruebas'])};
+const modoDe=id=>{try{return localStorage.getItem('weave-modo-'+id)||'code'}catch(e){return'code'}};
+let modoNueva='code';
+function modo(){return S.act?modoDe(S.act):modoNueva}
+let wstate='idle',wcol=[...C.idle],cur=[...C.idle],cur2=deepOf(C.idle),en={s:.28,a:.7,c:0},phase=0;
 
-/* ---------- Tareas ---------- */
-let proyectosCache = [], modelosCache = null;
-async function vistaTareas(v) {
-  [proyectosCache, modelosCache] = await Promise.all([api("GET", "/api/proyectos"), modelosCache || api("GET", "/api/modelos")]);
-  const ultimo = localStorage.getItem("weave.proyecto");
-  v.innerHTML = `
-    <section>
-      <h1>Nueva tarea</h1>
-      ${proyectosCache.length ? "" : `<p class="aviso" style="margin-top:12px">Primero da de alta un proyecto en <a href="#/proyectos">Proyectos</a>.</p>`}
-      <div style="display:grid;gap:10px;margin-top:12px">
-        <label>Proyecto<select id="t-proy">${proyectosCache.map(p => `<option value="${p.id}" ${String(p.id) === ultimo ? "selected" : ""}>${esc(p.nombre)}${p.sensible ? " · sensible" : ""}</option>`).join("")}</select></label>
-        <label>¿Qué hay que hacer?<textarea id="t-texto" placeholder="Por ejemplo: añade un botón para exportar el informe a CSV, con su test."></textarea></label>
-      </div>
-      <div class="eleccion" id="t-eleccion">Escribe la tarea y Weave te dice qué modelo usaría.</div>
-      <details id="t-manual" style="margin-top:10px"><summary class="meta" style="cursor:pointer">Elegir el modelo a mano</summary>
-        <div class="grid2" style="margin-top:8px">
-          <label>Modelo<select id="t-modelo">${modelosCache.modelos.map(m => `<option value="${esc(m.id)}" ${m.id === "claude-sonnet-5-5" ? "selected" : ""}>${esc(m.nombre)} · ${esc(m.proveedor)}</option>`).join("")}</select></label>
-          <label>Esfuerzo<select id="t-esfuerzo">${modelosCache.esfuerzos.map(e => `<option ${e === "medium" ? "selected" : ""}>${e}</option>`).join("")}</select></label>
-        </div></details>
-      <div class="fila fin" style="margin-top:12px">
-        <span class="nota" style="margin:0 auto 0 0">Trabaja en su propia rama. <b>main</b> no cambia hasta tu visto bueno.</span>
-        <button class="prim" id="t-lanzar" ${proyectosCache.length ? "" : "disabled"}>Lanzar tarea</button>
-      </div>
-    </section>
-    <section><h2>Tareas</h2><div class="tareas" id="t-lista"></div></section>`;
-  let espera = null;
-  const pedirEleccion = () => { clearTimeout(espera); espera = setTimeout(async () => {
-    const texto = $("#t-texto").value.trim(), pid = $("#t-proy").value;
-    if (!texto || !pid) { $("#t-eleccion").textContent = "Escribe la tarea y Weave te dice qué modelo usaría."; return; }
-    try { const e = await api("POST", "/api/enrutar", { proyecto_id: +pid, texto });
-      /* lo elegido a mano parte de lo que elige Weave, no del primer modelo de la lista (el más caro) */
-      if (!$("#t-manual").open) { $("#t-modelo").value = e.modelo; $("#t-esfuerzo").value = e.esfuerzo; }
-      $$("#t-modelo option").forEach(o => o.disabled = e.sensible && o.textContent.includes("deepseek"));
-      $("#t-eleccion").innerHTML = `Weave elige <b>${esc(e.modelo)}</b> · esfuerzo <b>${esc(e.esfuerzo)}</b> — clase <b>${esc(e.clase)}</b>` +
-        (e.motivo === "por defecto" ? " (ninguna palabra clave: clase por defecto)" : ` (por «${esc(e.motivo)}»)`) +
-        (e.sensible ? ` · <span class="badge">proyecto sensible: solo Claude</span>` : "");
-    } catch (err) { $("#t-eleccion").textContent = err.message; } }, 350); };
-  $("#t-texto").addEventListener("input", pedirEleccion);
-  $("#t-proy").addEventListener("change", () => { localStorage.setItem("weave.proyecto", $("#t-proy").value); pedirEleccion(); });
-  $("#t-lanzar").onclick = e => accion(e.currentTarget, async () => {
-    const texto = $("#t-texto").value.trim();
-    if (!texto) throw new Error("Escribe qué hay que hacer.");
-    const cuerpo = { proyecto_id: +$("#t-proy").value, texto };
-    if ($("#t-manual").open) cuerpo.manual = { modelo: $("#t-modelo").value, esfuerzo: $("#t-esfuerzo").value };
-    localStorage.setItem("weave.proyecto", $("#t-proy").value);
-    const r = await api("POST", "/api/tareas", cuerpo);
-    location.hash = "#/tarea/" + r.id;
-  });
-  await pintarListaTareas();
-}
-async function pintarListaTareas() {
-  if (vistaActual !== "tareas") return;
-  const lista = await api("GET", "/api/tareas");
-  const cont = $("#t-lista"); if (!cont) return;
-  cont.innerHTML = lista.length ? lista.map(t => `
-    <a class="tarea-fila" href="#/tarea/${t.id}">
-      ${estadoHtml(t.estado)}<span class="tit">${esc(t.titulo)}</span><span class="cst">${usd(t.coste_usd)}</span>
-      <span class="sub">#${t.id} · ${esc(t.proyecto)} · ${esc(t.modelo)} · ${esc(t.esfuerzo)}${t.eleccion === "manual" ? " (a mano)" : ""} · ${fecha(t.actualizada)}${t.tests_ok === 1 ? " · tests ✓" : t.tests_ok === 0 ? " · tests ✗" : ""}</span>
-    </a>`).join("") : `<p class="vacio">Todavía no hay tareas.</p>`;
-  if (lista.some(t => abierta(t.estado))) temporizador = setTimeout(pintarListaTareas, 3000);
+/* ---------- océano ASCII ---------- */
+const cv=$('bg'),x=cv.getContext('2d');
+const RAMP=' .,:-~=+*#%@';
+let cw=7.8,ch=14,cols=0,rows=0,mx=-1e4,my=-1e4,mxs=-1e4,mys=-1e4,ripples=[];
+const groups=Array.from({length:240},()=>[]);
+function size(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.font='12px "IBM Plex Mono",monospace';x.textBaseline='top';cw=x.measureText('M').width||7.2;cols=Math.ceil(innerWidth/cw);rows=Math.ceil(innerHeight/ch)}
+addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
+document.addEventListener('mouseleave',()=>{mx=my=-1e4});
+addEventListener('pointerdown',e=>{if(!e.target.closest('button,input,select,textarea,a,.pnl'))ripples.push({x:e.clientX/cw,y:e.clientY/ch,t:phase})});
+let last=0;
+function wave(now){
+ requestAnimationFrame(wave);
+ if(document.hidden||now-last<(RM?120:45))return;  /* ~22 fps: suficiente para las olas y deja respirar a la CPU */
+ const dt=Math.min((now-last)/1000,.1);last=now;
+ const tg=wcol,td=deepOf(wcol),k=1-Math.pow(.04,dt);
+ for(let i=0;i<3;i++){cur[i]+=(tg[i]-cur[i])*k;cur2[i]+=(td[i]-cur2[i])*k}
+ const te=EN[wstate],ke=1-Math.pow(.2,dt);for(const p in en)en[p]+=(te[p]-en[p])*ke;
+ phase+=dt*(RM?.15:en.s);mxs+=(mx-mxs)*.25;mys+=(my-mys)*.25;
+ const t=phase,mcx=mxs/cw,mcy=mys/ch,R=14;
+ for(const g of groups)g.length=0;
+ ripples=ripples.filter(r=>t-r.t<3);
+ const flick=wstate==='decision'?(.75+.25*Math.sin(t*9)):1;
+ for(let r=0;r<rows;r++){const fy=r/rows,s1=Math.sin(r*.13+t*.4)*1.6;
+  for(let c=0;c<cols;c++){
+   let v=Math.sin(c*.085+t*.9+s1)*.5+Math.sin(r*.22-t*1.1+c*.03)*.35+Math.sin(c*.04-r*.07+t*.6)*.4;v=(v+1.25)/2.5;
+   if(en.c>.01)v+=en.c*.32*Math.sin(c*.31+r*.5-t*3.1)*Math.sin(r*.27-c*.05+t*2.3);
+   v=.5+(v-.5)*en.a;v*=(.42+.6*fy)*(.8+.2*en.a);
+   let q=0;const dx=c-mcx,dy=(r-mcy)*1.9,d=Math.sqrt(dx*dx+dy*dy);
+   if(d<R){const kk=1-d/R;v+=.3*kk*Math.sin(d*.7-t*5)+.15*kk;q=Math.ceil(kk*4)}
+   for(const rp of ripples){const g=Math.abs(Math.hypot(c-rp.x,(r-rp.y)*1.9)-(t-rp.t)*22);if(g<2.2)v+=(1-g/2.2)*.45*(1-(t-rp.t)/3)}
+   v*=flick;let L=Math.floor(v*11);if(L<1)continue;if(L>11)L=11;
+   groups[(q*4+(fy*4|0))*12+L].push(c,r);
+  }}
+ x.clearRect(0,0,innerWidth,innerHeight);
+ for(let q=0;q<5;q++)for(let b=0;b<4;b++){
+  const m=q/4,kb=b/3*.85,br=cur[0]+(cur2[0]-cur[0])*kb,bg=cur[1]+(cur2[1]-cur[1])*kb,bb=cur[2]+(cur2[2]-cur[2])*kb;
+  const cr=br+(HOVER[0]-br)*m,cg=bg+(HOVER[1]-bg)*m,cb=bb+(HOVER[2]-bb)*m;
+  for(let L=1;L<12;L++){const g=groups[(q*4+b)*12+L];if(!g.length)continue;
+   x.fillStyle=`rgba(${cr|0},${cg|0},${cb|0},${(.07+L*.05+m*.2).toFixed(3)})`;const chr=RAMP[L];for(let i=0;i<g.length;i+=2)x.fillText(chr,g[i]*cw,g[i+1]*ch)}
+ }
 }
 
-/* ---------- Tarea ---------- */
-let ultimoEvento = 0;
-async function vistaTarea(v, id) {
-  ultimoEvento = 0; firmaCabecera = "";
-  v.innerHTML = `
-    <section class="cabecera-tarea" id="cab"></section>
-    <section id="sec-diff" class="oculto"><h2>Cambios en la rama</h2><div id="diff"></div></section>
-    <div class="conv" id="conv" aria-live="polite"></div>
-    <div class="compositor" id="compositor">
-      <textarea id="msg" aria-label="Mensaje para el agente" placeholder="Sigue la conversación: pide un ajuste, una explicación, otra cosa…"></textarea>
-      <div class="fila fin"><span class="nota" id="msg-nota" style="margin:0 auto 0 0"></span><button class="prim" id="msg-enviar">Enviar</button></div>
-    </div>`;
-  $("#msg-enviar").onclick = e => accion(e.currentTarget, async () => {
-    const texto = $("#msg").value.trim(); if (!texto) throw new Error("Escribe el mensaje.");
-    await api("POST", `/api/tareas/${id}/mensaje`, { texto }); $("#msg").value = ""; await refrescarTarea(id);
-  });
-  $("#msg").addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("#msg-enviar").click(); });
-  await refrescarTarea(id);
+/* ---------- logo ---------- */
+const LOGO=[" _       __                    ","| |     / /__  ____ __   _____ ","| | /| / / _ \\/ __ `/ | / / _ \\","| |/ |/ /  __/ /_/ /| |/ /  __/","|__/|__/\\___/\\__,_/ |___/\\___/ "];
+const LAV=[206,184,255],MID=[138,86,226],DEEP=[52,18,98];
+$('logo').innerHTML=LOGO.map((l,r)=>[...l].map((c,i)=>c===' '?' ':`<span data-r="${r}" data-c="${i}">${esc(c)}</span>`).join('')).join('\n');
+const lspans=[...$('logo').querySelectorAll('span')].map(s=>[s,+s.dataset.r,+s.dataset.c]);
+const lerp=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k|0);
+function logoTick(){
+ if(!$('home').classList.contains('show'))return;
+ const t=performance.now()/1000*(RM?.2:1);
+ for(const [s,r,c] of lspans){const v=.5+.5*Math.sin(c*.22-t*1.8+Math.sin(r*.7+t*.9)*1.3);s.style.color=`rgb(${v<.5?lerp(DEEP,MID,v*2):lerp(MID,LAV,(v-.5)*2)})`}
+ const g=.5+.5*Math.sin(t*.8);$('logo').style.textShadow=`0 0 ${10+g*10}px rgba(150,95,240,${.35+g*.25})`;
 }
-async function refrescarTarea(id) {
-  if (vistaActual !== "tarea" || !$("#conv")) return;
-  limpiarTemporizador();
-  const [t, evs] = await Promise.all([api("GET", `/api/tareas/${id}`), api("GET", `/api/tareas/${id}/eventos?desde=${ultimoEvento}`)]);
-  pintarCabecera(t);
-  const conv = $("#conv"), abajo = innerHeight + scrollY >= document.body.scrollHeight - 80;
-  for (const e of evs) { conv.insertAdjacentHTML("beforeend", eventoHtml(e)); ultimoEvento = e.id; }
-  if (evs.length && abajo) scrollTo({ top: document.body.scrollHeight });
-  const cerrada = t.estado === "fusionada" || t.estado === "descartada";
-  $("#compositor").classList.toggle("oculto", cerrada);
-  $("#msg-enviar").disabled = t.trabajando || abierta(t.estado);
-  $("#msg-nota").textContent = (t.trabajando || abierta(t.estado)) ? "El agente está trabajando…" : "Ctrl+Enter para enviar";
-  if (!cerrada) temporizador = setTimeout(() => refrescarTarea(id), (t.trabajando || abierta(t.estado)) ? 1000 : 5000);
+
+/* ---------- marcos ASCII ---------- */
+let fcw=7.8,flh=16;
+function measure(){const s=document.createElement('span');s.style.cssText='position:absolute;visibility:hidden;white-space:pre;font:'+getComputedStyle(document.body).fontSize+' "IBM Plex Mono",monospace';s.textContent='M'.repeat(100);document.body.appendChild(s);fcw=s.getBoundingClientRect().width/100;s.remove();flh=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lh'))||16}
+function frame(p){
+ const w=Math.floor(p.clientWidth/fcw),h=Math.floor(p.clientHeight/flh),f=p.querySelector(':scope>.frm');
+ if(!f)return;if(w<6||h<2){f.textContent='';return}
+ let t='[ '+(p.dataset.t||'')+' ]';if(t.length>w-6)t=t.slice(0,w-7)+'…]';
+ f.textContent=['┌─'+t+'─'.repeat(Math.max(0,w-3-t.length))+'┐',...Array(Math.max(0,h-2)).fill('│'+' '.repeat(w-2)+'│'),'└'+'─'.repeat(w-2)+'┘'].join('\n');
 }
-let firmaCabecera = "";
-function pintarCabecera(t) {
-  /* solo se repinta si algo cambió: repintar reemplaza los botones y se comía clics */
-  const firma = JSON.stringify([t.estado, t.trabajando, t.coste_usd, t.llamadas, t.sin_precio, t.tests_ok, t.error, t.rama]);
-  if (firma === firmaCabecera && $("#cab").childElementCount) return;
-  firmaCabecera = firma;
-  const trabajando = t.trabajando || abierta(t.estado), cerrada = t.estado === "fusionada" || t.estado === "descartada";
-  $("#cab").innerHTML = `
-    <div class="fila" style="justify-content:space-between">
-      <h1 style="font-size:20px">${esc(t.titulo)}</h1>${estadoHtml(t.estado)}
-    </div>
-    <dl class="datos" style="margin:0">
-      <dt>Proyecto</dt><dd>${esc(t.proyecto)}${t.sensible ? ' <span class="badge">sensible</span>' : ""}</dd>
-      <dt>Rama</dt><dd>${t.rama ? `<code>${esc(t.rama)}</code> desde <code>${esc(t.base)}</code>` : "—"}</dd>
-      <dt>Modelo</dt><dd>${esc(t.modelo)} · ${esc(t.esfuerzo)} · ${t.eleccion === "manual" ? "a mano" : `Weave (clase ${esc(t.clase)})`}</dd>
-      <dt>Coste <span class="badge">estimación</span></dt><dd><b>${usd(t.coste_usd)}</b> en ${num(t.llamadas)} llamada(s)${t.sin_precio ? ` · ${t.sin_precio} sin precio` : ""}</dd>
-      <dt>Tests</dt><dd>${t.tests_ok === 1 ? '<span class="pos">en verde</span>' : t.tests_ok === 0 ? '<span class="neg">en rojo</span>' : "sin correr"}</dd>
-    </dl>
-    ${t.error && !trabajando ? `<p class="error-txt" style="margin:0">${esc(t.error)}</p>` : ""}
-    <div class="fila">
-      ${trabajando ? '<button class="peligro" id="b-parar">Parar</button>' : ""}
-      ${!cerrada && t.rama ? '<button id="b-diff">Ver cambios</button>' : ""}
-      ${!cerrada && !trabajando && t.rama ? '<button id="b-tests">Correr tests</button>' : ""}
-      ${!cerrada && !trabajando && t.rama ? `<button class="bien" id="b-merge">Visto bueno → merge a ${esc(t.base)}</button>` : ""}
-      ${!cerrada && !trabajando ? '<button class="peligro" id="b-descartar">Descartar</button>' : ""}
-      <a class="boton" href="#/tareas" style="margin-left:auto">← Tareas</a>
-    </div>`;
-  const b = id => $("#" + id);
-  if (b("b-parar")) b("b-parar").onclick = e => accion(e.currentTarget, async () => { await api("POST", `/api/tareas/${t.id}/parar`); toast("Parando…"); });
-  if (b("b-diff")) b("b-diff").onclick = e => accion(e.currentTarget, () => verDiff(t.id));
-  if (b("b-tests")) b("b-tests").onclick = e => accion(e.currentTarget, async () => {
-    e.currentTarget.textContent = "Corriendo tests…";
-    const r = await api("POST", `/api/tareas/${t.id}/tests`); toast(r.ok ? "Tests en verde" : "Tests en rojo"); await refrescarTarea(t.id); });
-  if (b("b-merge")) b("b-merge").onclick = e => accion(e.currentTarget, async () => {
-    if (!confirm(`¿Fusionar ${t.rama} en ${t.base}? Entra todo lo que hizo la tarea.` + (t.tests_ok === 1 ? "" : "\n\nOjo: los tests no están en verde (o no se corrieron).") )) return;
-    const borrar = confirm(`¿Borrar la rama ${t.rama} después del merge?\n\nAceptar = borrarla · Cancelar = conservarla (su carpeta de trabajo se limpia igual).`);
-    const r = await api("POST", `/api/tareas/${t.id}/fusionar`, { borrar_rama: borrar });
-    toast(`Fusionada en ${t.base}` + (r.rama_borrada ? " · rama borrada" : ` · rama ${t.rama} conservada`) + (r.restos.length ? " · quedó una carpeta en uso: mira la conversación" : ""), 6000);
-    await refrescarTarea(t.id); });
-  if (b("b-descartar")) b("b-descartar").onclick = e => accion(e.currentTarget, async () => {
-    if (!confirm("¿Descartar la tarea? Se borran su rama y su carpeta; main no cambia.")) return;
-    const r = await api("POST", `/api/tareas/${t.id}/descartar`);
-    toast("Descartada" + (r.restos.length ? " · quedó una carpeta en uso: mira la conversación" : ""), 5000); await refrescarTarea(t.id); });
+const pnls=[...document.querySelectorAll('.pnl')];
+const fro=new ResizeObserver(es=>es.forEach(e=>frame(e.target)));pnls.forEach(p=>fro.observe(p));
+function retitle(p,t){if(p.dataset.t!==t){p.dataset.t=t;frame(p)}}
+
+/* ---------- utilidades de texto ---------- */
+const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'ahora':m<60?`hace ${m}m`:m<1440?`hace ${Math.round(m/60)}h`:`hace ${Math.round(m/1440)}d`};
+const hora=iso=>new Date(iso).toTimeString().slice(0,8);
+const KW=/('[^'\n]*'?|"[^"\n]*"?)|((?:\/\/|#).*$)|\b(import|from|export|class|def|return|if|elif|else|for|while|in|not|and|or|with|as|try|except|raise|lambda|None|True|False|const|let|var|function|async|await|new|SELECT|FROM|WHERE|AND|ORDER|BY|INSERT|UPDATE)\b/g;
+function hl(s){return esc(s).replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(KW,(m,a,b,k)=>a?`<span class="st">${esc(a)}</span>`:b?`<span class="cm">${esc(b)}</span>`:`<span class="kw">${k}</span>`)}
+function md(t){const p=String(t||'').split(/```(?:[\w+-]*)\n?/);return p.map((x,i)=>i%2?`<pre>${x.replace(/\n$/,'').split('\n').map(hl).join('\n')}</pre>`:esc(x).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>')).join('')}
+const quien=t=>t&&t.proveedor==='deepseek'?['ds','deepseek']:['cl','claude'];
+
+/* ---------- barra lateral ---------- */
+function mark(t){
+ if(t.trabajando||abierta(t.estado))return `<span class="${quien(t)[0]}">[~]</span>`;
+ if(t.estado==='lista')return `<span class="okc">[+]</span>`;
+ if(t.estado==='error'||t.estado==='parada')return `<span class="us blink">[!]</span>`;
+ if(t.estado==='fusionada')return `<span class="dim">[=]</span>`;
+ return `<span class="dim">[ ]</span>`;
 }
-async function verDiff(id) {
-  const d = await api("GET", `/api/tareas/${id}/diff`), s = $("#sec-diff");
-  s.classList.remove("oculto");
-  const lineas = (d.diff || "").split("\n").map(l => {
-    const c = l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : l.startsWith("@@") ? "hun" : "";
-    return c ? `<span class="${c}">${esc(l)}</span>` : esc(l); }).join("\n");
-  const kb = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(1) + " MB";
-  $("#diff").innerHTML = (d.commits.length ? `<p class="meta" style="margin:0">Commits: ${d.commits.map(esc).join(" · ")}</p>` : `<p class="meta" style="margin:0">Todavía no hay commits en la rama.</p>`) +
-    (d.ignorados.length ? `<div class="aviso" style="margin-top:10px"><b>${d.ignorados.length} archivo(s) que git ignora y aún no están en la rama</b> (entran solos al guardar la vuelta o al fusionar):
-      <ul style="margin:6px 0 0;padding-left:20px">${d.ignorados.slice(0, 12).map(x => `<li><code>${esc(x.ruta)}</code> · ${kb(x.bytes)}</li>`).join("")}${d.ignorados.length > 12 ? `<li>y ${d.ignorados.length - 12} más</li>` : ""}</ul></div>` : "") +
-    (d.stat ? `<pre>${esc(d.stat)}</pre><pre class="diff">${lineas}</pre>` : "") + (d.recortado ? `<p class="nota">Diff recortado: es muy largo.</p>` : "");
-  s.scrollIntoView({ behavior: "smooth", block: "start" });
+const viva=t=>!cerrada(t.estado);
+function renderSb(){
+ const now=S.tareas.filter(viva),rest=S.tareas.filter(t=>!viva(t)).slice(0,40);
+ const item=t=>`<button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.proyecto)} · ${esc(t.modelo.replace('claude-','').replace('deepseek-','ds-'))} · ${ago(t.actualizada)}</span></button>`;
+ $('sl').innerHTML=(now.length?`<div class="grp">-- activas -----------------</div>`+now.map(item).join(''):'')+(rest.length?`<div class="grp">-- recientes ---------------</div>`+rest.map(item).join(''):'')+(S.tareas.length?'':'<div class="grp">sin tareas todavía</div>');
 }
-function resumenHerramienta(nombre, entrada) {
-  if (!entrada || typeof entrada !== "object") return "";
-  const v = entrada.command || entrada.path || entrada.pattern || entrada.query || entrada.url || entrada.code || "";
-  return String(v).split("\n")[0].slice(0, 140);
+const MR=' ._-~=^';
+function miniWaves(){
+ const t=performance.now()/1000*(RM?.15:1);
+ $$('.mw').forEach(el=>{const tt=S.tareas.find(z=>z.id==el.dataset.w);if(!tt)return;
+  const st=estV(tt),e=EN[st],seed=tt.id*.37;const w=Math.max(8,Math.floor(el.clientWidth/(fcw*.93))-4);let o='    ';
+  for(let i=0;i<w;i++){let h=.5+.32*Math.sin(i*.42+t*e.s*3.2+seed)*e.a+.18*Math.sin(i*.17-t*e.s*1.3);h+=e.c*.45*Math.sin(i*1.9-t*e.s*4.1+seed)*Math.sin(i*.7+t*2);o+=MR[Math.max(0,Math.min(6,Math.round(h*6)))]}
+  el.textContent=o;el.style.color=`rgb(${C[st]})`});
 }
-function eventoHtml(e) {
-  const d = e.datos || {};
-  switch (e.tipo) {
-    case "usuario": return `<div class="ev usuario">${esc(e.texto)}</div>`;
-    case "texto": return `<div class="ev texto">${md(e.texto)}</div>`;
-    case "herramienta": return `<details class="ev"><summary><b>${esc(e.texto)}</b> ${esc(resumenHerramienta(e.texto, d.input))}</summary><pre>${esc(JSON.stringify(d.input, null, 2))}</pre></details>`;
-    case "resultado": return `<details class="ev"><summary>resultado de <b>${esc(e.texto)}</b></summary><pre>${esc(d.output)}</pre></details>`;
-    case "tests": return `<details class="ev ${d.ok ? "tests-ok" : "tests-mal"}"><summary><b>${esc(e.texto)}</b></summary><pre>${esc(d.salida)}</pre></details>`;
-    case "fin": { const tk = d.tokens || {}; return `<div class="ev fin">Fin de la vuelta · ${num(tk.input)} tokens de entrada, ${num(tk.output)} de salida${d.duration_ms ? ` · ${(d.duration_ms / 1000).toFixed(0)} s` : ""}</div>`; }
-    case "error": return `<div class="ev error">${esc(e.texto)}</div>`;
-    default: return `<div class="ev sistema">${esc(e.texto)}</div>`;
+$('sl').addEventListener('click',e=>{const b=e.target.closest('.si');if(b)abrir(+b.dataset.id)});
+
+/* ---------- inicio / debrief ---------- */
+function debrief(t){
+ if(t.trabajando||abierta(t.estado))return `trabajando con ${t.modelo} · ${ago(t.actualizada)}`;
+ if(t.estado==='lista')return `terminada${t.tests_ok===1?', tests en verde':t.tests_ok===0?', tests en ROJO':''}: lista para revisar y fusionar.`;
+ if(t.estado==='error')return 'terminó con error: mira la salida.';
+ if(t.estado==='parada')return 'parada: continúa escribiendo o descártala.';
+ return '';
+}
+function renderPend(){
+ const P=S.tareas.filter(viva);
+ const n=P.filter(t=>!(t.trabajando||abierta(t.estado))).length,w=P.length-n;
+ const head=P.length?`<div class="dbf"><span class="a">debrief</span> <span class="dim">::</span> ${n} ${n===1?'tarea espera':'tareas esperan'} por ti${w?`, ${w} trabajando`:''}. última actividad ${ago(P.map(t=>t.actualizada).sort().pop())}.</div>`
+  :`<div class="dbf dim">${S.proyectos.length?'nada pendiente. elige proyecto arriba y describe una tarea abajo.':'primero da de alta un proyecto: pulsa [p] o escribe /proyectos.'}</div>`;
+ $('pd').innerHTML=head+P.map(t=>`<button data-id="${t.id}"><span>${mark(t)}</span><span class="w">${esc(t.titulo)} <span class="dim">${esc(t.proyecto)}</span></span><span class="x dim">${esc(debrief(t))}</span></button>`).join('');
+ frame($('pd').closest('.pnl'));
+}
+$('pd').addEventListener('click',e=>{const b=e.target.closest('button');if(b)abrir(+b.dataset.id)});
+
+/* ---------- code: editor ---------- */
+function ultimaRuta(){
+ for(let i=S.evs.length-1;i>=0;i--){const e=S.evs[i];if(e.tipo!=='herramienta')continue;const inp=(e.datos&&e.datos.input)||{};
+  if(inp.path&&/(patch|write|edit|create)/i.test(e.texto))return inp.path;
+  if(typeof inp.command==='string'){const m=inp.command.match(/cat\s+>>?\s*['"]?([^\s'"<>|;&]+)['"]?\s*<</);if(m)return m[1]}}
+ return null;
+}
+function renderEd(){
+ if(!enVista('code'))return;
+ const el=$('ed');
+ if(S.verDiff&&S.diff){
+  retitle($('edp'),`EDITOR :: diff ${S.t?.rama||''}`);
+  const d=S.diff,ign=d.ignorados&&d.ignorados.length?`<span class="aviso">${d.ignorados.length} archivo(s) que git ignora y aún no están en la rama: entran al guardar o al fusionar.</span>\n\n`:'';
+  el.innerHTML=(d.commits.length?`<span class="dim">commits: ${esc(d.commits.join(' · '))}</span>\n\n`:'<span class="dim">sin commits en la rama todavía.</span>\n')+ign+esc(d.stat||'')+'\n'+(d.diff||'').split('\n').map(l=>{const c=l.startsWith('+')&&!l.startsWith('+++')?'add':l.startsWith('-')&&!l.startsWith('---')?'del':l.startsWith('@@')?'hun':'';return c?`<span class="${c}">${esc(l)}</span>`:esc(l)}).join('\n');
+  return;
+ }
+ const a=S.archivo;
+ if(!a){retitle($('edp'),'EDITOR :: sin archivo');el.innerHTML=`<span class="dim">${S.t&&abierta(S.t.estado)?'el agente todavía no ha escrito ningún archivo…':'sin archivo que mostrar. [v] ver los cambios de la rama.'}</span>`;return}
+ retitle($('edp'),'EDITOR :: '+a.ruta);
+ if(a.binario){el.innerHTML=`<span class="dim">${esc(a.ruta)} es binario (${num(a.bytes)} bytes).</span>`;return}
+ const ls=a.texto.replace(/\r\n/g,'\n').split('\n'),trab=S.t&&(S.t.trabajando||abierta(S.t.estado));
+ const atBottom=el.scrollTop+el.clientHeight>=el.scrollHeight-20;
+ el.innerHTML=ls.map((l,i)=>`<span class="ln">${i+1}</span>${hl(l)}`).join('\n')+(trab?'<span class="blk">&nbsp;</span>':'')+(a.recortado?'\n<span class="dim">… recortado</span>':'');
+ if(trab&&atBottom)el.scrollTop=el.scrollHeight;
+}
+async function cargarArchivo(forzar){
+ if(!S.act)return;
+ /* lo que diga el último patch o heredoc; si no, el servidor da el último archivo cambiado en la rama */
+ const ruta=ultimaRuta()||'',trab=S.t&&(S.t.trabajando||abierta(S.t.estado));
+ if(!forzar&&S.archivoRuta===ruta&&Date.now()-S.archivoT<(trab?2500:15000))return;
+ S.archivoRuta=ruta;S.archivoT=Date.now();
+ try{
+  const desdeRama=await api('GET',`/api/tareas/${S.act}/archivo`);  // el cambio más reciente manda
+  S.archivo=desdeRama||(ruta?await api('GET',`/api/tareas/${S.act}/archivo?ruta=${encodeURIComponent(ruta)}`):null);
+ }catch(e){S.archivo=null}
+ renderEd();
+}
+
+/* ---------- code: salida ---------- */
+function lineasLog(){
+ const out=[],[qc,qn]=quien(S.t);
+ for(const e of S.evs){const d=e.datos||{};let w='sy',who='sistema',m=e.texto||'';
+  switch(e.tipo){
+   case'usuario':w='us';who='tú';break;
+   case'texto':w=qc;who=qn;m=m.trim().split('\n').filter(Boolean).slice(-1)[0]||'';if(!m)continue;break;
+   case'herramienta':{w=qc;who=qn;const inp=d.input||{};m=`${e.texto}: ${String(inp.command||inp.path||inp.pattern||inp.query||'').split('\n')[0]}`;break}
+   case'resultado':continue;
+   case'tests':w=d.ok?'okc':'er';who='tests';break;
+   case'error':w='er';who='error';break;
+   case'fin':{const tk=d.tokens||{};m=`fin de la vuelta · ${num(tk.input)} in · ${num(tk.output)} out${d.duration_ms?` · ${(d.duration_ms/1000).toFixed(0)} s`:''}`;break}
   }
+  out.push({ts:e.ts,w,who,m});
+ }
+ return out;
+}
+function renderLog(){
+ if(!enVista('code'))return;
+ const el=$('lg'),max=Math.max(3,Math.floor(el.clientHeight/flh));
+ el.innerHTML=lineasLog().slice(-max).map(l=>`<div class="l"><span class="dim hh">${hora(l.ts)}</span><span class="${l.w}">${esc(l.who.padEnd(8))}</span><span>${esc(l.m.slice(0,300))}</span></div>`).join('')||'<div class="dim">sin salida todavía.</div>';
 }
 
-/* ---------- Proyectos ---------- */
-async function vistaProyectos(v) {
-  const ps = await api("GET", "/api/proyectos");
-  v.innerHTML = `
-    <section>
-      <h1>Proyectos</h1>
-      <p class="nota">Un proyecto es un repositorio git con al menos un commit. Las tareas trabajan en ramas paralelas a su lado, en <code>.weave-ramas</code>.</p>
-      <div class="grid2" style="margin-top:12px">
-        <label>Ruta del repositorio<input id="p-ruta" placeholder="E:\\mis-proyectos\\app"></label>
-        <label>Comando de tests (opcional)<input id="p-tests" placeholder="python -m unittest"></label>
-      </div>
-      <div class="fila fin" style="margin-top:10px"><button class="prim" id="p-alta">Añadir proyecto</button></div>
-    </section>
-    <section><h2>Dados de alta</h2>${ps.length ? `<div class="tareas">${ps.map(p => `
-      <div class="card" style="padding:14px">
-        <div class="fila" style="justify-content:space-between"><b>${esc(p.nombre)}</b>
-          ${p.existe ? `<span class="badge">rama actual: ${esc(p.rama_actual || "?")}</span>` : '<span class="estado error">no se encuentra la carpeta</span>'}</div>
-        <div class="meta" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
-        <div class="fila" style="margin-top:8px"><button data-limpiar="${p.id}">Limpiar ramas viejas</button>
-          <span class="nota" style="margin:0">Borra las carpetas de tareas ya cerradas que quedaron en <code>.weave-ramas</code>.</span></div>
-        <div class="grid2" style="margin-top:10px;align-items:end">
-          <label>Comando de tests<input data-tests="${p.id}" value="${esc(p.comando_tests || "")}" placeholder="sin tests"></label>
-          <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-sensible="${p.id}" ${p.sensible ? "checked" : ""} style="width:auto">
-            Sensible: nunca sale a DeepSeek</label>
-        </div>
-      </div>`).join("")}</div>` : `<p class="vacio">Ninguno todavía.</p>`}</section>`;
-  $("#p-alta").onclick = e => accion(e.currentTarget, async () => {
-    await api("POST", "/api/proyectos", { ruta: $("#p-ruta").value, comando_tests: $("#p-tests").value });
-    toast("Proyecto añadido"); await vistaProyectos(v); });
-  $$("[data-tests]").forEach(i => i.addEventListener("change", async () => {
-    try { await api("POST", `/api/proyectos/${i.dataset.tests}/tests`, { comando: i.value }); toast("Comando de tests guardado"); }
-    catch (err) { toast("⚠ " + err.message, 6000); } }));
-  $$("[data-limpiar]").forEach(b => b.onclick = e => accion(e.currentTarget, async () => {
-    const r = await api("POST", `/api/proyectos/${b.dataset.limpiar}/limpiar`);
-    toast(r.fallidas.length ? `Limpiadas ${r.borradas.length}; ${r.fallidas.length} siguen en uso (cierra lo que las use): ${r.fallidas.join(", ")}`
-      : r.borradas.length ? `Limpiadas ${r.borradas.length} carpeta(s) viejas` : "No había nada que limpiar", 7000); }));
-  $$("[data-sensible]").forEach(c => c.addEventListener("change", async () => {
-    try { await api("POST", `/api/proyectos/${c.dataset.sensible}/sensible`, { sensible: c.checked });
-      toast(c.checked ? "Marcado sensible: solo Claude" : "Ya no es sensible"); }
-    catch (err) { c.checked = !c.checked; toast("⚠ " + err.message, 6000); } }));
+/* ---------- code: estado y acciones ---------- */
+function renderRt(){
+ if(!enVista('code'))return;
+ const st=estV(S.t),t=phase,el=$('sea');
+ const W=Math.max(10,Math.floor(el.clientWidth/fcw)),H=6;let out='';const hs=[];
+ for(let c=0;c<W;c++){let h=.5+.3*Math.sin(c*.35+t*2.2)*en.a+.15*Math.sin(c*.13-t*1.1);h+=en.c*.35*Math.sin(c*1.3-t*5)*Math.sin(c*.5+t*3);hs.push(Math.max(0,Math.min(1,h))*(H-1))}
+ for(let r=0;r<H;r++){for(let c=0;c<W;c++){const y=H-1-hs[c],d=r-y;out+=d<-.5?' ':d<.5?(hs[c]>hs[c-1||0]&&hs[c]>=(hs[c+1]??0)?'^':'~'):d<1.5?'=':d<3?':':'.'}out+='\n'}
+ el.textContent=out;
+}
+function renderInfo(){
+ if(!enVista('code'))return;
+ const tt=S.t;if(!tt){$('mt').innerHTML='';$('acts').innerHTML='';return}
+ const st=estV(tt),[qc]=quien(tt),trab=tt.trabajando||abierta(tt.estado);
+ $('mt').innerHTML=['',`<span class="a">&gt;&gt; ${LBL[st]}</span>`,`   oleaje ${SEA[st]}`,'',
+  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${tt.eleccion==='manual'?'a mano':'weave: '+esc(tt.clase)}`,'',
+  `estado ${esc(tt.estado)}`,
+  `diff   <span class="okc">+${num(tt.diff_mas)}</span> <span class="us">-${num(tt.diff_menos)}</span>`,
+  `tests  ${tt.tests_ok===1?'<span class="okc">en verde</span>':tt.tests_ok===0?'<span class="er">en rojo</span>':'sin correr'}`,
+  `rama   ${esc(tt.rama||'—')}`,`desde  ${esc(tt.base||'—')}`,
+  `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>`,`llam.  ${num(tt.llamadas)}`].join('\n');
+ const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
+ $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')
+  :cerrada(tt.estado)?'':B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
+}
+$('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
+function drawDec(){
+ const tt=S.t,box=$('dec');
+ const mostrar=tt&&enVista('code')&&!S.verDiff&&!S.decOculta&&(tt.estado==='lista'||tt.estado==='error'||tt.estado==='parada')&&!tt.trabajando;
+ box.classList.toggle('on',!!mostrar);if(!mostrar)return;
+ const verde=tt.estado==='lista';box.classList.toggle('verde',verde);box.classList.toggle('rojo',!verde);
+ const w=50,Ls=verde?['','  LISTA PARA REVISAR','',`  ${tt.titulo.slice(0,w-6)}`,`  rama ${tt.rama} -> ${tt.base}`,`  diff +${tt.diff_mas} -${tt.diff_menos} · tests ${tt.tests_ok===1?'en verde':tt.tests_ok===0?'en ROJO':'sin correr'}`,'']
+  :['',tt.estado==='error'?'  LA TAREA TERMINO CON ERROR':'  LA TAREA SE PARO','',`  ${String(tt.error||'').slice(0,w-6)}`,'','  escribe abajo para que siga, o descártala.',''];
+ $('decf').textContent=['+'+'='.repeat(w-2)+'+',...Ls.map(l=>'|'+l.slice(0,w-2).padEnd(w-2)+'|'),'+'+'-'.repeat(w-2)+'+'].join('\n');
+ $('deco').innerHTML=(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
+}
+$('deco').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
+
+/* ---------- chat ---------- */
+function renderTr(){
+ if(!enVista('chat'))return;
+ const el=$('tr'),abajo=el.scrollTop+el.clientHeight>=el.scrollHeight-30,[qc,qn]=quien(S.t);
+ const ms=[];
+ for(const e of S.evs){
+  if(e.tipo==='usuario')ms.push(`<div class="msg"><span class="tu">tú       |</span><div class="b">${esc(e.texto)}</div></div>`);
+  else if(e.tipo==='texto'){const prev=ms.length&&ms[ms.length-1].startsWith('<!--t-->');if(prev){ms[ms.length-1]=ms[ms.length-1].replace(/<\/div><\/div>$/,'')+md(e.texto)+'</div></div>'}else ms.push(`<!--t--><div class="msg"><span class="${qc}">${qn.padEnd(8)} |</span><div class="b">${md(String(e.texto||'').replace(/^\s+/,''))}</div></div>`)}
+  else if(e.tipo==='error')ms.push(`<div class="msg"><span class="er">error    |</span><div class="b er">${esc(e.texto)}</div></div>`);
+  else if(e.tipo==='tests')ms.push(`<div class="msg"><span class="${e.datos&&e.datos.ok?'okc':'er'}">tests    |</span><div class="b">${esc(e.texto)}</div></div>`);
+  else if(e.tipo==='sistema'&&!/^init/.test(e.texto||''))ms.push(`<div class="msg"><span class="sy">sistema  |</span><div class="b dim">${esc(e.texto)}</div></div>`);
+ }
+ if(S.t&&(S.t.trabajando||abierta(S.t.estado)))ms.push(`<div class="msg"><span class="${qc}">${qn.padEnd(8)} |</span><div class="b"><span class="blk">&nbsp;</span></div></div>`);
+ el.innerHTML=ms.join('')||'<div class="dim">sin mensajes. escribe abajo.</div>';
+ if(abajo)el.scrollTop=el.scrollHeight;
 }
 
-/* ---------- Gasto (el panel de antes) ---------- */
-let excluidos = new Set(["weave-pruebas"]), datos = null, preguntado = false;
-async function vistaGasto(v) {
-  v.innerHTML = `
-    <div id="fugas" class="aviso fuga oculto" role="alert"></div>
-    <div id="aviso" class="aviso oculto"></div>
-    <div class="fila" style="justify-content:space-between"><div class="meta">Todas las cifras de coste son <span class="badge">ESTIMACIÓN</span> · <span id="generado"></span></div>
-      <button id="btn-recargar" type="button">Actualizar</button></div>
-    <div class="tiles" id="tiles"></div>
-    <section id="sec-comparativa"><h2>Comparativa</h2><div class="pelis" id="pelis"></div><p class="nota" id="veredicto"></p></section>
-    <section><h2>Proyectos (últimos 7 días)</h2><div class="tabla"><table id="tabla-proyectos"></table></div></section>
-    <section id="sec-sombra"><h2>Informe sombra</h2>
-      <p class="nota" style="margin-top:-6px">Pulsa un proyecto para dejarlo fuera del informe.</p>
-      <div class="chips" id="chips"></div><div class="tabla"><table id="tabla-sombra"></table></div>
-      <p id="resumen-sombra"></p>
-      <p class="nota">Es una <b>cota</b>: reprecia los mismos tokens con el modelo sombra y supone que habría acertado igual.
-        No mide reintentos ni respuestas peores. Ahorro negativo = ahí la sombra habría salido más cara.</p></section>`;
-  $("#btn-recargar").onclick = cargarGasto;
-  await cargarGasto();
-  if (!preguntado) { preguntado = true; setTimeout(abrirDialogo, 600); }
+/* ---------- otras vistas: proyectos y gasto ---------- */
+async function vistaProyectos(){
+ S.proyectos=await api('GET','/api/proyectos');retitle($('otp'),'PROYECTOS');
+ $('ot').innerHTML=`<div class="dim">un proyecto es un repo git con al menos un commit. cada tarea trabaja en su rama, en .weave-ramas junto al repo.</div>
+ <h2>&gt; añadir</h2><div class="campo"><label for="p-ruta">ruta del repositorio</label><input id="p-ruta" placeholder="E:\\mis-proyectos\\app"></div>
+ <div class="campo"><label for="p-tests">comando de tests (opcional)</label><input id="p-tests" placeholder="python -m unittest"></div><button id="p-alta">[enter] añadir proyecto</button>
+ <h2>&gt; dados de alta</h2>${S.proyectos.map(p=>`<div class="pr"><b>${esc(p.nombre)}</b> <span class="dim">${p.existe?'rama actual '+esc(p.rama_actual||'?'):'NO SE ENCUENTRA LA CARPETA'}</span>
+  <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
+  <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
+  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: nunca sale a deepseek</label><br>
+  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button></div>`).join('')||'<div class="dim">ninguno todavía.</div>'}`;
+ $('p-alta').onclick=async()=>{try{await api('POST','/api/proyectos',{ruta:$('p-ruta').value,comando_tests:$('p-tests').value});toast('proyecto añadido');await cargarProyectos();vistaProyectos()}catch(e){toast('⚠ '+e.message,7000)}};
+ $('p-ruta').addEventListener('keydown',e=>{if(e.key==='Enter')$('p-alta').click()});
+ $$('[data-tests]').forEach(i=>i.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${i.dataset.tests}/tests`,{comando:i.value});toast('comando de tests guardado')}catch(e){toast('⚠ '+e.message)}}));
+ $$('[data-sensible]').forEach(c=>c.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${c.dataset.sensible}/sensible`,{sensible:c.checked});toast(c.checked?'sensible: solo claude':'ya no es sensible');cargarProyectos()}catch(e){c.checked=!c.checked;toast('⚠ '+e.message)}}));
+ $$('[data-limpiar]').forEach(b=>b.onclick=async()=>{try{const r=await api('POST',`/api/proyectos/${b.dataset.limpiar}/limpiar`);toast(r.fallidas.length?`limpiadas ${r.borradas.length}; ${r.fallidas.length} siguen en uso`:r.borradas.length?`limpiadas ${r.borradas.length} carpeta(s)`:'no había nada que limpiar',6000)}catch(e){toast('⚠ '+e.message)}});
 }
-async function cargarGasto() {
-  const q = excluidos.size ? "?excluir=" + encodeURIComponent([...excluidos].join(",")) : "";
-  datos = await api("GET", "/api/resumen" + q);
-  if (vistaActual === "gasto") pintarGasto();
-}
-function pintarGasto() {
-  const d = datos;
-  $("#generado").textContent = "actualizado " + new Date(d.generado).toLocaleString("es-CO") + " · precios " + d.version_precios;
-  const fg = $("#fugas"); fg.classList.toggle("oculto", !d.fugas.length);
-  fg.innerHTML = d.fugas.length ? `<b>Fuga:</b> proyectos marcados <code>.weave-sensible</code> enviaron datos fuera de Anthropic.<ul>` +
-    d.fugas.map(f => `<li>${esc(f.proyecto)}: ${num(f.llamadas)} llamada(s) a ${esc(f.modelo.startsWith(f.proveedor + "/") ? f.modelo : f.proveedor + "/" + f.modelo)} (${esc(f.tarea)}), la última ${esc(f.ultima.slice(0, 16).replace("T", " "))} UTC</li>`).join("") +
-    `</ul>Usa Claude como modelo principal en esos proyectos: así la visión auxiliar también va a Claude.` : "";
-  const av = $("#aviso"); av.classList.toggle("oculto", !d.aviso_precios); av.textContent = d.aviso_precios || "";
-  $("#tiles").innerHTML = [
-    ["Hoy", usd(d.hoy.total), d.hoy.filas.reduce((a, r) => a + r.llamadas, 0) + " llamadas"],
-    ["Últimos 7 días", usd(d.semana.total), "todos los proyectos"],
-    ["Saldo DeepSeek", d.saldo ? usd(d.saldo.total) : "—", d.saldo ? "lectura " + d.saldo.ts.slice(0, 16).replace("T", " ") + " UTC" : "python -m weave saldo"],
-    ["Paquetes de bugs", d.paquetes, "en bugs/"],
-  ].map(([k, v, s]) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${esc(s)}</div></div>`).join("");
-  const pelis = d.proyectos.filter(p => p.pelicula);
-  $("#sec-comparativa").classList.toggle("oculto", pelis.length === 0);
-  $("#pelis").innerHTML = pelis.map(p => `
-    <div class="card peli"><h3>${esc(p.proyecto)}</h3><div class="meta">${esc(p.modelos)}</div>
-      <dl class="datos"><dt>Coste</dt><dd><b>${usd(p.coste)}</b></dd><dt>Llamadas</dt><dd>${num(p.llamadas)}</dd>
-        <dt>Tokens de entrada (sin caché)</dt><dd>${num(p.entrada)}</dd>
-        <dt>Leídos de caché</dt><dd>${num(p.cache_lect)} (${p.acierto_cache == null ? "—" : Math.round(p.acierto_cache * 100) + " %"})</dd>
-        <dt>Salida (de ella, razonamiento)</dt><dd>${num(p.salida)} (${num(p.razon)})</dd><dt>Duración</dt><dd>${p.minutos} min</dd></dl>
-      <div class="marco" data-src="/peli/${encodeURIComponent(p.proyecto)}"><button type="button" class="ver">Cargar película aquí</button></div>
-      <p class="fila" style="margin:10px 0 0"><a class="boton" target="_blank" href="/peli/${encodeURIComponent(p.proyecto)}">Abrir en pestaña nueva</a></p></div>`).join("");
-  $$(".marco .ver").forEach(b => b.onclick = () => { const m = b.parentElement; m.innerHTML = `<iframe src="${m.dataset.src}" title="Película" allow="autoplay"></iframe>`; });
-  if (pelis.length >= 2) { const [a, b] = [...pelis].sort((x, y) => x.coste - y.coste);
-    $("#veredicto").innerHTML = `<b>${esc(a.proyecto)}</b> costó ${usd(a.coste)}; <b>${esc(b.proyecto)}</b>, ${usd(b.coste)}` + (a.coste > 0 ? ` (${(b.coste / a.coste).toFixed(1)} veces más).` : "."); }
-  else $("#veredicto").textContent = "";
-  $("#tabla-proyectos").innerHTML = `<thead><tr><th>Proyecto</th><th class="izq">Modelos</th><th>Tareas</th><th>Llamadas</th><th>Coste</th><th>Sombra</th></tr></thead><tbody>` +
-    d.proyectos.map(p => `<tr><td>${esc(p.proyecto)}</td><td class="izq">${esc(p.modelos)}</td><td>${num(p.tareas)}</td><td>${num(p.llamadas)}</td><td>${usd(p.coste)}</td><td>${usd(p.coste_sombra)}</td></tr>`).join("") + "</tbody>";
-  $("#chips").innerHTML = d.proyectos.map(p => p.proyecto).concat([...excluidos].filter(x => !d.proyectos.some(p => p.proyecto === x)))
-    .map(n => `<button type="button" class="chip" aria-pressed="${excluidos.has(n)}" data-p="${esc(n)}">${esc(n)}</button>`).join("");
-  $$(".chip").forEach(c => c.onclick = () => { const n = c.dataset.p; excluidos.has(n) ? excluidos.delete(n) : excluidos.add(n); cargarGasto(); });
-  const s = d.sombra;
-  $("#tabla-sombra").innerHTML = s.filas.length ? `<thead><tr><th>Clase</th><th>Tareas</th><th>Llamadas</th><th>Real</th><th>Sombra</th><th>Ahorro</th><th class="izq">Sombra elige</th></tr></thead><tbody>` +
-    s.filas.map(r => { const ah = r.real - r.sombra; return `<tr><td>${esc(r.clase_tarea)}</td><td>${num(r.tareas)}</td><td>${num(r.llamadas)}</td><td>${usd(r.real)}</td><td>${usd(r.sombra)}</td><td class="${ah >= 0 ? "pos" : "neg"}">${ah >= 0 ? "+" : ""}${usd(ah)}</td><td class="izq">${esc(r.elecciones)}</td></tr>`; }).join("") + "</tbody>"
-    : `<tbody><tr><td>Sin llamadas clasificadas con estos filtros.</td></tr></tbody>`;
-  const pct = s.real ? ` (${(s.ahorro / s.real * 100).toFixed(1)} % del real)` : "";
-  $("#resumen-sombra").innerHTML = `Real <b>${usd(s.real)}</b> · Sombra <b>${usd(s.sombra)}</b> · La sombra habría ahorrado <b class="${s.ahorro >= 0 ? "pos" : "neg"}">${s.ahorro >= 0 ? "+" : ""}${usd(s.ahorro)}</b>${pct}.` +
-    (s.fuera.llamadas ? ` Fuera del informe: ${s.fuera.llamadas} llamada(s) sin clasificar o sin precio (${usd(s.fuera.coste)}).` : "");
+async function vistaGasto(){
+ retitle($('otp'),'GASTO :: estimación');
+ const q=S.excluidos.size?'?excluir='+encodeURIComponent([...S.excluidos].join(',')):'';
+ const d=S.resumen=await api('GET','/api/resumen'+q),s=d.sombra;
+ const pelis=d.proyectos.filter(p=>p.pelicula);
+ $('ot').innerHTML=(d.fugas.length?`<div class="fuga">FUGA: proyectos sensibles enviaron datos fuera de anthropic:\n${d.fugas.map(f=>`  · ${esc(f.proyecto)}: ${f.llamadas} llamada(s) a ${esc(f.modelo)} (${esc(f.tarea)})`).join('\n')}\n</div>`:'')+
+ (d.aviso_precios?`<div class="aviso">${esc(d.aviso_precios)}</div>`:'')+
+ `<div class="dim">todas las cifras son estimaciones · precios ${esc(d.version_precios)}</div>
+ <h2>&gt; resumen</h2><div>hoy <b>${usd(d.hoy.total)}</b> · 7 días <b>${usd(d.semana.total)}</b> · saldo deepseek <b>${d.saldo?usd(d.saldo.total):'—'}</b> · paquetes de bugs <b>${d.paquetes}</b></div>
+ <h2>&gt; proyectos (7 días)</h2><div class="tabla"><table><tr><th>proyecto</th><th class="izq">modelos</th><th>tareas</th><th>llamadas</th><th>coste</th><th>sombra</th></tr>${d.proyectos.map(p=>`<tr><td>${esc(p.proyecto)}</td><td class="izq">${esc(p.modelos)}</td><td>${num(p.tareas)}</td><td>${num(p.llamadas)}</td><td>${usd(p.coste)}</td><td>${usd(p.coste_sombra)}</td></tr>`).join('')}</table></div>
+ ${pelis.length?`<h2>&gt; comparativa</h2>${pelis.map(p=>`<div>${esc(p.proyecto)} · ${usd(p.coste)} · ${p.minutos} min · <a href="/peli/${encodeURIComponent(p.proyecto)}" target="_blank" style="color:var(--acc)">abrir película</a></div>`).join('')}`:''}
+ <h2>&gt; Informe sombra</h2><div class="dim">pulsa un proyecto para dejarlo fuera:</div><div>${d.proyectos.map(p=>p.proyecto).concat([...S.excluidos].filter(z=>!d.proyectos.some(p=>p.proyecto===z))).map(n=>`<button data-ex="${esc(n)}">${S.excluidos.has(n)?'[ ]':'[x]'} ${esc(n)}</button>`).join('')}</div>
+ <div class="tabla"><table><tr><th>clase</th><th>tareas</th><th>llamadas</th><th>real</th><th>sombra</th><th>ahorro</th><th class="izq">sombra elige</th></tr>${s.filas.map(r=>{const ah=r.real-r.sombra;return `<tr><td>${esc(r.clase_tarea)}</td><td>${num(r.tareas)}</td><td>${num(r.llamadas)}</td><td>${usd(r.real)}</td><td>${usd(r.sombra)}</td><td class="${ah>=0?'pos':'neg'}">${ah>=0?'+':''}${usd(ah)}</td><td class="izq">${esc(r.elecciones)}</td></tr>`}).join('')}</table></div>
+ <div>real <b>${usd(s.real)}</b> · sombra <b>${usd(s.sombra)}</b> · ahorro <b class="${s.ahorro>=0?'pos':'neg'}">${s.ahorro>=0?'+':''}${usd(s.ahorro)}</b>${s.real?` (${(s.ahorro/s.real*100).toFixed(1)} %)`:''}${s.fuera.llamadas?` · fuera del informe: ${s.fuera.llamadas} llamada(s)`:''}</div>
+ <div class="dim">es una cota: reprecia los mismos tokens con el modelo sombra y supone que habría acertado igual. ahorro negativo = ahí la sombra saldría más cara.</div>`;
+ $$('[data-ex]').forEach(b=>b.onclick=()=>{const n=b.dataset.ex;S.excluidos.has(n)?S.excluidos.delete(n):S.excluidos.add(n);vistaGasto()});
+ if(!S.preguntado){S.preguntado=true;setTimeout(bugs,700)}
 }
 
-/* ---------- diálogo de bugs (en todas las vistas) ---------- */
-const dlg = $("#dlg");
-const DONDE = ["tareas", "conversación de una tarea", "proyectos", "gasto", "informe sombra", "comparativa", "otro"];
-function filaBug() {
-  const pelis = (datos?.proyectos || []).filter(p => p.pelicula).map(p => "película " + p.proyecto);
-  const sitio = vistaActual === "tarea" ? "conversación de una tarea" : vistaActual;
-  const div = document.createElement("div"); div.className = "bug";
-  div.innerHTML = `<label>Dónde<select class="donde">${[...DONDE, ...pelis].map(o => `<option ${o === sitio ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
-    <label>Gravedad<select class="gravedad"><option>baja</option><option selected>media</option><option>alta</option></select></label>
-    <textarea class="que" aria-label="Qué pasó" placeholder="Qué pasó y cómo verlo. La primera línea es el título."></textarea>`;
-  $("#lista-bugs").append(div); div.querySelector("textarea").focus();
+/* ---------- modal ---------- */
+let modalRes=null;
+function modal(titulo,html,botones){
+ return new Promise(res=>{modalRes=res;retitle($('mbox'),titulo);
+  $('mc').innerHTML=`<div id="mtit" class="a">${esc(titulo)}</div>${html}<div class="fila">${botones.map(([k,t])=>`<button data-r="${k}">[${k}] ${esc(t)}</button>`).join('')}</div>`;
+  $('modal').classList.add('on');requestAnimationFrame(()=>{frame($('mbox'));($('mc').querySelector('textarea,input,select')||$('mc').querySelector('button'))?.focus()});
+  $$('#mc [data-r]').forEach(b=>b.onclick=()=>cerrarModal(b.dataset.r));
+ });
 }
-function abrirDialogo() {
-  if (dlg.open) return;
-  $("#dlg-titulo").textContent = "¿Viste algún bug?";
-  $("#pregunta").classList.remove("oculto"); $("#cuerpo").classList.add("oculto"); $("#enviado").classList.add("oculto");
-  $("#lista-bugs").innerHTML = ""; $("#notas").value = "";
-  const pelis = (datos?.proyectos || []).filter(p => p.pelicula);
-  $("#bloque-valor").classList.toggle("oculto", !pelis.length);
-  $("#valoraciones").innerHTML = pelis.map(p => `<div class="valor" data-p="${esc(p.proyecto)}">
-      <label>${esc(p.proyecto)}<input class="coment" placeholder="Qué tal se ve, suena y se mueve"></label>
-      <label>Nota<select class="nota-p"><option value="">—</option>${[1,2,3,4,5].map(n => `<option>${n}</option>`).join("")}</select></label></div>`).join("");
-  $("#preferida").innerHTML = `<option value="">—</option>` + pelis.map(p => `<option>${esc(p.proyecto)}</option>`).join("") + `<option>empate</option>`;
-  dlg.showModal();
+function cerrarModal(r){$('modal').classList.remove('on');const f=modalRes;modalRes=null;if(f)f(r)}
+const confirmar=(t,txt,si='s',no='n')=>modal(t,`<div style="white-space:pre-wrap;margin-top:8px">${esc(txt)}</div>`,[[si,'sí'],[no,'no']]).then(r=>r===si);
+
+/* ---------- bugs ---------- */
+const DONDE=['tareas','vista code','vista chat','proyectos','gasto','informe sombra','prompt','fondo / animación','otro'];
+async function bugs(){
+ if(modalRes)return;
+ const pelis=((S.resumen&&S.resumen.proyectos)||[]).filter(p=>p.pelicula);
+ const sitio=S.vista==='sesion'?(modo()==='chat'?'vista chat':'vista code'):S.vista;
+ const fila=()=>`<div class="bug"><select class="donde" aria-label="dónde">${DONDE.map(o=>`<option${o===sitio?' selected':''}>${o}</option>`).join('')}</select><select class="grav" aria-label="gravedad"><option>baja</option><option selected>media</option><option>alta</option></select><textarea class="que" aria-label="qué pasó" placeholder="qué pasó y cómo verlo. la primera línea es el título."></textarea></div>`;
+ const html=`<div class="dim" style="margin-top:6px">¿viste algún bug? todo se guarda junto, en un solo paquete en bugs/. deja vacío si no viste ninguno.</div><div id="bl">${fila()}</div><button id="masb">[+] otro bug</button>
+  ${pelis.length?`<div class="a" style="margin-top:10px">calidad de las películas</div>${pelis.map(p=>`<div class="bug" data-p="${esc(p.proyecto)}"><input class="com" placeholder="${esc(p.proyecto)}: qué tal se ve y suena" aria-label="comentario ${esc(p.proyecto)}"><select class="nota" aria-label="nota ${esc(p.proyecto)}"><option value="">nota</option>${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select></div>`).join('')}`:''}
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="bnotas">notas</label><textarea id="bnotas" placeholder="opcional"></textarea></div>`;
+ const p=modal('BUGS :: paquete',html,[['enter','enviar paquete'],['esc','cancelar']]);
+ $('masb').onclick=()=>{$('bl').insertAdjacentHTML('beforeend',fila());$$('#bl textarea').pop().focus()};
+ const r=await p.catch(()=>null);
+ if(r==='enter')await enviarBugs().catch(err=>toast('⚠ '+err.message,7000));
 }
-$("#btn-bugs").onclick = abrirDialogo;
-$("#si-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); filaBug(); };
-$("#no-bugs").onclick = () => { $("#pregunta").classList.add("oculto"); $("#cuerpo").classList.remove("oculto"); $("#dlg-titulo").textContent = "Sin bugs · ¿algo más?"; };
-$("#mas-bug").onclick = filaBug;
-$("#cancelar").onclick = () => dlg.close();
-$("#enviar").onclick = e => accion(e.currentTarget, async () => {
-  const bugs = $$(".bug").map(b => ({ donde: $(".donde", b).value, gravedad: $(".gravedad", b).value, que: $(".que", b).value }));
-  const valoraciones = {}; $$(".valor").forEach(v => valoraciones[v.dataset.p] = { nota: $(".nota-p", v).value, comentario: $(".coment", v).value });
-  const j = await api("POST", "/api/paquete", { bugs, valoraciones, preferida: $("#preferida").value, notas: $("#notas").value });
-  $("#cuerpo").classList.add("oculto");
-  const ok = $("#enviado"); ok.classList.remove("oculto"); ok.textContent = `Guardado en ${j.paquete}. Claude lo lee de ahí.`;
-  setTimeout(() => { dlg.close(); if (vistaActual === "gasto") cargarGasto(); }, 2200);
+async function enviarBugs(){
+ const bugs=$$('#bl .bug').map(b=>({donde:b.querySelector('.donde').value,gravedad:b.querySelector('.grav').value,que:b.querySelector('.que').value}));
+ const valoraciones={};$$('#mc .bug[data-p]').forEach(v=>valoraciones[v.dataset.p]={nota:v.querySelector('.nota').value,comentario:v.querySelector('.com').value});
+ const j=await api('POST','/api/paquete',{bugs,valoraciones,notas:$('bnotas').value});toast('paquete guardado en '+j.paquete,6000);
+}
+
+/* ---------- vistas ---------- */
+function enVista(m){return S.vista==='sesion'&&S.act&&modo()===m}
+let vkey='';
+function show(){
+ const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion';
+ const k=S.vista+(S.act||'h')+modo();
+ $('home').classList.toggle('show',home);
+ $('codev').classList.toggle('show',!home&&!otra&&modo()==='code');
+ $('chatv').classList.toggle('show',!home&&!otra&&modo()==='chat');
+ $('otrav').classList.toggle('show',otra);
+ if(k!==vkey){vkey=k;requestAnimationFrame(()=>pnls.forEach(frame))}
+ $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===modo()));
+ $('ttl').textContent=otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:'nueva tarea';
+ const tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
+ $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':!S.act?(S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
+ applyState();renderSb();
+ if(home)renderPend();
+ renderEd();renderLog();renderInfo();drawDec();renderTr();
+ retitle($('chp'),'CHAT :: '+(tt?tt.titulo:''));
+}
+function applyState(){
+ const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const c=st==='idle'?MODEC[modo()]:C[st];wcol=c;
+ $('stl').textContent=S.vista==='sesion'?LBL[st]:S.vista.toUpperCase();
+ const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${MODEC[modo()].join(',')})`);
+ const tt=S.t;$('tk').textContent=num(tt?tt.tokens:0);$('co').textContent=tt?usd(tt.coste_usd):'$0.000';
+}
+function ruta(h){if(location.hash!==h)history.replaceState(null,'',h||location.pathname)}
+function seguirHash(){
+ const h=location.hash,m=h.match(/^#\/tarea\/(\d+)/);
+ if(m){if(+m[1]!==S.act||S.vista!=='sesion')abrir(+m[1])}
+ else if(h==='#/proyectos'){if(S.vista!=='proyectos')otraVista('proyectos')}
+ else if(h==='#/gasto'){if(S.vista!=='gasto')otraVista('gasto')}
+ else if(S.vista!=='sesion'||S.act)nueva();
+}
+addEventListener('hashchange',seguirHash);
+async function abrir(id){
+ ruta('#/tarea/'+id);
+ S.vista='sesion';S.act=id;S.t=null;S.evs=[];S.ult=0;S.archivo=null;S.archivoRuta=null;S.verDiff=false;S.diff=null;S.decOculta=false;
+ if(matchMedia('(max-width:900px)').matches)sb(false);
+ show();await refrescar(true);
+}
+function nueva(){ruta('');S.vista='sesion';S.act=null;S.t=null;S.evs=[];show();$('q').focus()}
+async function otraVista(v){ruta('#/'+v);S.vista=v;show();try{v==='proyectos'?await vistaProyectos():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+
+/* ---------- datos en vivo ---------- */
+async function cargarProyectos(){
+ S.proyectos=await api('GET','/api/proyectos');
+ const sel=$('proy'),prev=sel.value||(()=>{try{return localStorage.getItem('weave-proy')}catch(e){return null}})();
+ sel.innerHTML=S.proyectos.length?S.proyectos.map(p=>`<option value="${p.id}">${esc(p.nombre)}${p.sensible?' (sensible)':''}</option>`).join(''):'<option value="">sin proyectos</option>';
+ if(prev&&S.proyectos.some(p=>String(p.id)===String(prev)))sel.value=prev;
+}
+$('proy').addEventListener('change',()=>{try{localStorage.setItem('weave-proy',$('proy').value)}catch(e){}});
+let firma='';
+async function refrescar(forzar){
+ try{
+  S.tareas=await api('GET','/api/tareas');
+  if(S.act){
+   const [tt,evs]=await Promise.all([api('GET',`/api/tareas/${S.act}`),api('GET',`/api/tareas/${S.act}/eventos?desde=${S.ult}`)]);
+   const cambio=forzar||evs.length||JSON.stringify([tt.estado,tt.trabajando,tt.coste_usd,tt.tests_ok,tt.diff_mas,tt.diff_menos])!==firma;
+   firma=JSON.stringify([tt.estado,tt.trabajando,tt.coste_usd,tt.tests_ok,tt.diff_mas,tt.diff_menos]);
+   S.t=tt;for(const e of evs){S.evs.push(e);S.ult=e.id}
+   if(cambio){await cargarArchivo(forzar);if(S.verDiff)await cargarDiff();show()}else{renderSb();applyState()}
+  }else{renderSb();if(S.vista==='sesion')renderPend()}
+ }catch(e){toast('⚠ sin conexión con el servidor de weave: '+e.message,5000)}
+}
+async function cargarDiff(){if(S.act&&S.t&&S.t.rama&&!cerrada(S.t.estado))S.diff=await api('GET',`/api/tareas/${S.act}/diff`)}
+async function bucle(){
+ for(;;){const trab=S.t&&(S.t.trabajando||abierta(S.t.estado));await refrescar(false);
+  if(S.act&&enVista('code')&&trab)await cargarArchivo(false);
+  await sleep(trab||S.tareas.some(t=>t.trabajando||abierta(t.estado))?1200:4000)}
+}
+
+/* ---------- acciones ---------- */
+let ocupado=false;
+async function accion(k){
+ const tt=S.t;if(!tt||ocupado)return;
+ if(k==='esc'){S.decOculta=true;drawDec();return}
+ ocupado=true;
+ try{
+  if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
+  else if(k==='v'){S.verDiff=!S.verDiff;if(S.verDiff){await cargarDiff()}S.decOculta=true;if(modo()!=='code')setModo('code');show()}
+  else if(k==='t'){if(!tt.rama)return;toast('corriendo tests…',60000);const r=await api('POST',`/api/tareas/${tt.id}/tests`);toast(r.ok?'tests en verde':'tests en rojo: mira la salida',6000);await refrescar(true)}
+  else if(k==='m'){
+   if(!tt.rama)return;
+   if(!await confirmar('MERGE',`¿fusionar ${tt.rama} en ${tt.base}? entra todo lo que hizo la tarea.`+(tt.tests_ok===1?'':'\n\nojo: los tests no están en verde (o no se corrieron).')))return;
+   const borrar=await confirmar('MERGE :: rama',`¿borrar la rama ${tt.rama} después del merge?\n\nsí = borrarla · no = conservarla (su carpeta de trabajo se limpia igual).`);
+   toast('fusionando…',30000);
+   const r=await api('POST',`/api/tareas/${tt.id}/fusionar`,{borrar_rama:borrar});
+   toast(`fusionada en ${tt.base}`+(r.rama_borrada?' · rama borrada':` · rama ${tt.rama} conservada`)+(r.restos.length?' · su carpeta se borrará sola en unos minutos':''),6000);S.verDiff=false;await refrescar(true)}
+  else if(k==='x'){if(!await confirmar('DESCARTAR','¿descartar la tarea? se borran su rama y su carpeta; main no cambia.'))return;const r=await api('POST',`/api/tareas/${tt.id}/descartar`);toast('descartada'+(r.restos.length?' · quedó una carpeta en uso':''),5000);await refrescar(true)}
+ }catch(e){toast('⚠ '+e.message,8000)}finally{ocupado=false}
+}
+
+/* ---------- prompt ---------- */
+const CMD={'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
+async function enviar(v){
+ if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f();return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
+ const tt=S.vista==='sesion'?S.t:null;
+ try{
+  if(tt&&!cerrada(tt.estado)){
+   if(tt.trabajando||abierta(tt.estado))return toast('el agente sigue trabajando: espera o escribe /parar');
+   await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;await refrescar(true);return}
+  const pid=tt?tt.proyecto_id:+$('proy').value;
+  if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
+  const e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v});
+  toast(`weave elige ${e.modelo} · ${e.esfuerzo} (clase ${e.clase}${e.sensible?', proyecto sensible':''})`,5000);
+  const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v});
+  try{localStorage.setItem('weave-modo-'+r.id,modo())}catch(e){}
+  await abrir(r.id);
+ }catch(e){toast('⚠ '+e.message,8000)}
+}
+function setModo(m){if(S.act){try{localStorage.setItem('weave-modo-'+S.act,m)}catch(e){}}else modoNueva=m;show();if(m==='code')cargarArchivo(true)}
+function sb(open){$('app').classList.toggle('nosb',!open);try{localStorage.setItem('weave-sb',open?'1':'0')}catch(e){}}
+const sbOpen=()=>!$('app').classList.contains('nosb');
+function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')setModo(modo()==='code'?'chat':'code');else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs()}
+$('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('click',()=>sb(false));$('newb').addEventListener('click',nueva);
+$$('.seg button').forEach(b=>b.addEventListener('click',()=>setModo(b.dataset.m)));
+$$('[data-h]').forEach(b=>b.addEventListener('click',()=>hk(b.dataset.h)));
+$('q').addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.value.trim()){const v=e.target.value.trim();e.target.value='';enviar(v)}
+ if(e.ctrlKey&&e.key.toLowerCase()==='b'){e.preventDefault();sb(!sbOpen())}
+ if(e.key==='Escape')e.target.blur();
 });
-
-irA();
+addEventListener('keydown',e=>{
+ if($('modal').classList.contains('on')){
+  if(e.key==='Escape'){e.preventDefault();cerrarModal('esc');return}
+  const enCampo=/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if(e.key==='Enter'&&(e.ctrlKey||!enCampo)&&$('mc').querySelector('[data-r="enter"]')){e.preventDefault();$('mc').querySelector('[data-r="enter"]').click();return}
+  if(!enCampo&&e.key.length===1){const b=$('mc').querySelector(`[data-r="${e.key.toLowerCase()}"]`);if(b){e.preventDefault();b.click()}}
+  return;
+ }
+ const a=document.activeElement;if(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
+ const k=e.key.toLowerCase();
+ if(k==='escape'&&$('dec').classList.contains('on')){accion('esc');return}
+ if(k.length!==1){if(k==='enter'){e.preventDefault();$('q').focus()}return}
+ /* las letras de acción solo valen cuando tienen sentido; si no, son los atajos de siempre (m = code/chat, p = proyectos) */
+ const tt=S.vista==='sesion'?S.t:null,trab=tt&&(tt.trabajando||abierta(tt.estado)),cuadro=$('dec').classList.contains('on');
+ if(cuadro&&'tvmx'.includes(k)){accion(k);return}
+ if(tt&&k==='p'&&trab){accion('p');return}
+ if(tt&&!trab&&!cerrada(tt.estado)&&'tvx'.includes(k)){accion(k);return}
+ if(tt&&trab&&k==='v'){accion('v');return}
+ if('bmnpg!'.includes(k)){hk(k);return}
+ if(k==='/'){e.preventDefault();$('q').focus()}
+});
+function tickUi(){$('clk').textContent=new Date().toTimeString().slice(0,8);renderRt()}
+async function boot(){
+ measure();size();
+ let o=true;try{o=localStorage.getItem('weave-sb')!=='0'}catch(e){}
+ sb(o&&!matchMedia('(max-width:900px)').matches);
+ requestAnimationFrame(wave);setInterval(tickUi,150);setInterval(()=>{logoTick();miniWaves()},60);
+ try{[,S.modelos]=await Promise.all([cargarProyectos(),api('GET','/api/modelos')])}catch(e){toast('⚠ '+e.message)}
+ show();await seguirHash();
+ bucle();
+}
+addEventListener('resize',()=>{measure();size();pnls.forEach(frame);renderEd();renderLog()});
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
+}
 </script>
 </body>
 </html>

@@ -25,6 +25,8 @@ Rutas (JSON salvo las dos primeras):
 
 import json
 import re
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -245,9 +247,12 @@ class Manejador(BaseHTTPRequestHandler):
     def api_archivo(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
         ruta = parse_qs(url.query).get("ruta", [""])[0]
-        if not ruta:
-            raise ErrorUsuario("Falta la ruta.")
-        base = t["worktree"] if t["worktree"] and Path(t["worktree"]).is_dir() else t["proyecto_ruta"]
+        vivo = t["worktree"] and Path(t["worktree"]).is_dir()
+        base = t["worktree"] if vivo else t["proyecto_ruta"]
+        if not ruta:  # sin ruta: el último archivo que cambió en la carpeta de la tarea
+            ruta = _ramas.ultimo_cambiado(base, t["base"]) if vivo else None
+            if not ruta:
+                return self._json(200, None)
         return self._json(200, _ramas.leer_archivo(base, ruta))
 
     def api_eventos(self, con, url, _, tid):
@@ -318,9 +323,11 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _avisar_restos(self, con, tid, restos):
         if restos:
-            _tareas.evento(con, tid, "error", "No se pudo borrar " + ", ".join(restos) +
-                           ": algo la tiene abierta (¿un programa o una terminal en esa carpeta?). "
-                           "Ciérralo y usa «Limpiar ramas viejas» en Proyectos.")
+            _tareas.evento(con, tid, "sistema", "La carpeta " + ", ".join(restos) +
+                           " sigue en uso (suele ser la terminal que Hermes mantiene abierta un rato). "
+                           "Weave la vuelve a intentar borrar sola cada 30 s durante 15 min.")
+            t = _tareas.tarea(con, tid)
+            threading.Thread(target=_limpiar_luego, args=(t["proyecto_ruta"],), daemon=True).start()
 
     def api_descartar(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
@@ -338,6 +345,18 @@ class Manejador(BaseHTTPRequestHandler):
         p = self._proyecto_o_404(con, pid)
         borradas, fallidas = _ramas.barrer(p["ruta"])
         return self._json(200, {"borradas": borradas, "fallidas": fallidas})
+
+
+def _limpiar_luego(repo, intentos=30, espera=30):
+    """Reintenta borrar las carpetas de ramas cerradas que seguían en uso."""
+    for _ in range(intentos):
+        time.sleep(espera)
+        try:
+            _, fallidas = _ramas.barrer(repo)
+        except Exception:
+            return
+        if not fallidas:
+            return
 
 
 RUTAS = [

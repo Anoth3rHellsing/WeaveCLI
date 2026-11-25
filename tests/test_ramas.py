@@ -114,6 +114,20 @@ class TestRamas(unittest.TestCase):
         self.assertEqual(ramas.descartar(self.repo, ruta, rama), [])
         self.assertFalse((self.dir / ".weave-ramas" / "t8").exists())
 
+    def test_sin_gitignore_no_entran_caches_ni_secretos(self):
+        ruta, rama, base = ramas.crear(self.repo, 15)  # el repo de prueba no tiene .gitignore
+        (ruta / "__pycache__").mkdir()
+        (ruta / "__pycache__" / "app.cpython-315.pyc").write_bytes(b"0")
+        (ruta / "sub" / "__pycache__").mkdir(parents=True)
+        (ruta / "sub" / "__pycache__" / "m.pyc").write_bytes(b"0")
+        (ruta / ".env").write_text("CLAVE=secreta", encoding="utf-8")
+        (ruta / "config.key").write_text("k", encoding="utf-8")
+        (ruta / "bueno.py").write_text("x = 1", encoding="utf-8")
+        self.assertTrue(ramas.guardar(ruta, "vuelta"))
+        seguidos = set(ramas.git("ls-files", cwd=ruta).stdout.split())
+        self.assertEqual(seguidos, {"app.py", "bueno.py"})
+        ramas.descartar(self.repo, ruta, rama)
+
     def test_merge_aunque_no_haya_cambios_y_conservando_la_rama(self):
         ruta, rama, base = ramas.crear(self.repo, 11)
         ok, _ = ramas.fusionar(self.repo, rama, base, "sin cambios")
@@ -162,6 +176,23 @@ class TestRamas(unittest.TestCase):
             with self.subTest(mala=mala):
                 with self.assertRaises(ramas.ErrorGit):
                     ramas.leer_archivo(ruta, mala)
+        ramas.descartar(self.repo, ruta, rama)
+
+    def test_ultimo_cambiado(self):
+        import os, time as _t
+        ruta, rama, _ = ramas.crear(self.repo, 14)
+        self.assertIsNone(ramas.ultimo_cambiado(ruta))  # recién creada: nada cambió
+        (ruta / "a.py").write_text("a", encoding="utf-8")
+        (ruta / "app.py").write_text("cambio", encoding="utf-8")
+        (ruta / ".env").write_text("X=1", encoding="utf-8")
+        ahora = _t.time()
+        os.utime(ruta / "a.py", (ahora - 50, ahora - 50))
+        os.utime(ruta / ".env", (ahora + 50, ahora + 50))  # el más nuevo, pero es secreto
+        self.assertEqual(ramas.ultimo_cambiado(ruta), "app.py")
+        (ruta / ".env").unlink()
+        ramas.guardar(ruta, "guardado")
+        self.assertIsNone(ramas.ultimo_cambiado(ruta))  # status limpio…
+        self.assertEqual(ramas.ultimo_cambiado(ruta, "main"), "app.py")  # …pero la rama sí cambió
         ramas.descartar(self.repo, ruta, rama)
 
     def test_tests_sin_colores(self):

@@ -73,7 +73,9 @@ def guardar(ruta, mensaje, autor=None, incluir_ignorados=True):
     """Commit de TODO lo que cambió en el worktree, también lo que git ignora
     (builds, ejecutables…) salvo cachés: todo lo que hace una tarea tiene que
     poder llegar a main con el merge. Devuelve el hash o None si no hubo cambios."""
-    git("add", "-A", cwd=ruta)
+    # -A, pero nunca cachés ni secretos AUNQUE no estén en .gitignore (un repo sin
+    # .gitignore metería __pycache__ o un .env en main)
+    git("add", "-A", "--", ".", *EXCLUSIONES_ADD, cwd=ruta)
     if incluir_ignorados:
         rutas = [r for r, _ in ignorados(ruta, limite=5000)]
         for i in range(0, len(rutas), 100):  # por tandas: la línea de comandos de Windows es corta
@@ -104,6 +106,33 @@ def lineas_cambiadas(repo, rama, base):
 
 
 MAX_ARCHIVO = 200_000
+
+
+def ultimo_cambiado(ruta, base=None):
+    """Ruta relativa del archivo cambiado más recientemente en la carpeta: lo que
+    git status ve sin guardar y, si se da `base`, lo que la rama ya cambió respecto
+    a ella (tras guardar la vuelta, status queda limpio). Sin cachés ni secretos.
+    Sirve para el editor del cliente sin importar con qué herramienta escribió el agente."""
+    ruta = Path(ruta)
+    rels = []
+    for linea in git("status", "--porcelain", "--untracked-files=all", cwd=ruta, check=False).stdout.splitlines():
+        rel = linea[3:].strip().strip('"')
+        rels.append(rel.split(" -> ", 1)[1] if " -> " in rel else rel)
+    if base:
+        rels += git("diff", "--name-only", f"{base}...HEAD", cwd=ruta, check=False).stdout.splitlines()
+    mejor, mejor_t = None, -1.0
+    for rel in rels:
+        rel = rel.strip().strip('"')
+        p = ruta / rel
+        if not p.is_file():
+            continue
+        r = Path(rel)
+        if any(x in _CACHES for x in r.parts) or _SECRETO.search(r.as_posix()):
+            continue
+        t = p.stat().st_mtime
+        if t > mejor_t:
+            mejor, mejor_t = r.as_posix(), t
+    return mejor
 
 
 def leer_archivo(base, ruta):
@@ -227,6 +256,12 @@ _CACHES = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_m
 _SECRETO = re.compile(r"(^|/)(\.env(\..*)?|.*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|"
                       r"credentials(\..*)?|secrets?(\..*)?)$", re.IGNORECASE)
 MAX_BYTES_FORZADO = 50 * 1024 * 1024
+# Lo mismo como pathspecs de git, para `git add -A`.
+EXCLUSIONES_ADD = [f":(exclude,glob)**/{c}/**" for c in _CACHES] + [
+    ":(exclude,glob)**/*.pyc", ":(exclude,glob)**/*.pyo",
+    ":(exclude,glob)**/.env", ":(exclude,glob)**/.env.*", ":(exclude,glob)**/*.key", ":(exclude,glob)**/*.pem",
+    ":(exclude,glob)**/*.p12", ":(exclude,glob)**/*.pfx", ":(exclude,glob)**/id_rsa*", ":(exclude,glob)**/id_ed25519*",
+    ":(exclude,glob)**/id_ecdsa*", ":(exclude,glob)**/credentials*", ":(exclude,glob)**/secret*"]
 
 
 def ignorados(ruta, limite=500):

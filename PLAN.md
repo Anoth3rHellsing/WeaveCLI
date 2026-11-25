@@ -173,6 +173,24 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
 - Probado con una tarea real (t3, Sonnet 5.5, 0.06 USD): el CSV generado
   llegó a `main`.
 
+### 24-11-2026, cliente con el diseño TUI del usuario
+
+- La interfaz es ahora el diseño del usuario («WEAVE ASCII TUI», artifact
+  9CmDdbp2fJTPPmFsRwnw9L) conectado a datos reales. Tareas en la barra
+  lateral, con mini-olas. CODE y CHAT son dos vistas de la misma tarea. El
+  EDITOR muestra el último archivo que cambió en la rama, la SALIDA los
+  eventos y el ESTADO el modelo, el diff, los tests y el coste. El color
+  depende del estado: naranja Claude, azul DeepSeek, verde lista y rojo error
+  o parada.
+- Lo que el diseño traía y no se conectó: el conflicto Claude contra DeepSeek
+  (el debate sigue aparcado) y las barras de carga por modelo (no hay dato
+  real; se muestra qué modelo trabaja).
+- Bugs encontrados al conectarla y arreglados: el guardado metía
+  `__pycache__` (y metería un `.env`) si el repo no tenía `.gitignore`;
+  el editor quedaba vacío tras guardar la vuelta; la `m` chocaba entre
+  merge y code/chat; el `#` de la URL no abría la tarea. Las carpetas que
+  la terminal de Hermes deja en uso se reintentan borrar solas durante 15 min.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.
@@ -252,7 +270,9 @@ ponytail en DeepSeek ni en Hermes; esta sería la primera.
 
 - [ ] Panel local que lee `data/weave.db`: gasto en vivo, proyectos, progreso,
       cola y tablero.
-- [ ] Fondo de caracteres en canvas que reacciona al mouse.
+- [x] Fondo de caracteres en canvas que reacciona al mouse. Hecho con el diseño
+      del usuario («WEAVE ASCII TUI»), ya conectado al cliente: océano ASCII que
+      cambia de color y oleaje según el estado de la tarea.
 - [ ] Progreso calculado sobre tareas verificadas por tests, no sobre lo que
       el agente dice haber terminado.
 - [ ] Tutorial guiado de "crea tu primer proyecto" con el coste visible.
