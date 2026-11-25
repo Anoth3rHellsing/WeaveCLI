@@ -8,6 +8,7 @@ import json
 import os
 import sqlite3
 import sys
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -163,6 +164,26 @@ def cmd_reclasificar(con, proyecto, clase):
     return 0
 
 
+def cmd_reiniciar(puerto):
+    """Pide al cliente en marcha que se reinicie; si no hay ninguno, lo arranca."""
+    req = urllib.request.Request(f"http://127.0.0.1:{puerto}/api/reiniciar", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json", "X-Weave": "1"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            print(f"Weave se reinicia ({json.loads(r.read()).get('como')}).")
+            return 0
+    except urllib.error.HTTPError as e:
+        try:
+            print("No se reinició: " + json.loads(e.read()).get("error", f"HTTP {e.code}"))
+        except ValueError:
+            print(f"No se reinició: HTTP {e.code}")
+        return 1
+    except OSError:
+        from weave import reinicio
+        print(f"No había un cliente abierto: lo arranco ({reinicio.lanzar_nuevo(puerto)}).")
+        return 0
+
+
 def cmd_saldo(con):
     clave = clave_deepseek()
     if not clave:
@@ -259,6 +280,10 @@ def main(argv=None):
     pn.add_argument("--puerto", type=int, default=8765)
     pn.add_argument("--peliculas", default=None,
                     help="carpeta con un subdirectorio por proyecto que tenga dist/pelicula.html")
+    pn.add_argument("--esperar", type=float, default=0, metavar="S",
+                    help="si el puerto está ocupado, reintentar hasta S segundos (al reiniciar)")
+    rn = sub.add_parser("reiniciar", help="reinicia el cliente (carga el código nuevo); nunca con tareas trabajando")
+    rn.add_argument("--puerto", type=int, default=8765)
     ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
     ap.add_argument("--puerto", type=int, default=8765)
     a = p.parse_args(argv)
@@ -270,7 +295,9 @@ def main(argv=None):
         return app.abrir(a.puerto)
     if a.cmd == "panel":
         from weave import panel
-        return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS)
+        return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS, esperar=a.esperar)
+    if a.cmd == "reiniciar":
+        return cmd_reiniciar(a.puerto)
     aviso = aviso_precios(_precios.leer())
     if aviso:
         print(aviso + "\n")

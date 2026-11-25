@@ -16,6 +16,11 @@
 Al iniciar sesión en Windows arrancan solos el gateway y el cliente. Con
 `-SinArranque` no arranca nada solo.
 
+**Automejora:** desde «◆ weave», Weave se mejora a sí mismo con tareas en su
+propio repo (por eso la carpeta tiene que ser un repo git; el instalador lo
+comprueba). Tras fusionar una mejora, el botón «reiniciar weave» (o
+`weave reiniciar`) carga el código nuevo. Nunca reinicia con tareas trabajando.
+
 ## Qué instala
 
 | Qué | Dónde |

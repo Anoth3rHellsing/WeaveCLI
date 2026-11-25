@@ -44,6 +44,7 @@ from weave import precios as _precios
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import registro as _registro
+from weave import reinicio as _reinicio
 from weave import tareas as _tareas
 from weave import visor as _visor
 
@@ -493,6 +494,23 @@ class Manejador(BaseHTTPRequestHandler):
         borradas, fallidas = _ramas.barrer(p["ruta"])
         return self._json(200, {"borradas": borradas, "fallidas": fallidas})
 
+    # ---------- reinicio (p. ej. tras fusionar una mejora del núcleo) ----------
+    def api_reiniciar(self, con, url, _):
+        """Lanza un cliente nuevo y apaga este. Nunca con tareas trabajando: se cortarían."""
+        filas = con.execute("SELECT id FROM tareas WHERE estado IN ('preparando', 'trabajando')").fetchall()
+        vivas = [f["id"] for f in filas] + [t for t in list(self.ejecutor.hilos) if self.ejecutor.trabajando(t)]
+        if vivas:
+            raise ErrorUsuario("Hay tareas trabajando (" + ", ".join(f"#{t}" for t in sorted(set(vivas))) +
+                               "): reiniciar las cortaría. Espera a que acaben o páralas.")
+        como = _reinicio.lanzar_nuevo(self.server.server_address[1])
+        self._json(200, {"ok": True, "como": como})
+        self._apagar_luego()
+
+    def _apagar_luego(self, espera=0.8):
+        """Apaga este servidor en otro hilo, después de contestar."""
+        srv = self.server
+        threading.Thread(target=lambda: (time.sleep(espera), srv.shutdown()), daemon=True).start()
+
     # ---------- weave: automejora (núcleo y módulos) ----------
     def _proyecto_nucleo(self, con):
         for p in _tareas.proyectos(con):
@@ -703,6 +721,7 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
     ("POST", r"/api/paquete", "api_paquete"),
+    ("POST", r"/api/reiniciar", "api_reiniciar"),
     ("GET", r"/api/weave", "api_weave"),
     ("POST", r"/api/weave/nucleo", "api_weave_nucleo"),
     ("GET", r"/api/modulos", "api_modulos"),
@@ -815,18 +834,28 @@ class Servidor(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
-    try:  # primero el puerto: si ya hay un cliente abierto, este no toca nada
-        srv = Servidor(("127.0.0.1", puerto), Manejador)
-    except OSError:
+def enlazar(puerto, esperar=0, manejador=None):
+    """El servidor en ese puerto, reintentando hasta `esperar` segundos (un reinicio: el
+    cliente viejo aún lo está soltando). None si sigue ocupado."""
+    fin = time.monotonic() + max(0, esperar)
+    while True:
+        try:
+            return Servidor(("127.0.0.1", puerto), manejador or Manejador)
+        except OSError:
+            if time.monotonic() >= fin:
+                return None
+            time.sleep(0.5)
+
+
+def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
+    srv = enlazar(puerto, esperar)  # primero el puerto: si ya hay un cliente abierto, este no toca nada
+    if srv is None:
         print(f"Weave ya está abierto en http://127.0.0.1:{puerto} (u otro programa usa el puerto).")
         return 3
     Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
-    try:  # módulos y visor, en otro origen
-        contenido = Servidor(("127.0.0.1", puerto + 1), ManejadorContenido)
-    except OSError:
-        contenido = None
+    contenido = enlazar(puerto + 1, min(esperar, 10), ManejadorContenido)  # módulos y visor, en otro origen
+    if contenido is None:
         print(f"Aviso: el puerto {puerto + 1} está ocupado; los módulos y el visor de webs no estarán.")
     if contenido:
         ManejadorContenido.puerto_principal = puerto
@@ -855,3 +884,6 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
         pass
     finally:
         srv.server_close()
+        if contenido:  # suelta también el segundo puerto, para el cliente que viene detrás
+            contenido.shutdown()
+            contenido.server_close()

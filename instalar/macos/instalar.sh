@@ -116,6 +116,16 @@ else
   aviso "Algunos tests fallan en este equipo: mira /tmp/weave-tests.log. Sigo con la instalación."
 fi
 
+# ---------------------------------------------------------------- automejora
+paso "Automejora (weave mejora su propio núcleo)"
+# Las mejoras del núcleo son tareas en este mismo repo: rama, tests y merge. Sin git no hay ramas.
+if [ -d "$WEAVE_DIR/.git" ]; then
+  ok "repo git en $WEAVE_DIR: las mejoras del núcleo van en ramas y entran con tu merge"
+  ok "tras fusionar una mejora del núcleo: botón «reiniciar weave» en el panel, o: weave reiniciar"
+else
+  aviso "$WEAVE_DIR no es un repo git (¿copiado sin .git?). Funciona todo menos «mejorar el núcleo»: git init, git add -A y git commit lo arreglan."
+fi
+
 # ---------------------------------------------------------------- ventana propia
 paso "Ventana propia de Weave (pywebview)"
 # Entorno virtual propio: pywebview no toca el Python del sistema. Versión fija, la probada en Windows.
@@ -174,7 +184,7 @@ EOF
 <dict>
   <key>Label</key><string>$ETIQUETA</string>
   <key>ProgramArguments</key>
-  <array><string>$PY</string><string>-m</string><string>weave</string><string>panel</string><string>--puerto</string><string>$PUERTO</string></array>
+  <array><string>$PY</string><string>-m</string><string>weave</string><string>panel</string><string>--puerto</string><string>$PUERTO</string><string>--esperar</string><string>20</string></array>
   <key>WorkingDirectory</key><string>$WEAVE_DIR</string>
   <key>EnvironmentVariables</key><dict><key>WEAVE_HERMES</key><string>$HERMES</string><key>PATH</key><string>$BIN:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
   <key>RunAtLoad</key><true/>

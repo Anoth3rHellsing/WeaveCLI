@@ -71,6 +71,7 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Módulos (pestañas que programan los agentes): proyecto aparte `Weave-modulos` junto a esta carpeta (`WEAVE_MODULOS` lo cambia); el contrato está en su `README.md` (lo genera `weave/modulos.py`). Se piden con `/modulo` o `[+ módulo]`: entrevista con un modelo barato, especificación aprobada y tarea normal. El backend de un módulo solo corre aprobado por hash. Módulos y visor de webs (`w`) se sirven en el puerto del cliente + 1 (otro origen).
 - Ventana propia: `weave app` (pywebview, única dependencia fuera de la librería estándar, aprobada; vive en `%USERPROFILE%\.weave\venv`). Sin ella, abre el navegador.
 - Recargar el plugin tras cambiar su código: `hermes gateway restart`
+- Recargar el cliente tras cambiar su código (.py): `weave reiniciar` (se niega si hay tareas trabajando)
 - Instalar en Windows: doble clic en `instalar\windows\instalar.cmd` (`instalar.ps1 -Simular` para ver qué haría). Deja gateway y cliente arrancando con Windows; los lanzadores van en `%USERPROFILE%\.weave`, no en AppData (la app MSIX desvía esas carpetas).
 - Instalar en macOS: `bash instalar/macos/instalar.sh` (`--simular` para ver qué haría)
 - Pruebas con Hermes en `-z` (aprueba todo solo): siempre en un clon del repo, nunca en `E:\Weave`. Nunca con DeepSeek en un proyecto `.weave-sensible`.

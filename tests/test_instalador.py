@@ -54,7 +54,7 @@ class TestInstalador(unittest.TestCase):
         r, creado = self.correr(INSTALAR, "--simular", "--si", so="Darwin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for paso in ("Plugin de Weave en Hermes", "Comando «weave»", "Weave.command", "LaunchAgent",
-                     "pip install pywebview==6.2.1",
+                     "pip install pywebview==6.2.1", "Automejora",
                      "com.weave.panel.plist", "simulación: no se cambió nada"):
             with self.subTest(paso=paso):
                 self.assertIn(paso, r.stdout)

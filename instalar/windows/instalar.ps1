@@ -160,6 +160,20 @@ else {
   if ($codigo -eq 0) { Ok "en verde ($ran)" } else { Aviso "Algunos tests fallan en este equipo: mira $Casa\tests.log. Sigo con la instalación." }
 }
 
+# ---------------------------------------------------------------- automejora
+Paso 'Automejora (weave mejora su propio núcleo)'
+# Las mejoras del núcleo son tareas en este mismo repo: rama, tests y merge. Sin git no hay ramas.
+if (Test-Path (Join-Path $WeaveDir '.git')) {
+  $rama = Nativo git -C $WeaveDir rev-parse --abbrev-ref HEAD
+  $sucio = Nativo git -C $WeaveDir status --porcelain --untracked-files=no
+  Ok "repo git en $WeaveDir (rama $rama): las mejoras del núcleo van en ramas y entran con tu merge"
+  if ($sucio) { Aviso 'Hay cambios sin commit en el repo de Weave: un merge que toque esos archivos fallará hasta que los guardes.' }
+  Ok 'tras fusionar una mejora del núcleo: botón «reiniciar weave» en el panel, o `weave reiniciar`'
+}
+else {
+  Aviso "$WeaveDir no es un repo git (¿copiado sin la carpeta .git?). Funciona todo menos «mejorar el núcleo». Para tenerlo: git init, git add -A y git commit en esa carpeta."
+}
+
 # ---------------------------------------------------------------- ventana propia
 Paso 'Ventana propia de Weave (pywebview)'
 # Entorno virtual propio: pywebview no toca el Python del sistema. Versión fija, la probada.
@@ -251,7 +265,8 @@ End If
 Set sh = CreateObject("WScript.Shell")
 ' Primero el gateway de Hermes (no hace nada si ya está en marcha): las tareas corren dentro de él.
 If fso.FileExists("$Hermes") Then sh.Run "$q$Hermes$q gateway ensure --timeout 30", 0, True
-orden = "cmd /c cd /d $q$WeaveDir$q && $q$Py$q -X utf8 -u -m weave panel --puerto $Puerto >> $q" & reg & "$q 2>&1"
+' --esperar: tras un reinicio, el cliente viejo tarda un momento en soltar el puerto.
+orden = "cmd /c cd /d $q$WeaveDir$q && $q$Py$q -X utf8 -u -m weave panel --puerto $Puerto --esperar 20 >> $q" & reg & "$q 2>&1"
 WScript.Quit sh.Run(orden, 0, True)
 "@ $Utf16
 Escribir $abrirVbs @"
@@ -325,7 +340,8 @@ else {
     try {
       $accion = New-ScheduledTaskAction -Execute "$env:WINDIR\System32\wscript.exe" -Argument ('//B //Nologo "' + $panelVbs + '"') -WorkingDirectory $WeaveDir
       $disparo = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-      $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+      # Queue: al reiniciar (automejora), el cliente nuevo se encola y arranca cuando el viejo termina.
+      $ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances Queue
       $quien = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
       Register-ScheduledTask -TaskName $Tarea -Action $accion -Trigger $disparo -Settings $ajustes -Principal $quien `
         -Description 'Arranca el cliente de Weave (http://127.0.0.1) al iniciar sesión.' -Force -ErrorAction Stop | Out-Null

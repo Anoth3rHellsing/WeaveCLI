@@ -805,8 +805,8 @@ async function accion(k){
    toast(`fusionada en ${tt.base}`+(r.rama_borrada?' · rama borrada':` · rama ${tt.rama} conservada`)+(r.restos.length?' · su carpeta se borrará sola en unos minutos':''),6000);S.verDiff=false;await refrescar(true);
    if(esDeModulos(tt))await trasFusionModulos();
    if(S.weave&&tt.proyecto_id===S.weave.nucleo){
-    const x=await modal('NÚCLEO ACTUALIZADO',`<div style="margin-top:8px;white-space:pre-wrap">weave ya tiene el cambio en main.\n\nlo de la interfaz (panel.html) se ve al recargar el panel. lo del servidor (archivos .py) necesita reiniciar weave: cierra la ventana y ábrela con el acceso «Weave», o reinicia la tarea programada «Weave panel».</div>`,[['r','recargar el panel ahora'],['esc','luego']]);
-    if(x==='r')location.reload()}}
+    const x=await modal('NÚCLEO ACTUALIZADO',`<div style="margin-top:8px;white-space:pre-wrap">weave ya tiene el cambio en main.\n\nlo de la interfaz (panel.html) se ve al recargar el panel. lo del servidor (archivos .py) se carga al reiniciar weave: tarda unos segundos y no se puede con tareas trabajando.</div>`,[['r','reiniciar weave ahora'],['p','solo recargar el panel'],['esc','luego']]);
+    if(x==='r')await reiniciarWeave();else if(x==='p')location.reload()}}
   else if(k==='x'){if(!await confirmar('DESCARTAR','¿descartar la tarea? se borran su rama y su carpeta; main no cambia.'))return;const r=await api('POST',`/api/tareas/${tt.id}/descartar`);toast('descartada'+(r.restos.length?' · quedó una carpeta en uso':''),5000);await refrescar(true)}
  }catch(e){toast('⚠ '+e.message,8000)}finally{ocupado=false}
 }
@@ -1255,8 +1255,20 @@ ${obra.length?`<div class="grp">-- en obra ----------------</div><div class="wob
 $('wmc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
  if(b.dataset.w)accionWeave(b.dataset.w);else if(b.dataset.wm){WV.modo=b.dataset.wm;guardarModo();show()}else if(b.dataset.t)abrir(+b.dataset.t)});
 
+/* ---------- reiniciar weave: carga el código nuevo del servidor (automejora) ---------- */
+async function reiniciarWeave(){
+ try{const r=await api('POST','/api/reiniciar',{});toast(`reiniciando weave (${r.como})…`,60000)}
+ catch(e){return toast('⚠ '+e.message,9000)}
+ await sleep(2500);  // el viejo tarda ~1 s en soltar el puerto
+ for(let i=0;i<90;i++){
+  try{const r=await fetch('/api/modelos',{cache:'no-store'});if(r.ok){location.reload();return}}catch(e){}
+  await sleep(1000);
+ }
+ toast('weave no volvió en minuto y medio: ábrelo con el acceso «Weave» o `weave panel`',12000);
+}
+
 /* ---------- prompt ---------- */
-const CMD={'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
 async function enviar(v){
  if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
  const tt=S.vista==='sesion'?S.t:null;

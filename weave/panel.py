@@ -142,6 +142,6 @@ def escribir_paquete(datos, dir_bugs=DIR_BUGS, ahora=None):
     return ruta
 
 
-def servir(puerto=8765, dir_peliculas=DIR_PELICULAS):
+def servir(puerto=8765, dir_peliculas=DIR_PELICULAS, esperar=0):
     from weave import servidor
-    return servidor.servir(puerto, dir_peliculas)
+    return servidor.servir(puerto, dir_peliculas, esperar=esperar)

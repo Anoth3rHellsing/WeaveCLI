@@ -290,6 +290,22 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
 
+### 25-11-2026, Weave se reinicia solo tras una mejora del núcleo
+
+- [x] Reinicio seguro: `POST /api/reiniciar`, `weave reiniciar`, `/reiniciar` y
+  el botón «reiniciar weave» que sale al fusionar una mejora del núcleo.
+  - **Nunca con tareas trabajando** (las cortaría): se niega y dice cuáles son.
+  - El cliente viejo lanza el nuevo (`weave/reinicio.py`) y se apaga; el panel
+    espera y se recarga solo.
+  - En Windows, la tarea programada «Weave panel» pasa a modo cola (`Queue`):
+    el cliente nuevo arranca cuando el viejo termina y sigue colgando del
+    Programador de tareas.
+  - En macOS se usa `launchctl kickstart -k`; sin LaunchAgent, un proceso suelto.
+  - `weave panel --esperar S` reintenta el puerto hasta S segundos. Los
+    lanzadores pasan `--esperar 20`.
+- [x] Los instaladores comprueban que Weave sea un repo git (sin eso no hay
+  «mejorar el núcleo») y avisan si `main` tiene cambios sin commit.
+
 ### 25-11-2026, ramas sin artefactos y commits que dicen qué cambió
 
 - [x] Al guardar la rama, Weave ya no mete **intermedios de compilación**:
