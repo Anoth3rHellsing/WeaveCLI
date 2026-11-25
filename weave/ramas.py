@@ -23,11 +23,23 @@ class ErrorGit(RuntimeError):
     pass
 
 
+def _orden_corta(args, largo=70):
+    """La orden de git para un mensaje de error: sin las decenas de exclusiones de `add`."""
+    texto = " ".join(str(a) for a in args[:4])
+    if len(args) > 4 or len(texto) > largo:
+        texto = texto[:largo].rstrip() + " …"
+    return texto
+
+
 def git(*args, cwd, check=True, timeout=120):
+    # GIT_OPTIONAL_LOCKS=0: las lecturas (status, diff) no toman index.lock. El panel las
+    # lanza cada segundo; un candado suyo huérfano impediría guardar la rama. add y commit
+    # siguen tomando el suyo, que es obligatorio.
     r = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", timeout=timeout)
+                       encoding="utf-8", errors="replace", timeout=timeout,
+                       env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
     if check and r.returncode != 0:
-        raise ErrorGit(f"git {' '.join(args)}: {(r.stderr or r.stdout).strip()}")
+        raise ErrorGit(f"git {_orden_corta(args)}: {(r.stderr or r.stdout).strip()}")
     return r
 
 
@@ -198,11 +210,61 @@ def crear(repo, tarea_id, base=None):
     return ruta, rama, base
 
 
-def guardar(ruta, mensaje, autor=None, incluir_ignorados=True):
+EDAD_CANDADO = 30    # s: un index.lock más viejo es de un git que murió
+ESPERA_CANDADO = 10  # s que se espera a uno reciente (otro git trabajando de verdad)
+
+
+def candado_viejo(ruta, edad=None, espera=None):
+    """Quita el index.lock del worktree si es de un git que murió.
+
+    Un git que muere a medias deja `index.lock` y desde entonces ningún `git add` funciona
+    (caso real: la tarea 8 perdió tres vueltas así). Si tiene más de `edad` segundos se
+    borra y se devuelve un aviso para el usuario. Si es reciente, se espera hasta `espera`
+    segundos a que su dueño termine. Devuelve None si no había candado; ErrorGit si sigue ahí."""
+    edad = EDAD_CANDADO if edad is None else edad
+    espera = ESPERA_CANDADO if espera is None else espera
+    candado = Path(git("rev-parse", "--absolute-git-dir", cwd=ruta).stdout.strip()) / "index.lock"
+    fin = time.monotonic() + espera
+    while True:
+        try:
+            mtime = candado.stat().st_mtime
+        except FileNotFoundError:
+            return None
+        if time.time() - mtime > edad:
+            hora = time.strftime("%H:%M:%S", time.localtime(mtime))
+            try:
+                candado.unlink()
+            except FileNotFoundError:
+                return None
+            except OSError as e:  # en Windows no se puede borrar si un git vivo lo tiene abierto
+                raise ErrorGit(f"El candado de git ({candado}) está en uso por otro programa: {e}")
+            return f"Había un candado de git viejo (index.lock de las {hora}) que impedía guardar; lo quité."
+        if time.monotonic() >= fin:
+            raise ErrorGit("Otro git está usando esta rama ahora mismo (index.lock reciente). Prueba de nuevo "
+                           "en unos segundos.")
+        time.sleep(0.25)
+
+
+def guardar(ruta, mensaje, autor=None, incluir_ignorados=True, avisos=None):
     """Commit de TODO lo que cambió en el worktree, también lo que git ignora
     (builds, ejecutables…) salvo cachés, secretos e intermedios de compilación: todo
     lo que hace una tarea tiene que poder llegar a main con el merge. Devuelve el
-    hash o None si no hubo cambios."""
+    hash o None si no hubo cambios.
+
+    Si un index.lock huérfano lo impide, lo quita y reintenta una vez; el aviso para el
+    usuario se añade a la lista `avisos` si se pasa."""
+    try:
+        return _guardar(ruta, mensaje, autor, incluir_ignorados)
+    except ErrorGit as e:
+        if "index.lock" not in str(e):
+            raise
+    aviso = candado_viejo(ruta)
+    if aviso and avisos is not None:
+        avisos.append(aviso)
+    return _guardar(ruta, mensaje, autor, incluir_ignorados)
+
+
+def _guardar(ruta, mensaje, autor, incluir_ignorados):
     # -A, pero nunca cachés ni secretos AUNQUE no estén en .gitignore (un repo sin
     # .gitignore metería __pycache__ o un .env en main)
     git("add", "-A", "--", ".", *EXCLUSIONES_ADD, cwd=ruta)

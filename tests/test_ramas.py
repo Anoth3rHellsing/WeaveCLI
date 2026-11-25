@@ -1,9 +1,13 @@
 """Ramas paralelas con git worktree, sobre un repo temporal."""
 
+import os
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from weave import proyecto, ramas
 
@@ -52,6 +56,52 @@ class TestRamas(unittest.TestCase):
                 self.assertIn("modelos/coche.obj", en_rama)  # .obj puede ser un modelo 3D
                 self.assertEqual({x for x in en_rama if x.startswith("build/") or x.endswith(".o")}, set())
                 ramas.descartar(self.repo, ruta, rama)
+
+    def _candado(self, ruta, hace=0):
+        """Un index.lock huérfano en el worktree, como el que deja un git que muere a medias."""
+        c = Path(ramas.git("rev-parse", "--absolute-git-dir", cwd=ruta).stdout.strip()) / "index.lock"
+        c.write_bytes(b"")
+        if hace:
+            os.utime(c, (time.time() - hace, time.time() - hace))
+        return c
+
+    def test_guardar_quita_un_candado_viejo(self):
+        # Caso real (tarea 8): un index.lock de hacía una hora tumbó tres vueltas seguidas.
+        ruta, rama, base = ramas.crear(self.repo, 30)
+        (ruta / "nuevo.py").write_text("x = 1\n", encoding="utf-8")
+        c = self._candado(ruta, hace=3600)
+        with self.assertRaises(ramas.ErrorGit):  # así fallaba antes
+            ramas._guardar(ruta, "sin recuperar", None, True)
+        avisos = []
+        self.assertTrue(ramas.guardar(ruta, "con candado", avisos=avisos))
+        self.assertFalse(c.exists())
+        self.assertIn("candado de git viejo", avisos[0])
+        self.assertIn("nuevo.py", ramas.git("ls-tree", "-r", "--name-only", rama, cwd=self.repo).stdout)
+        ramas.descartar(self.repo, ruta, rama)
+
+    def test_candado_reciente_se_espera_y_no_se_borra(self):
+        ruta, rama, base = ramas.crear(self.repo, 31)
+        (ruta / "nuevo.py").write_text("x = 1\n", encoding="utf-8")
+        c = self._candado(ruta)  # recién creado: puede ser de un git que sigue trabajando
+        with mock.patch.object(ramas, "ESPERA_CANDADO", 0.6), self.assertRaises(ramas.ErrorGit) as e:
+            ramas.guardar(ruta, "ocupado")
+        self.assertIn("Otro git", str(e.exception))
+        self.assertTrue(c.exists())  # no se toca
+        threading.Timer(0.7, c.unlink).start()  # su dueño termina
+        avisos = []
+        self.assertTrue(ramas.guardar(ruta, "tras esperar", avisos=avisos))
+        self.assertEqual(avisos, [])
+        ramas.descartar(self.repo, ruta, rama)
+
+    def test_lecturas_sin_candado_y_error_corto(self):
+        with mock.patch.object(ramas.subprocess, "run", wraps=ramas.subprocess.run) as run:
+            ramas.git("status", "--porcelain", cwd=self.repo)
+        self.assertEqual(run.call_args.kwargs["env"]["GIT_OPTIONAL_LOCKS"], "0")
+        with self.assertRaises(ramas.ErrorGit) as e:
+            ramas.git("add", "-A", "--", "no-existe", *ramas.EXCLUSIONES_ADD, cwd=self.repo)
+        mensaje = str(e.exception)
+        self.assertTrue(mensaje.startswith("git add -A -- no-existe …: "), mensaje)
+        self.assertNotIn("exclude", mensaje.split(": ", 1)[0])
 
     def test_intermedio(self):
         for rel, es in (("build/App/PYZ-00.pyz", True), ("build/x/xref-x.html", True), ("a/CMakeFiles/b.c", True),
