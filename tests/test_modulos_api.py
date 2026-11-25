@@ -200,6 +200,49 @@ class TestModulosAPI(unittest.TestCase):
         p = next(x for x in proys if x["id"] == r["id"])
         self.assertEqual(p["comando_tests"], servidor.COMANDO_TESTS_NUCLEO)
 
+    def test_4a_cuerpos_grandes_y_guardados_a_la_vez(self):
+        # Caso real: el módulo MT5 subía trozos de 3 MB (4 MB en base64) y el tope general de
+        # 1,2 MB cortaba la conexión a media subida: el panel solo veía «Failed to fetch».
+        self.preparar()
+        escribir_modulo(self.mods.ruta, "subidas", backend="def manejar(p):\n    return {'n': len(p['cuerpo']['datos_b64'])}\n")
+        _, info, _ = self.pedir("GET", "/api/modulos/subidas/backend")
+        self.pedir("POST", "/api/modulos/subidas/aprobar", {"hash": info["hash"]})
+        trozo = "A" * (4 * 1024 * 1024)  # 3 MB de archivo, en base64
+        st, r, _ = self.pedir("POST", "/api/modulos/subidas/b/subir", {"datos_b64": trozo})
+        self.assertEqual((st, r), (200, {"n": len(trozo)}))
+        # pasarse del tope da un 400 que se puede leer, no una conexión cortada
+        st, r, _ = self.pedir("POST", "/api/modulos/subidas/b/subir", {"datos_b64": "A" * (9 * 1024 * 1024)})
+        self.assertEqual(st, 400)
+        self.assertIn("el máximo aquí es 8.0 MB", r["error"])
+        st, r, _ = self.pedir("POST", "/api/modulos/subidas/datos", {"datos": "A" * (2 * 1024 * 1024)})
+        self.assertEqual(st, 400)  # el resto de rutas siguen con su tope pequeño
+        self.assertIn("1.1 MB", r["error"])
+        # guardados simultáneos de los datos de un módulo: antes se pisaban el temporal
+        errores = []
+
+        def guardar(i):
+            st, r, _ = self.pedir("POST", "/api/modulos/subidas/datos", {"datos": {"i": i, "relleno": "x" * 20000}})
+            if st != 200:
+                errores.append((st, r))
+
+        hilos = [threading.Thread(target=guardar, args=(i,)) for i in range(16)]
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join()
+        self.assertEqual(errores, [])
+        _, r, _ = self.pedir("GET", "/api/modulos/subidas/datos")
+        self.assertIn(r["datos"]["i"], range(16))
+        self.assertEqual(list(self.mods.datos.glob("*.tmp")), [])
+
+    def test_4c_un_fallo_interno_se_cuenta(self):
+        from unittest import mock
+        with mock.patch.object(self.mods, "leer_datos", side_effect=RuntimeError("algo raro")), \
+                mock.patch.object(servidor.traceback, "print_exc"):
+            st, r, _ = self.pedir("GET", "/api/modulos/uno/datos")
+        self.assertEqual(st, 500)
+        self.assertIn("RuntimeError: algo raro", r["error"])
+
     def test_4b_gasto_por_dia(self):
         st, r, _ = self.pedir("GET", "/api/gasto?dias=3")
         self.assertEqual(st, 200, r)

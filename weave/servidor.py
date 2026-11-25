@@ -32,6 +32,7 @@ import socket
 import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -51,6 +52,8 @@ from weave import visor as _visor
 ESFUERZOS = ["none", "low", "medium", "high", "max"]
 MAX_DIFF = 300_000
 MAX_CUERPO = 1_200_000  # los datos de un módulo llegan a 1 MB
+MAX_CUERPO_BACKEND = 8 * 1024 * 1024  # una llamada al backend de un módulo: un trozo de archivo de ~5 MB en base64
+MAX_DESCARTE = 64 * 1024 * 1024       # hasta aquí se lee una petición rechazada, para poder contestarla
 COMANDO_TESTS_NUCLEO = "python -m unittest discover -s tests -t ."
 DIR_CAPTURAS = _panel.RAIZ / "data" / "capturas"
 TIPOS = {".html": "text/html", ".htm": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
@@ -194,10 +197,22 @@ class Manejador(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         return host in ("127.0.0.1", "localhost", "::1")
 
-    def _cuerpo(self):
+    def _cuerpo(self, maximo=MAX_CUERPO):
         largo = int(self.headers.get("Content-Length") or 0)
-        if largo > MAX_CUERPO:
-            raise ErrorUsuario("demasiado grande")
+        if largo > maximo:
+            # Hay que leer lo que el cliente está mandando antes de contestar: si no, la conexión
+            # se corta a media subida y el navegador solo ve «Failed to fetch», sin el motivo.
+            queda = largo
+            if largo > MAX_DESCARTE:
+                self.close_connection = True
+                queda = 0
+            while queda > 0:
+                trozo = self.rfile.read(min(queda, 1 << 16))
+                if not trozo:
+                    break
+                queda -= len(trozo)
+            raise ErrorUsuario(f"La petición pesa {largo / 1048576:.1f} MB y el máximo aquí es "
+                               f"{maximo / 1048576:.1f} MB.")
         crudo = self.rfile.read(largo)  # se lee siempre: si no, Windows corta la conexión al rechazar
         if self.headers.get("X-Weave") != "1":
             raise PermissionError("falta la cabecera X-Weave")
@@ -232,7 +247,9 @@ class Manejador(BaseHTTPRequestHandler):
             if not r:
                 continue
             try:
-                cuerpo = self._cuerpo() if metodo != "GET" else None
+                # el backend de un módulo recibe archivos por trozos: su tope es mayor
+                maximo = MAX_CUERPO_BACKEND if nombre == "api_modulo_b" else MAX_CUERPO
+                cuerpo = self._cuerpo(maximo) if metodo != "GET" else None
                 con = _tareas.conectar(self.ruta_db)
                 try:
                     return getattr(self, nombre)(con, url, cuerpo, *r.groups())
@@ -242,6 +259,13 @@ class Manejador(BaseHTTPRequestHandler):
                 return self._json(403, {"error": str(e)})
             except (ErrorUsuario, ValueError, _ramas.ErrorGit) as e:
                 return self._json(400, {"error": str(e)})
+            except ConnectionError:
+                raise  # el cliente se fue: no hay a quién contestar
+            except Exception as e:
+                # Un fallo inesperado contesta con su motivo: cortar la conexión dejaba al panel
+                # con un «Failed to fetch» que no decía nada.
+                traceback.print_exc()
+                return self._json(500, {"error": f"Fallo interno de Weave ({type(e).__name__}: {e})."})
         return self._texto(404, "No encontrado.")
 
     # ---------- páginas ----------

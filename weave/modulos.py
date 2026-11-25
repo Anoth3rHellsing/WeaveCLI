@@ -24,6 +24,8 @@ import json
 import os
 import re
 import threading
+import time
+import uuid
 from pathlib import Path
 
 from weave import ramas as _ramas
@@ -109,6 +111,11 @@ Corre dentro del cliente de Weave con los permisos del usuario. Por eso **no cor
 hasta que el usuario lo aprueba**, y cada cambio de `backend.py` vuelve a pedir
 aprobación. Nada de red salvo que la especificación lo pida; nada de borrar ni
 escribir fuera de `datos_dir`.
+
+Tamaños: el cuerpo de una llamada a `weave.backend` es JSON de **hasta 8 MB**. Los
+archivos se mandan en base64 (que ocupa un tercio más): súbelos por trozos de 4 MB
+como mucho, una llamada por trozo. Una petición mayor se rechaza con un error 400
+que dice el tamaño y el máximo.
 
 ## Tests
 
@@ -244,6 +251,7 @@ class Modulos:
 
     _cache = {}  # ruta de backend.py -> (hash, módulo cargado): compartido por todo el proceso
     _cerrojo = threading.Lock()
+    _cerrojo_datos = threading.Lock()
 
     def __init__(self, ruta=None, datos=None):
         self.ruta = Path(ruta or RUTA_DEFECTO)
@@ -397,9 +405,23 @@ class Modulos:
         if len(texto.encode("utf-8")) > MAX_DATOS:
             raise ErrorModulo("Los datos del módulo pasan de 1 MB.")
         self.datos.mkdir(parents=True, exist_ok=True)
-        tmp = self.datos / f"{mid}.json.tmp"
-        tmp.write_text(texto, encoding="utf-8")
-        os.replace(tmp, self.datos / f"{mid}.json")
+        # Un temporal por escritura y de una en una: con un nombre fijo, dos guardados a la vez
+        # (el módulo guarda sus ajustes al cargar y al cambiar algo) se pisaban el temporal y
+        # el segundo fallaba con FileNotFoundError.
+        tmp = self.datos / f"{mid}.{uuid.uuid4().hex[:8]}.tmp"
+        with self._cerrojo_datos:
+            try:
+                tmp.write_text(texto, encoding="utf-8")
+                for intento in range(10):
+                    try:
+                        os.replace(tmp, self.datos / f"{mid}.json")
+                        break
+                    except PermissionError:  # Windows: alguien lo está leyendo ahora mismo
+                        if intento == 9:
+                            raise
+                        time.sleep(0.05)
+            finally:
+                tmp.unlink(missing_ok=True)
 
 
 def define_manejar(codigo):
