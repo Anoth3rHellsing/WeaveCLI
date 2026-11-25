@@ -489,6 +489,28 @@ Abrir esta carpeta con Claude Code y pedir:
 
 ## Notas
 
+### 25-11-2026, Antigravity y Gemini 4 Hydrogen (investigación)
+
+Informe completo en `docs/antigravity-gemini.md`.
+
+- **No se conecta Antigravity a Weave con la suscripción.**
+  - La sección 6 de sus términos y su FAQ prohíben que software de terceros
+    use el login de Antigravity, también envolviendo `agy -p`, `agentapi` o un
+    MCP de la comunidad.
+  - El riesgo es la suspensión de la cuenta de Google.
+  - La vía admitida es una clave de la Gemini API.
+- **Hydrogen** (`gemini-4-hydrogen`) por API: 1,50 / 7,50 USD por 1M (de pago);
+  el nivel gratuito usa los datos para entrenar.
+- **Prioridad del usuario**: Hydrogen para tareas sencillas y, sobre todo,
+  **investigación web con Google**.
+  - La búsqueda de Google solo existe en el nivel de pago: 5.000 búsquedas al mes
+    incluidas y después 14 USD por 1.000.
+  - Obliga a mostrar los resultados con sus sugerencias de búsqueda.
+  - Hermes no la activa, así que Weave tendría que llamar él mismo a la API.
+- **Pendiente** (fase 3 o posterior, decide el usuario): clave con facturación;
+  clase `investigacion`; `weave/investigar.py`; precios en `precios.yaml`;
+  Hydrogen en sombra para `auxiliar` y `exploracion` en proyectos no sensibles.
+
 ### 24-11-2026, fase 0: lo que dice la documentación de Hermes
 
 Fuentes: páginas de instalación, Windows nativo, actualización, plugins,
