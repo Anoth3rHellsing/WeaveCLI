@@ -67,6 +67,7 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Plugin: `weave/hermes_plugin` (`weave-registro`), enlazado como plugin de usuario de Hermes; escribe en `data/weave.db`.
 - Gasto: `python -m weave hoy` · `python -m weave dias 7` · `python -m weave saldo` · `python -m weave cuadre` · `python -m weave sombra` · `python -m weave reclasificar PROYECTO CLASE`
 - Panel: `python -m weave panel` → http://127.0.0.1:8765 (los bugs que envía el usuario quedan en `bugs/paquete-*.md`)
+- Módulos (pestañas que programan los agentes): proyecto aparte `Weave-modulos` junto a esta carpeta (`WEAVE_MODULOS` lo cambia); el contrato está en su `README.md` (lo genera `weave/modulos.py`). Se piden con `/modulo` o `[+ módulo]`: entrevista con un modelo barato, especificación aprobada y tarea normal. El backend de un módulo solo corre aprobado por hash. Módulos y visor de webs (`w`) se sirven en el puerto del cliente + 1 (otro origen).
 - Ventana propia: `weave app` (pywebview, única dependencia fuera de la librería estándar, aprobada; vive en `%USERPROFILE%\.weave\venv`). Sin ella, abre el navegador.
 - Recargar el plugin tras cambiar su código: `hermes gateway restart`
 - Instalar en Windows: doble clic en `instalar\windows\instalar.cmd` (`instalar.ps1 -Simular` para ver qué haría). Deja gateway y cliente arrancando con Windows; los lanzadores van en `%USERPROFILE%\.weave`, no en AppData (la app MSIX desvía esas carpetas).

@@ -72,7 +72,8 @@ function Panel-Vivo {
 }
 function Tareas-Trabajando {
   try {
-    $t = Invoke-RestMethod "${Url}api/tareas" -TimeoutSec 5
+    # En PowerShell 5.1 la lista JSON llega como un solo objeto: ForEach-Object la desenrolla.
+    $t = @((Invoke-RestMethod "${Url}api/tareas" -TimeoutSec 5) | ForEach-Object { $_ })
     return @($t | Where-Object { $_.trabajando -or ($_.estado -in 'preparando', 'trabajando') }).Count
   } catch { return 0 }
 }

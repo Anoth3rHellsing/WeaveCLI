@@ -156,6 +156,24 @@ def gasto(con, desde_utc, hasta_utc=None):
     ).fetchall()
 
 
+def gasto_por_dia(con, desde_utc, hasta_utc=None):
+    """Gasto por día (hora local de este equipo), proyecto y modelo entre dos instantes ISO-8601 UTC."""
+    return con.execute(
+        """SELECT date(substr(ts_utc, 1, 19), 'localtime') AS dia, proyecto, proveedor, modelo,
+                  COUNT(*) AS llamadas,
+                  SUM(COALESCE(tokens_entrada, 0) + COALESCE(tokens_cache_lect, 0)
+                      + COALESCE(tokens_cache_escr_5m, 0) + COALESCE(tokens_cache_escr_1h, 0))
+                      AS tokens_entrada,
+                  SUM(COALESCE(tokens_salida, 0)) AS tokens_salida,
+                  SUM(coste_usd) AS coste_usd,
+                  SUM(coste_usd IS NULL) AS sin_precio
+           FROM runs WHERE ts_utc >= ? AND ts_utc < ?
+           GROUP BY dia, proyecto, proveedor, modelo
+           ORDER BY dia, coste_usd DESC""",
+        (desde_utc, hasta_utc or "9999"),
+    ).fetchall()
+
+
 def _excluir(proyectos):
     proyectos = list(proyectos or ())
     if not proyectos:

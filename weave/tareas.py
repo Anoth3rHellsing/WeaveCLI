@@ -158,7 +158,7 @@ def tarea(con, tarea_id):
 def lista(con, limite=100):
     return con.execute(
         "SELECT t.id, t.titulo, t.estado, t.clase, t.modelo, t.esfuerzo, t.eleccion, t.creada, t.actualizada, "
-        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, p.nombre AS proyecto FROM tareas t "
+        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, t.proyecto_id, p.nombre AS proyecto FROM tareas t "
         "JOIN proyectos p ON p.id = t.proyecto_id ORDER BY t.id DESC LIMIT ?", (limite,)).fetchall()
 
 

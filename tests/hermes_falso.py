@@ -20,8 +20,34 @@ p.add_argument("-m")
 p.add_argument("--reasoning")
 p.add_argument("--format")
 p.add_argument("--resume")
+p.add_argument("--image")
+p.add_argument("-t")
+p.add_argument("--ignore-rules", action="store_true")
+p.add_argument("--max-turns")
 a = p.parse_args()
 texto = Path(a.query_file).read_text(encoding="utf-8")
+
+if texto.startswith("[entrevista de Weave]"):
+    # La entrevista: una ronda de preguntas y, cuando ya hay respuestas, la especificación.
+    # "json roto" en la petición: la primera respuesta no es JSON (para probar el reintento).
+    Path("entrevista_llamadas.txt").open("a", encoding="utf-8").write(f"{a.m} {a.t} {a.ignore_rules}\n")
+    if "json roto" in texto and "no valía" not in texto:
+        salida = "no sé hacer JSON"
+    elif "- P:" not in texto:
+        salida = json.dumps({"completo": False, "preguntas": [
+            {"id": "p1", "texto": "¿Qué periodo muestra?", "tipo": "opcion", "opciones": ["7 días", "30 días"]},
+            {"id": "p2", "texto": "¿Qué más?", "tipo": "texto"}]}, ensure_ascii=False)
+    else:
+        salida = "```json\n" + json.dumps({"completo": True, "id": "Gasto Semanal", "nombre": "Gasto semanal",
+                                           "icono": "≈", "backend": False,
+                                           "especificacion": "# Gasto semanal\nMuestra el gasto."},
+                                          ensure_ascii=False) + "\n```"
+    print(json.dumps({"type": "system", "subtype": "init", "model": a.m, "session_id": ""}), flush=True)
+    print(json.dumps({"type": "result", "session_id": "local-ent", "exit_code": 0, "text": salida,
+                      "tokens": {"input": 10, "output": 5}}, ensure_ascii=False), flush=True)
+    sys.exit(0)
+if a.image:
+    Path("imagen_recibida.txt").write_text(a.image, encoding="utf-8")
 
 # Como el Hermes real (v0.23.4): una sesión no se retoma con otro -m/--reasoning.
 import os

@@ -23,7 +23,9 @@ Rutas (JSON salvo las dos primeras):
   POST /api/paquete                   bugs y valoraciones → bugs/paquete-*.md
 """
 
+import hashlib
 import json
+import mimetypes
 import os
 import re
 import socket
@@ -32,18 +34,67 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from weave import ejecutor as _ejecutor
+from weave import entrevista as _entrevista
+from weave import modulos as _modulos
 from weave import panel as _panel
 from weave import precios as _precios
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import registro as _registro
 from weave import tareas as _tareas
+from weave import visor as _visor
 
 ESFUERZOS = ["none", "low", "medium", "high", "max"]
 MAX_DIFF = 300_000
+MAX_CUERPO = 1_200_000  # los datos de un módulo llegan a 1 MB
+DIR_CAPTURAS = _panel.RAIZ / "data" / "capturas"
+TIPOS = {".html": "text/html", ".htm": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
+         ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
+         ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
+         ".ico": "image/x-icon", ".wasm": "application/wasm", ".txt": "text/plain", ".md": "text/plain",
+         ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".mp3": "audio/mpeg",
+         ".wav": "audio/wav", ".ogg": "audio/ogg", ".mp4": "video/mp4", ".webm": "video/webm"}
+
+
+def _tipo(ruta):
+    t = TIPOS.get(Path(ruta).suffix.lower()) or mimetypes.guess_type(str(ruta))[0] or "application/octet-stream"
+    return t + "; charset=utf-8" if t.startswith("text/") or t in ("application/json", "image/svg+xml") else t
+
+
+def _base_origen(con, origen):
+    """Carpeta de un origen del visor: «p3» = el proyecto 3, «t5» = la rama de la tarea 5 (o su proyecto si ya cerró)."""
+    m = re.fullmatch(r"([pt])(\d+)", origen or "")
+    if not m:
+        raise ErrorUsuario("Origen no válido (p<proyecto> o t<tarea>).")
+    if m[1] == "p":
+        p = _tareas.proyecto(con, int(m[2]))
+        if p is None:
+            raise ErrorUsuario("No existe ese proyecto.")
+        return Path(p["ruta"])
+    t = _tareas.tarea(con, int(m[2]))
+    if t is None:
+        raise ErrorUsuario("No existe esa tarea.")
+    return Path(t["worktree"]) if t["worktree"] and Path(t["worktree"]).is_dir() else Path(t["proyecto_ruta"])
+
+
+def _es_de_modulos(ruta, mods):
+    try:
+        return Path(ruta).resolve() == mods.ruta.resolve()
+    except OSError:
+        return False
+
+
+def _base_tarea_modulos(con, tid, mods):
+    """La carpeta de la rama de una tarea del proyecto de módulos (vista previa antes de fusionar)."""
+    if tid in (None, ""):
+        return None
+    t = _tareas.tarea(con, int(tid))
+    if t is None or not _es_de_modulos(t["proyecto_ruta"], mods):
+        raise ErrorUsuario("Esa tarea no es del proyecto de módulos.")
+    return Path(t["worktree"]) if t["worktree"] and Path(t["worktree"]).is_dir() else Path(t["proyecto_ruta"])
 
 
 class ErrorUsuario(Exception):
@@ -98,7 +149,11 @@ class Manejador(BaseHTTPRequestHandler):
     ruta_db = _registro.RUTA_DB
     dir_peliculas = _panel.DIR_PELICULAS
     dir_bugs = _panel.DIR_BUGS
+    dir_capturas = DIR_CAPTURAS
     ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
+    modulos = _modulos.Modulos()
+    puerto_contenido = None  # el segundo origen (módulos y visor); None si no arrancó
+    navegador = None  # para las capturas; None: se busca Edge o Chrome
 
     def log_message(self, *_):
         pass
@@ -127,7 +182,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _cuerpo(self):
         largo = int(self.headers.get("Content-Length") or 0)
-        if largo > 200_000:
+        if largo > MAX_CUERPO:
             raise ErrorUsuario("demasiado grande")
         crudo = self.rfile.read(largo)  # se lee siempre: si no, Windows corta la conexión al rechazar
         if self.headers.get("X-Weave") != "1":
@@ -146,18 +201,24 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         self._despachar("POST")
 
+    def do_PUT(self):
+        self._despachar("PUT")
+
+    def do_DELETE(self):
+        self._despachar("DELETE")
+
     def _despachar(self, metodo):
         if not self._host_local():
             return self._texto(403, "Host no permitido.")
         url = urlparse(self.path)
         for m, patron, nombre in RUTAS:
-            if m != metodo:
+            if m != metodo and not (m == "*" and metodo in ("GET", "POST", "PUT", "DELETE")):
                 continue
             r = re.fullmatch(patron, url.path)
             if not r:
                 continue
             try:
-                cuerpo = self._cuerpo() if metodo == "POST" else None
+                cuerpo = self._cuerpo() if metodo != "GET" else None
                 con = _tareas.conectar(self.ruta_db)
                 try:
                     return getattr(self, nombre)(con, url, cuerpo, *r.groups())
@@ -184,6 +245,16 @@ class Manejador(BaseHTTPRequestHandler):
     def api_resumen(self, con, url, _):
         excluir = [p for p in parse_qs(url.query).get("excluir", [""])[0].split(",") if p]
         return self._json(200, _panel.resumen(con, excluir, self.dir_peliculas))
+
+    def api_gasto(self, con, url, _):
+        """Gasto por día (hora local), proyecto y modelo de los últimos N días, hoy incluido. Es una estimación."""
+        from datetime import datetime, timedelta, timezone
+        dias = max(1, min(int(parse_qs(url.query).get("dias", ["7"])[0] or 7), 366))
+        inicio = (datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+                  - timedelta(days=dias - 1)).astimezone(timezone.utc)
+        filas = [dict(r) for r in _registro.gasto_por_dia(con, inicio.isoformat())]
+        return self._json(200, {"dias": dias, "desde_utc": inicio.isoformat(), "estimacion": True,
+                                "total": sum(f["coste_usd"] or 0 for f in filas), "filas": filas})
 
     def api_paquete(self, con, url, datos):
         ruta = _panel.escribir_paquete(datos, self.dir_bugs)
@@ -420,6 +491,150 @@ class Manejador(BaseHTTPRequestHandler):
         borradas, fallidas = _ramas.barrer(p["ruta"])
         return self._json(200, {"borradas": borradas, "fallidas": fallidas})
 
+    # ---------- módulos ----------
+    def _proyecto_modulos(self, con):
+        for p in _tareas.proyectos(con):
+            if _es_de_modulos(p["ruta"], self.modulos):
+                return p
+        return None
+
+    def _estado_modulos(self, con):
+        p = self._proyecto_modulos(con)
+        preparado = self.modulos.preparado()
+        mods = self.modulos.listar() if preparado else []
+        firma = hashlib.sha1(json.dumps([(m["id"], m.get("firma"), m.get("backend_estado"), m.get("error"))
+                                         for m in mods]).encode()).hexdigest()[:16]
+        return {"ruta": str(self.modulos.ruta), "preparado": preparado, "proyecto_id": p["id"] if p else None,
+                "sensible": bool(p) and (Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE).exists(),
+                "puerto_contenido": self.puerto_contenido, "firma": firma, "modulos": mods}
+
+    def _asegurar_modulos(self, con):
+        """El proyecto de módulos, creado y dado de alta si aún no lo estaba."""
+        if not self.modulos.preparado():
+            self.modulos.preparar()
+        p = self._proyecto_modulos(con)
+        if p is None:
+            p = _tareas.alta_proyecto(con, str(self.modulos.ruta.resolve()), _modulos.COMANDO_TESTS)
+        elif not p["comando_tests"]:
+            _tareas.cambiar_tests(con, p["id"], _modulos.COMANDO_TESTS)
+        return p
+
+    def api_modulos(self, con, url, _):
+        return self._json(200, self._estado_modulos(con))
+
+    def api_modulos_preparar(self, con, url, _):
+        self._asegurar_modulos(con)
+        return self._json(200, self._estado_modulos(con))
+
+    def api_modulos_rama(self, con, url, _, tid):
+        base = _base_tarea_modulos(con, tid, self.modulos)
+        return self._json(200, {"tarea_id": int(tid), "modulos": self.modulos.listar(base)})
+
+    def api_entrevista(self, con, url, datos):
+        p = self._asegurar_modulos(con)
+        sensible = (Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE).exists()
+        historial = [h for h in (datos.get("historial") or []) if isinstance(h, dict)][:80]
+        r = _entrevista.ronda(str(datos.get("idea") or ""), historial, datos.get("ronda") or 1, sensible,
+                              cwd=p["ruta"], hermes=self.ejecutor.hermes)
+        return self._json(200, dict(r, sensible=sensible))
+
+    def api_modulo_crear(self, con, url, datos):
+        p = self._asegurar_modulos(con)
+        espec = datos.get("especificacion") or {}
+        if not isinstance(espec, dict) or not str(espec.get("especificacion") or "").strip():
+            raise ErrorUsuario("Falta la especificación del módulo.")
+        espec = dict(espec, id=_entrevista.slug(espec.get("id") or espec.get("nombre")))
+        if (self.modulos.ruta / espec["id"]).exists():
+            raise ErrorUsuario(f"Ya hay un módulo «{espec['id']}». Pide el cambio como tarea del proyecto de "
+                               "módulos o elige otro nombre.")
+        texto = _entrevista.texto_tarea(str(datos.get("idea") or ""), espec, datos.get("historial") or [])
+        tid = self.ejecutor.nueva(p["id"], texto, manual=datos.get("manual") or None)
+        return self._json(200, {"id": tid, "modulo": espec["id"]})
+
+    def _base_query(self, con, url):
+        return _base_tarea_modulos(con, parse_qs(url.query).get("t", [None])[0], self.modulos)
+
+    def api_modulo_backend(self, con, url, _, mid):
+        return self._json(200, self.modulos.backend(mid, self._base_query(con, url)))
+
+    def api_modulo_aprobar(self, con, url, datos, mid):
+        self.modulos.aprobar(mid, str(datos.get("hash") or ""), self._base_query(con, url))
+        return self._json(200, {"ok": True})
+
+    def api_modulo_retirar(self, con, url, _, mid):
+        self.modulos.retirar(mid)
+        return self._json(200, {"ok": True})
+
+    def api_modulo_datos(self, con, url, _, mid):
+        return self._json(200, {"datos": self.modulos.leer_datos(mid)})
+
+    def api_modulo_guardar(self, con, url, datos, mid):
+        self.modulos.guardar_datos(mid, datos.get("datos"))
+        return self._json(200, {"ok": True})
+
+    def api_modulo_b(self, con, url, cuerpo, mid, ruta):
+        """El backend del módulo (solo si el usuario aprobó ese backend.py exacto)."""
+        consulta = {k: v[0] for k, v in parse_qs(url.query).items() if k != "t"}
+        peticion = {"metodo": self.command, "ruta": ruta or "/", "consulta": consulta,
+                    "cuerpo": cuerpo if self.command != "GET" else None}
+        try:
+            codigo, obj = self.modulos.llamar_backend(mid, peticion, self._base_query(con, url))
+        except (PermissionError, _modulos.ErrorModulo, ErrorUsuario):
+            raise
+        except Exception as e:  # un fallo del código del módulo no tumba nada: se le cuenta al módulo
+            return self._json(500, {"error": f"{type(e).__name__}: {e}"})
+        return self._json(int(codigo), obj)
+
+    # ---------- visor de webs ----------
+    def api_visor_origenes(self, con, url, _):
+        proyectos = [{"origen": f"p{p['id']}", "nombre": p["nombre"]} for p in _tareas.proyectos(con)
+                     if Path(p["ruta"]).is_dir()]
+        filas = con.execute("SELECT t.id, t.titulo, t.estado, t.worktree, p.nombre AS proyecto FROM tareas t "
+                            "JOIN proyectos p ON p.id = t.proyecto_id ORDER BY t.id DESC LIMIT 60").fetchall()
+        tareas = [{"origen": f"t{t['id']}", "titulo": t["titulo"], "proyecto": t["proyecto"], "estado": t["estado"]}
+                  for t in filas
+                  if t["estado"] not in _tareas.CERRADAS and t["worktree"] and Path(t["worktree"]).is_dir()]
+        return self._json(200, {"proyectos": proyectos, "tareas": tareas, "puerto_contenido": self.puerto_contenido,
+                                "capturas": bool(self.navegador or _visor.buscar_navegador())})
+
+    def api_visor_firma(self, con, url, _):
+        q = parse_qs(url.query)
+        base = _base_origen(con, q.get("origen", [""])[0])
+        archivo = _visor.ruta_segura(base, q.get("ruta", [""])[0])
+        carpeta = archivo.parent if archivo else base
+        return self._json(200, {"firma": _modulos.firma_carpeta(carpeta), "existe": archivo is not None})
+
+    def api_visor_captura(self, con, url, datos):
+        if not self.puerto_contenido:
+            raise ErrorUsuario("El visor no tiene servidor (el puerto siguiente al del cliente está ocupado).")
+        origen, ruta = str(datos.get("origen") or ""), str(datos.get("ruta") or "").lstrip("/")
+        base = _base_origen(con, origen)
+        if _visor.ruta_segura(base, ruta) is None:
+            raise ErrorUsuario(f"No encuentro {ruta or 'index.html'} en ese origen.")
+        ancho, alto = int(datos.get("ancho") or 1280), int(datos.get("alto") or 800)
+        nombre = f"{time.strftime('%Y%m%d-%H%M%S')}-{origen}-{ancho}x{alto}.png"
+        salida = Path(self.dir_capturas) / nombre
+        url_pag = f"http://127.0.0.1:{self.puerto_contenido}/v/{origen}/{quote(ruta)}"
+        _visor.capturar(url_pag, ancho, alto, salida, self.navegador)
+        r = {"imagen": f"/capturas/{nombre}", "archivo": str(salida), "enviada": False}
+        tid = datos.get("tarea_id")
+        if tid:
+            nota = str(datos.get("nota") or "").strip()
+            texto = (f"(Weave) Captura de {ruta or 'index.html'} ({origen}) a {ancho}x{alto} px, adjunta como imagen "
+                     f"(archivo: {salida}).") + (f"\n\n{nota}" if nota else "")
+            try:
+                self.ejecutor.continuar(int(tid), texto, imagen=salida)
+                r["enviada"] = True
+            except ValueError as e:
+                r["aviso"] = f"La captura quedó guardada, pero no se mandó: {e}"
+        return self._json(200, r)
+
+    def captura(self, con, url, _, nombre):
+        archivo = Path(self.dir_capturas) / nombre
+        if not archivo.is_file():
+            return self._texto(404, "No existe esa captura.")
+        return self._enviar(200, archivo.read_bytes(), "image/png")
+
 
 def _limpiar_luego(repo, intentos=30, espera=30):
     """Reintenta borrar las carpetas de ramas cerradas que seguían en uso."""
@@ -437,6 +652,7 @@ RUTAS = [
     ("GET", r"/(?:index\.html)?", "pagina"),
     ("GET", r"/peli/(.+)", "pelicula"),
     ("GET", r"/api/resumen", "api_resumen"),
+    ("GET", r"/api/gasto", "api_gasto"),
     ("GET", r"/api/modelos", "api_modelos"),
     ("GET", r"/api/proyectos", "api_proyectos"),
     ("POST", r"/api/proyectos", "api_proyecto_alta"),
@@ -459,7 +675,96 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
     ("POST", r"/api/paquete", "api_paquete"),
+    ("GET", r"/api/modulos", "api_modulos"),
+    ("POST", r"/api/modulos/preparar", "api_modulos_preparar"),
+    ("GET", r"/api/modulos/rama/(\d+)", "api_modulos_rama"),
+    ("POST", r"/api/modulos/entrevista", "api_entrevista"),
+    ("POST", r"/api/modulos/crear", "api_modulo_crear"),
+    ("GET", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/backend", "api_modulo_backend"),
+    ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/aprobar", "api_modulo_aprobar"),
+    ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/retirar", "api_modulo_retirar"),
+    ("GET", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/datos", "api_modulo_datos"),
+    ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/datos", "api_modulo_guardar"),
+    ("*", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/b(/.*)?", "api_modulo_b"),
+    ("GET", r"/api/visor/origenes", "api_visor_origenes"),
+    ("GET", r"/api/visor/firma", "api_visor_firma"),
+    ("POST", r"/api/visor/captura", "api_visor_captura"),
+    ("GET", r"/capturas/([\w.-]+\.png)", "captura"),
 ]
+
+
+class ManejadorContenido(BaseHTTPRequestHandler):
+    """El segundo origen (puerto del cliente + 1): módulos y webs del visor, aislados del panel.
+
+    Otro puerto es otro origen: lo que se sirve aquí no puede leer la API del
+    panel (no hay CORS) ni mandarle POST (exigen X-Weave, que pide preflight).
+    Lo que un módulo necesita lo pide por postMessage y el panel decide.
+      GET /_weave/puente.js            el puente (consola y window.weave)
+      GET /m/<módulo>/...              un módulo fusionado
+      GET /mt/<tarea>/<módulo>/...     un módulo en la rama de una tarea (vista previa)
+      GET /v/<p3|t5>/...               una web de un proyecto o de la rama de una tarea
+    """
+
+    server_version = "Weave-contenido/0.1"
+    ruta_db = _registro.RUTA_DB
+    modulos = _modulos.Modulos()
+    puerto_principal = 8765
+
+    def log_message(self, *_):
+        pass
+
+    def _enviar(self, codigo, datos, tipo):
+        self.send_response(codigo)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(datos)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        p = self.puerto_principal
+        self.send_header("Content-Security-Policy", f"frame-ancestors http://127.0.0.1:{p} http://localhost:{p}")
+        self.end_headers()
+        self.wfile.write(datos)
+
+    def _no(self, codigo, texto):
+        self._enviar(codigo, texto.encode("utf-8"), "text/plain; charset=utf-8")
+
+    def do_GET(self):
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            return self._no(403, "Host no permitido.")
+        ruta = unquote(urlparse(self.path).path)
+        if ruta == "/_weave/puente.js":
+            return self._enviar(200, _visor.PUENTE.encode("utf-8"), "text/javascript; charset=utf-8")
+        m = (re.fullmatch(r"/m/([a-z0-9][a-z0-9-]{0,39})(/.*)?", ruta)
+             or re.fullmatch(r"/mt/(\d+)/([a-z0-9][a-z0-9-]{0,39})(/.*)?", ruta)
+             or re.fullmatch(r"/v/([pt]\d+)(/.*)?", ruta))
+        if not m:
+            return self._no(404, "No encontrado.")
+        if m.groups()[-1] is None:  # sin barra final, las rutas relativas de la página saldrían mal
+            self.send_response(301)
+            self.send_header("Location", ruta + "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        try:
+            con = _tareas.conectar(self.ruta_db)
+            try:
+                if ruta.startswith("/m/"):
+                    archivo = self.modulos.archivo(m[1], m[2])
+                elif ruta.startswith("/mt/"):
+                    archivo = self.modulos.archivo(m[2], m[3], _base_tarea_modulos(con, m[1], self.modulos))
+                else:
+                    archivo = _visor.ruta_segura(_base_origen(con, m[1]), m[2])
+            finally:
+                con.close()
+        except (ValueError, ErrorUsuario) as e:
+            return self._no(404, str(e))
+        if archivo is None:
+            return self._no(404, "No existe ese archivo.")
+        datos = archivo.read_bytes()
+        tipo = _tipo(archivo)
+        if tipo.startswith("text/html"):
+            datos = _visor.inyectar(datos)
+        return self._enviar(200, datos, tipo)
 
 
 class Servidor(ThreadingHTTPServer):
@@ -488,6 +793,17 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS):
         return 3
     Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
+    try:  # módulos y visor, en otro origen
+        contenido = Servidor(("127.0.0.1", puerto + 1), ManejadorContenido)
+    except OSError:
+        contenido = None
+        print(f"Aviso: el puerto {puerto + 1} está ocupado; los módulos y el visor de webs no estarán.")
+    if contenido:
+        ManejadorContenido.puerto_principal = puerto
+        ManejadorContenido.modulos = Manejador.modulos
+        ManejadorContenido.ruta_db = Manejador.ruta_db
+        Manejador.puerto_contenido = puerto + 1
+        threading.Thread(target=contenido.serve_forever, daemon=True, name="weave-contenido").start()
     con = _tareas.conectar(Manejador.ruta_db)
     try:  # una tarea que trabajaba cuando se cerró el servidor ya no trabaja
         for t in con.execute("SELECT id FROM tareas WHERE estado IN ('preparando', 'trabajando')").fetchall():

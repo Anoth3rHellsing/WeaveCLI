@@ -118,12 +118,14 @@ def texto_eleccion(e):
     return f"Weave elige {e['modelo']} · {e['esfuerzo']} (clase {e['clase']}; {porque})"
 
 
-def comando(tarea, archivo_prompt, hermes=HERMES):
+def comando(tarea, archivo_prompt, hermes=HERMES, imagen=None):
     base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
     cmd = [*base, "chat", "--query-file", str(archivo_prompt), "--provider", tarea["proveedor"],
            "-m", tarea["modelo"], "--reasoning", tarea["esfuerzo"], "--format", "stream-json"]
     if tarea["sesion_id"]:
         cmd += ["--resume", tarea["sesion_id"]]
+    if imagen:  # p. ej. una captura del visor de webs
+        cmd += ["--image", str(imagen)]
     return cmd
 
 
@@ -184,7 +186,7 @@ class Ejecutor:
         self._lanzar(tid, texto, esperar)
         return tid
 
-    def continuar(self, tarea_id, texto, esperar=False):
+    def continuar(self, tarea_id, texto, esperar=False, imagen=None):
         con = self._con()
         try:
             t = _tareas.tarea(con, tarea_id)
@@ -194,12 +196,12 @@ class Ejecutor:
                 raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
             if t["estado"] in _tareas.CERRADAS:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
-            _tareas.evento(con, tarea_id, "usuario", texto)
+            _tareas.evento(con, tarea_id, "usuario", texto, {"imagen": str(imagen)} if imagen else None)
             # ya, no cuando arranque el hilo: si no, la interfaz la ve "lista" un instante
             _tareas.actualizar(con, tarea_id, estado="trabajando", error=None)
         finally:
             con.close()
-        self._lanzar(tarea_id, texto, esperar)
+        self._lanzar(tarea_id, texto, esperar, imagen)
 
     def escalar(self, tarea_id, destino=None, esfuerzo=None, texto=None, esperar=False):
         """Cambia el modelo de la tarea (la sesión de Hermes sigue: el modelo nuevo
@@ -257,19 +259,19 @@ class Ejecutor:
         return (p is not None and p.poll() is None) or (h is not None and h.is_alive())
 
     # ----- interno -----
-    def _lanzar(self, tarea_id, texto, esperar):
-        h = threading.Thread(target=self._vuelta, args=(tarea_id, texto), daemon=True, name=f"weave-t{tarea_id}")
+    def _lanzar(self, tarea_id, texto, esperar, imagen=None):
+        h = threading.Thread(target=self._vuelta, args=(tarea_id, texto, imagen), daemon=True, name=f"weave-t{tarea_id}")
         with self.cerrojo:
             self.hilos[tarea_id] = h
         h.start()
         if esperar:
             h.join()
 
-    def _vuelta(self, tarea_id, texto):
+    def _vuelta(self, tarea_id, texto, imagen=None):
         con = None
         try:
             con = self._con()
-            self._vuelta_con(con, tarea_id, texto)
+            self._vuelta_con(con, tarea_id, texto, imagen=imagen)
         except Exception as e:  # cualquier fallo, también al conectar, queda visible en la tarea
             self._marcar_error(con, tarea_id, f"{type(e).__name__}: {e}")
         finally:
@@ -294,7 +296,7 @@ class Ejecutor:
                 time.sleep(0.5 * (i + 1))
                 con = None
 
-    def _vuelta_con(self, con, tarea_id, texto, automatica=False):
+    def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None):
         t = _tareas.tarea(con, tarea_id)
         if not t["worktree"]:
             _tareas.actualizar(con, tarea_id, estado="preparando")
@@ -317,7 +319,7 @@ class Ejecutor:
             archivo = f.name
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         try:
-            proc = subprocess.Popen(comando(t, archivo, self.hermes), cwd=t["worktree"], stdout=subprocess.PIPE,
+            proc = subprocess.Popen(comando(t, archivo, self.hermes, imagen), cwd=t["worktree"], stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                                     encoding="utf-8", errors="replace", bufsize=1, env=entorno)
             with self.cerrojo:

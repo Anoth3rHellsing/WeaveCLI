@@ -290,6 +290,44 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
 
+### 25-11-2026, módulos autoprogramables y visor de webs
+
+- [x] **Módulos**: pestañas (dashboards, vistas, herramientas) que programan los
+  agentes, sin reiniciar nada. Diseño elegido por el usuario:
+  - Viven en un proyecto aparte, `Weave-modulos`, con una carpeta por módulo y un
+    contrato (`README.md`, generado por `weave/modulos.py`) con sus tests.
+  - Se piden con `[+ módulo]` o `/modulo`. Primero hay una entrevista por rondas
+    con un modelo barato (DeepSeek Flash, o Claude Haiku si el proyecto es
+    sensible, con `-t todo --ignore-rules`: sin terminal ni archivos). Devuelve un
+    formulario de opciones, varias opciones y texto, y al final una
+    especificación que el usuario edita y aprueba.
+  - Después arranca una tarea normal: rama, tests y merge. Si al agente le falta
+    algo clave, pregunta en el chat antes de programar.
+  - Cada módulo corre en un iframe de **otro origen** (el puerto del cliente + 1).
+    Por el puente `window.weave` puede leer la API (lista cerrada de rutas GET),
+    sus datos y su backend.
+  - El backend (`backend.py`) corre dentro del cliente **solo si el usuario
+    aprobó ese contenido exacto** (sha256); cada cambio se vuelve a aprobar.
+    Se recarga en caliente.
+  - Las pestañas aparecen y se recargan solas al cambiar sus archivos (firma
+    cada 4 s).
+  - Hay vista previa de la rama antes de fusionar (`[W]` en la tarea).
+- [x] **Visor de webs** (`w`): carga un html de un proyecto o de la rama de una
+  tarea, a tamaño móvil, tablet o escritorio.
+  - Su consola (`console.*`, errores y recursos que no cargan) sale en Weave.
+  - Se recarga sola al guardar.
+  - Saca capturas con Edge o Chrome sin ventana y las manda a una tarea como
+    imagen (`hermes chat --image`).
+- `GET /api/gasto?dias=N`: gasto estimado por día local, proyecto y modelo, para
+  los dashboards.
+- Probado de punta a punta en un servidor de desarrollo, con el navegador
+  integrado. Una entrevista real con DeepSeek Flash dio 8 preguntas buenas y,
+  tras las respuestas, una especificación completa. **Sin probar**: un módulo
+  construido entero por un agente de verdad.
+- Arreglado de paso: en PowerShell 5.1 `Invoke-RestMethod` entrega la lista
+  JSON como un solo objeto. El instalador contaba mal las tareas trabajando y
+  nunca reiniciaba el gateway.
+
 ### 25-11-2026, Weave en su propia ventana
 
 - [x] **`weave app`** abre el cliente en su propia ventana con **pywebview**

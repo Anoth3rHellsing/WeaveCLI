@@ -21,7 +21,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:13px/var(--lh) "IBM Ple
 .vig{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.65))}
 .app{position:relative;z-index:2;height:100dvh;display:grid;grid-template-columns:var(--sbw) minmax(0,1fr);gap:8px;padding:10px;transition:grid-template-columns .35s ease}
 .app.nosb{grid-template-columns:0 minmax(0,1fr);gap:0}
-.col{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;min-height:0}
+.col{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr);gap:8px;min-height:0}
 .pnl{position:relative;background:var(--pn);min-height:0;overflow:hidden}
 .frm{position:absolute;inset:0;margin:0;color:transparent;background:linear-gradient(155deg,color-mix(in srgb,var(--acc) 85%,#fff) 0%,var(--acc) 30%,var(--acc2) 100%);-webkit-background-clip:text;background-clip:text;white-space:pre;pointer-events:none;font:inherit;line-height:var(--lh)}
 .in{position:absolute;inset:var(--lh) 2ch;overflow:hidden;white-space:pre}
@@ -63,6 +63,35 @@ select option{background:#120c1e}
 .top .sp{flex:1}
 .top b{color:var(--ink);font-weight:600}
 #proy{max-width:24ch;padding:4px 1ch}
+
+/* pestañas: la sesión, el visor de webs y los módulos */
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;white-space:nowrap;border-bottom:1px dashed #2a2340;margin-top:-4px}
+.tabs button{flex:none;color:var(--dim);padding:4px 1.2ch;min-height:28px;border-bottom:2px solid transparent}
+.tabs .sep{flex:none}
+.tabs button.on{color:#fff;border-bottom-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.tabs button .x{color:#5a5070;margin-left:.6ch}.tabs button .x:hover{color:#ff8a8a}
+.tabs .aviso{color:#ffcf6a}.tabs .sep{color:#3a3150;padding:4px .5ch;align-self:center}
+
+/* módulo y visor */
+#modv,#visorv{grid-template-columns:minmax(0,1fr)}
+.caja{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;white-space:normal}
+.barra{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;color:var(--dim)}
+.barra input{width:28ch;padding:4px 1ch}.barra select{max-width:34ch;padding:4px 1ch}
+.barra button{padding:4px 1ch;min-height:28px}.barra button.on{color:#fff;background:color-mix(in srgb,var(--acc) 22%,transparent)}
+.barra .nom{color:var(--ink);font-weight:600}
+.escena{position:relative;overflow:hidden;background:rgba(0,0,0,.25);border:1px dashed #2a2340}
+.escena iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:none;background:var(--bg)}
+.escena iframe.on{display:block}
+#vmarco{position:absolute;left:50%;top:0;transform-origin:top center;box-shadow:0 0 0 1px #3a3150,0 10px 40px rgba(0,0,0,.6)}
+#vmarco iframe{display:block;position:static;width:100%;height:100%;background:#fff}
+.cons{height:calc(var(--lh)*7);overflow-y:auto;scrollbar-width:thin;white-space:pre-wrap;word-break:break-word;border-top:1px dashed #2a2340;padding-top:4px}
+.cons.no{display:none}
+.cons .error{color:#ff6a6a}.cons .warn{color:#ffcf6a}.cons .sistema{color:#5a5070}.cons .info{color:#8fc8ff}
+.vacio{display:grid;place-items:center;height:100%;color:var(--dim);text-align:center;white-space:pre-wrap;padding:2ch}
+#mbox .preg{margin:10px 0;padding-left:1.5ch;border-left:1px solid #3a3150}
+#mbox .preg label{display:block;padding:2px 0;cursor:pointer}
+#mbox .preg .otra{width:100%;margin-top:4px}
+#mbox pre.codigo{max-height:50vh;overflow:auto;background:rgba(255,255,255,.03);padding:6px 1ch;margin:8px 0;white-space:pre}
 
 /* vistas */
 .view{position:relative;min-height:0}
@@ -181,6 +210,7 @@ select option{background:#120c1e}
 <span class="tk" title="Estimación a partir de precios.yaml">coste <b id="co">$0.000</b> <span class="dim">est.</span></span>
 <b id="clk">--:--:--</b>
 </div>
+<nav class="tabs" id="tabs" aria-label="Pestañas"></nav>
 
 <div class="view">
 <section class="v" id="home">
@@ -228,6 +258,20 @@ select option{background:#120c1e}
 <div class="in" id="ot"></div>
 </section>
 </section>
+
+<section class="v" id="modv">
+<section class="pnl" id="mdp" data-t="MÓDULO">
+<pre class="frm"></pre>
+<div class="in caja"><div class="barra" id="mbar"></div><div class="escena" id="mframes"></div><div class="cons" id="mcons" aria-live="polite"></div></div>
+</section>
+</section>
+
+<section class="v" id="visorv">
+<section class="pnl" id="vsp" data-t="VISOR DE WEBS">
+<pre class="frm"></pre>
+<div class="in caja"><div class="barra" id="vbar"></div><div class="escena" id="vescena"></div><div class="cons" id="vcons" aria-live="polite"></div></div>
+</section>
+</section>
 </div>
 
 <section class="pnl foot" data-t="PROMPT">
@@ -236,7 +280,7 @@ select option{background:#120c1e}
 <span class="a">&gt;</span>
 <input id="q" autocomplete="off" spellcheck="false" aria-label="Prompt: describe una tarea o escribe al agente">
 <div class="hints">
-<button data-h="b">[b] tareas</button><button data-h="m">[m] code/chat</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="!">[!] bugs</button>
+<button data-h="b">[b] tareas</button><button data-h="m">[m] code/chat</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="w">[w] visor</button><button data-h="o">[o] módulos</button><button data-h="!">[!] bugs</button>
 </div>
 </div>
 </section>
@@ -273,7 +317,7 @@ const HOVER=[120,200,255];
 /* ---------- API ---------- */
 async function api(m,ruta,cuerpo){
  const op={method:m,headers:{}};
- if(m==='POST'){op.headers={'Content-Type':'application/json','X-Weave':'1'};op.body=JSON.stringify(cuerpo||{})}
+ if(m!=='GET'){op.headers={'Content-Type':'application/json','X-Weave':'1'};op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
  const r=await fetch(ruta,op);const ct=r.headers.get('Content-Type')||'';
  const d=ct.includes('json')?await r.json():await r.text();
  if(!r.ok)throw new Error((d&&d.error)||d||('HTTP '+r.status));return d;
@@ -494,8 +538,9 @@ function renderInfo(){
   `rama   ${esc(tt.rama||'—')}`,`desde  ${esc(tt.base||'—')}`,
   `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>`,`llam.  ${num(tt.llamadas)}`].join('\n');
  const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
- $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')
-  :cerrada(tt.estado)?'':B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
+ const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
+ $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
+  :cerrada(tt.estado)?'':B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+prev+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
 }
 $('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 function drawDec(){
@@ -627,15 +672,21 @@ async function enviarBugs(){
 function enVista(m){return S.vista==='sesion'&&S.act&&modo()===m}
 let vkey='';
 function show(){
- const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion';
- const k=S.vista+(S.act||'h')+modo();
+ const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion',propia=S.vista==='modulo'||S.vista==='visor';
+ const k=S.vista+(S.act||'h')+modo()+(MOD.act||'');
  $('home').classList.toggle('show',home);
  $('codev').classList.toggle('show',!home&&!otra&&modo()==='code');
  $('chatv').classList.toggle('show',!home&&!otra&&modo()==='chat');
- $('otrav').classList.toggle('show',otra);
+ $('otrav').classList.toggle('show',otra&&!propia);
+ $('modv').classList.toggle('show',S.vista==='modulo');
+ $('visorv').classList.toggle('show',S.vista==='visor');
  if(k!==vkey){vkey=k;requestAnimationFrame(()=>pnls.forEach(frame))}
  $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===modo()));
- $('ttl').textContent=otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:'nueva tarea';
+ const md=S.vista==='modulo'?modInfo(MOD.act):null;
+ $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:'nueva tarea';
+ renderTabs();
+ if(S.vista==='modulo')renderModulo();
+ if(S.vista==='visor'){renderConsola('vcons','visor');requestAnimationFrame(ajustarVisor)}
  const tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
  $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':!S.act?(S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
  applyState();renderSb();
@@ -651,10 +702,13 @@ function applyState(){
 }
 function ruta(h){if(location.hash!==h)history.replaceState(null,'',h||location.pathname)}
 function seguirHash(){
- const h=location.hash,m=h.match(/^#\/tarea\/(\d+)/);
+ const h=location.hash,m=h.match(/^#\/tarea\/(\d+)/),mm=h.match(/^#\/modulo\/([a-z0-9-]+)(?:\/t(\d+))?$/);
  if(m){if(+m[1]!==S.act||S.vista!=='sesion')abrir(+m[1])}
  else if(h==='#/proyectos'){if(S.vista!=='proyectos')otraVista('proyectos')}
  else if(h==='#/gasto'){if(S.vista!=='gasto')otraVista('gasto')}
+ else if(h==='#/modulos'){if(S.vista!=='modulos')otraVista('modulos')}
+ else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
+ else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
 }
 addEventListener('hashchange',seguirHash);
@@ -665,7 +719,7 @@ async function abrir(id){
  show();await refrescar(true);
 }
 function nueva(){ruta('');S.vista='sesion';S.act=null;S.t=null;S.evs=[];show();$('q').focus()}
-async function otraVista(v){ruta('#/'+v);S.vista=v;show();try{v==='proyectos'?await vistaProyectos():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 async function cargarProyectos(){
@@ -701,6 +755,7 @@ async function accion(k){
  const tt=S.t;if(!tt||ocupado)return;
  if(k==='esc'){S.decOculta=true;drawDec();return}
  if(k==='e'){return dialogoEscalar()}
+ if(k==='w'){return vistaPrevia(tt)}
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
@@ -712,7 +767,8 @@ async function accion(k){
    const borrar=await confirmar('MERGE :: rama',`¿borrar la rama ${tt.rama} después del merge?\n\nsí = borrarla · no = conservarla (su carpeta de trabajo se limpia igual).`);
    toast('fusionando…',30000);
    const r=await api('POST',`/api/tareas/${tt.id}/fusionar`,{borrar_rama:borrar});
-   toast(`fusionada en ${tt.base}`+(r.rama_borrada?' · rama borrada':` · rama ${tt.rama} conservada`)+(r.restos.length?' · su carpeta se borrará sola en unos minutos':''),6000);S.verDiff=false;await refrescar(true)}
+   toast(`fusionada en ${tt.base}`+(r.rama_borrada?' · rama borrada':` · rama ${tt.rama} conservada`)+(r.restos.length?' · su carpeta se borrará sola en unos minutos':''),6000);S.verDiff=false;await refrescar(true);
+   if(esDeModulos(tt))await trasFusionModulos()}
   else if(k==='x'){if(!await confirmar('DESCARTAR','¿descartar la tarea? se borran su rama y su carpeta; main no cambia.'))return;const r=await api('POST',`/api/tareas/${tt.id}/descartar`);toast('descartada'+(r.restos.length?' · quedó una carpeta en uso':''),5000);await refrescar(true)}
  }catch(e){toast('⚠ '+e.message,8000)}finally{ocupado=false}
 }
@@ -750,8 +806,272 @@ function parsearEscalar(v){
 /* "escala esto a opus", "pásalo a sonnet"… en un mensaje normal */
 const PIDE_ESCALAR=/\b(escal\w*|p[aá]sa\w*|cambi\w*|usa|sube\w*)\b[^.?!\n]{0,40}?\b(opus|sonnet|haiku|fable|deepseek|flash|v4)\b/i;
 
+/* ---------- módulos: pestañas que programan los agentes ---------- */
+/* Cada módulo vive en un iframe de OTRO origen (el puerto siguiente): no ve el panel ni la API.
+   Lo que pide por window.weave llega aquí por postMessage y se decide aquí: solo lectura de la
+   API, sus datos y SU backend (que el servidor solo corre si el usuario lo aprobó). */
+const MOD={est:null,act:null,previas:[],frames:new Map(),cons:new Map(),firmas:{},verCons:true,avisados:new Set(),tabs:''};
+const corigen=()=>MOD.est&&MOD.est.puerto_contenido?`${location.protocol}//${location.hostname}:${MOD.est.puerto_contenido}`:null;
+const esDeModulos=t=>!!(t&&MOD.est&&MOD.est.proyecto_id&&t.proyecto_id===MOD.est.proyecto_id);
+function partesKey(k){const p=String(k||'').split(':');return p[0]==='mt'?{tid:+p[1],id:p[2]}:{tid:null,id:p[1]}}
+function modInfo(k){if(!k)return null;const {tid,id}=partesKey(k);
+ if(tid){const pv=MOD.previas.find(x=>x.key===k);return (pv&&pv.info)||{id,nombre:id,icono:'◌',descripcion:'',backend:false,backend_estado:'no'}}
+ return (MOD.est?.modulos||[]).find(m=>m.id===id)||null}
+async function cargarModulos(forzar){
+ const est=await api('GET','/api/modulos'),antes=MOD.est;MOD.est=est;
+ for(const m of est.modulos){const k='m:'+m.id;if(MOD.firmas[k]&&MOD.firmas[k]!==m.firma&&MOD.frames.has(k))recargarFrame(k,'cambió el módulo: recargado solo');MOD.firmas[k]=m.firma}
+ for(const pv of MOD.previas){try{const r=await api('GET',`/api/modulos/rama/${pv.tid}`),info=r.modulos.find(x=>x.id===pv.id);
+  if(info){if(pv.info&&pv.info.firma!==info.firma&&MOD.frames.has(pv.key))recargarFrame(pv.key,'cambió en la rama: recargado solo');pv.info=info}}catch(e){}}
+ for(const m of est.modulos)if(m.backend_estado==='pendiente'&&!MOD.avisados.has(m.id+m.firma)){MOD.avisados.add(m.id+m.firma);if(antes)toast(`«${m.nombre}» tiene un backend esperando tu visto bueno: ábrelo y pulsa [revisar backend]`,7000)}
+ if(!antes||antes.firma!==est.firma||forzar){renderTabs();if(S.vista==='modulo')renderModulo()}
+}
+function renderTabs(){
+ const el=$('tabs');const mods=MOD.est?.modulos||[];
+ const b=(k,txt,on,extra='')=>`<button data-tab="${esc(k)}"${on?' class="on"':''}>${txt}${extra}</button>`;
+ let h=b('sesion','◆ sesión',S.vista==='sesion')+b('visor','⌖ visor',S.vista==='visor');
+ if(mods.length||MOD.previas.length)h+='<span class="sep">│</span>';
+ h+=mods.map(m=>b('m:'+m.id,`${esc(m.icono)} ${esc(m.nombre)}`,S.vista==='modulo'&&MOD.act==='m:'+m.id,m.error?' <span class="aviso">!</span>':m.backend_estado==='pendiente'?' <span class="aviso">⚿</span>':'')).join('');
+ h+=MOD.previas.map(p=>b(p.key,`◌ ${esc(p.id)} <span class="dim">rama #${p.tid}</span>`,S.vista==='modulo'&&MOD.act===p.key,`<span class="x" data-cerrar="${esc(p.key)}" title="cerrar">×</span>`)).join('');
+ h+='<span class="sep">│</span>'+b('nuevo','+ módulo',false)+b('modulos','≡ módulos',S.vista==='modulos');
+ if(MOD.tabs!==h){MOD.tabs=h;el.innerHTML=h}
+}
+$('tabs').addEventListener('click',e=>{
+ const x=e.target.closest('[data-cerrar]');if(x){e.stopPropagation();cerrarPrevia(x.dataset.cerrar);return}
+ const b=e.target.closest('button[data-tab]');if(!b)return;const k=b.dataset.tab;
+ if(k==='sesion'){S.act?abrir(S.act):nueva()}else if(k==='visor')abrirVisor();else if(k==='nuevo')nuevoModulo();
+ else if(k==='modulos')otraVista('modulos');else abrirModulo(k);
+});
+function srcDe(k){const {tid,id}=partesKey(k),o=corigen();return o?(tid?`${o}/mt/${tid}/${id}/`:`${o}/m/${id}/`):null}
+function asegurarFrame(k){
+ if(MOD.frames.has(k)||!corigen())return;
+ const f=document.createElement('iframe');f.title='módulo '+partesKey(k).id;
+ f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads');
+ f.src=srcDe(k);MOD.frames.set(k,f);$('mframes').appendChild(f);
+}
+function abrirModulo(k,info){
+ const {tid,id}=partesKey(k);if(!id)return;
+ ruta(tid?`#/modulo/${id}/t${tid}`:`#/modulo/${id}`);
+ S.vista='modulo';MOD.act=k;
+ if(tid&&!MOD.previas.some(p=>p.key===k))MOD.previas.push({key:k,tid,id,info:info||null});
+ asegurarFrame(k);show();
+}
+function recargarFrame(k,motivo){const f=MOD.frames.get(k);if(!f)return;f.src=srcDe(k);if(motivo)consola(k,'sistema',motivo)}
+function recargarModulo(){if(MOD.act)recargarFrame(MOD.act,'recargado a mano')}
+function cerrarPrevia(k){
+ const f=MOD.frames.get(k);if(f){f.remove();MOD.frames.delete(k)}
+ MOD.previas=MOD.previas.filter(p=>p.key!==k);MOD.cons.delete(k);
+ if(S.vista==='modulo'&&MOD.act===k){MOD.act=null;S.act?abrir(S.act):nueva()}else renderTabs();
+}
+function renderModulo(){
+ const k=MOD.act,m=modInfo(k),{tid,id}=partesKey(k);
+ if(!corigen()){$('mbar').innerHTML='';$('mframes').innerHTML='<div class="vacio">los módulos necesitan el segundo servidor de weave (el puerto siguiente al del cliente) y está ocupado.\nlibéralo y reinicia weave.</div>';return}
+ for(const [kk,f] of MOD.frames)f.classList.toggle('on',kk===k);
+ const be=m&&m.backend?(m.backend_estado==='aprobado'?'<span class="okc">backend aprobado</span>':'<span class="aviso">backend sin aprobar: no corre</span>'):'';
+ $('mbar').innerHTML=m?`<span class="nom">${esc(m.icono)} ${esc(m.nombre)}</span>${tid?`<span class="a">vista previa de la rama #${tid}</span>`:''}<span class="dim">${esc(m.descripcion||'')}</span>${m.error?`<span class="er">⚠ ${esc(m.error)}</span>`:''}${be}<span style="flex:1"></span>${m.backend?'<button data-mb="backend">revisar backend</button>':''}<button data-mb="r">[r] recargar</button><button data-mb="c"${MOD.verCons?' class="on"':''}>consola</button>${tid?`<button data-mb="tarea">tarea #${tid}</button><button data-mb="cerrar">cerrar</button>`:''}`
+  :`<span class="er">no encuentro el módulo «${esc(id)}»: ¿lo borraron o cambió de nombre?</span>`;
+ retitle($('mdp'),'MÓDULO :: '+(m?m.nombre:id)+(tid?` :: rama #${tid}`:''));
+ $('mcons').classList.toggle('no',!MOD.verCons);renderConsola('mcons',k);
+}
+$('mbar').addEventListener('click',e=>{const b=e.target.closest('button[data-mb]');if(!b)return;const a=b.dataset.mb,{tid,id}=partesKey(MOD.act);
+ if(a==='r')recargarModulo();else if(a==='c'){MOD.verCons=!MOD.verCons;renderModulo()}else if(a==='backend')revisarBackend(id,tid);
+ else if(a==='tarea')abrir(tid);else if(a==='cerrar')cerrarPrevia(MOD.act)});
+function consola(k,nivel,texto){
+ const l=MOD.cons.get(k)||[];l.push({h:new Date().toTimeString().slice(0,8),nivel,texto});if(l.length>400)l.splice(0,l.length-400);MOD.cons.set(k,l);
+ if(S.vista==='modulo'&&MOD.act===k)renderConsola('mcons',k);if(S.vista==='visor'&&k==='visor')renderConsola('vcons','visor');
+}
+function renderConsola(el,k){
+ const c=$(el),l=MOD.cons.get(k)||[],abajo=c.scrollTop+c.clientHeight>=c.scrollHeight-20;
+ c.innerHTML=l.length?l.map(x=>`<div class="${esc(x.nivel)}"><span class="dim">${x.h}</span> ${x.nivel==='log'?'':esc(x.nivel)+' '}${esc(x.texto)}</div>`).join(''):'<span class="dim">consola: aquí salen el console.log y los errores de la página.</span>';
+ if(abajo)c.scrollTop=c.scrollHeight;
+}
+const PERMITIDAS=[/^\/api\/tareas$/,/^\/api\/tareas\/\d+$/,/^\/api\/tareas\/\d+\/eventos$/,/^\/api\/proyectos$/,/^\/api\/resumen$/,/^\/api\/gasto$/,/^\/api\/modelos$/];
+addEventListener('message',async e=>{
+ const o=corigen();if(!o||e.origin!==o)return;const d=e.data;if(!d||d.weave!==1)return;
+ let key=null;for(const [k,f] of MOD.frames)if(f.contentWindow===e.source){key=k;break}
+ if(!key&&$('vframe')&&$('vframe').contentWindow===e.source)key='visor';
+ if(!key)return;
+ if(d.tipo==='consola'){consola(key,String(d.nivel||'log'),String(d.texto||''));return}
+ const responder=(ok,datos,error)=>{try{e.source.postMessage({weave:1,id:d.id,ok,datos,error},o)}catch(x){}};
+ if(key==='visor')return responder(false,null,'window.weave solo funciona en los módulos');
+ const {tid,id}=partesKey(key);
+ try{let r;
+  if(d.tipo==='api'){const rr=String(d.ruta||''),p=rr.split('?')[0];
+   if(!PERMITIDAS.some(x=>x.test(p)))throw new Error('weave.api solo lee /api/tareas, /api/tareas/<id>, /api/tareas/<id>/eventos, /api/proyectos, /api/resumen, /api/gasto y /api/modelos');
+   r=await api('GET',rr)}
+  else if(d.tipo==='datos-leer')r=(await api('GET',`/api/modulos/${id}/datos`)).datos;
+  else if(d.tipo==='datos-guardar'){await api('POST',`/api/modulos/${id}/datos`,{datos:d.obj===undefined?null:d.obj});r=true}
+  else if(d.tipo==='backend'){
+   const met=['GET','POST','PUT','DELETE'].includes(d.metodo)?d.metodo:'GET';let rr=String(d.ruta||'/');if(!rr.startsWith('/'))rr='/'+rr;
+   const i=rr.indexOf('?'),p=i<0?rr:rr.slice(0,i),q=i<0?'':rr.slice(i+1);
+   if(/(^|\/)\.{1,2}(\/|$)|%2e|%2f|%5c|\\/i.test(p))throw new Error('ruta de backend no válida');
+   const destino=`/api/modulos/${id}/b${p}`+([tid?'t='+tid:'',q].filter(Boolean).join('&').replace(/^/,'?').replace(/^\?$/,''));
+   if(!new URL(destino,location.href).pathname.startsWith(`/api/modulos/${id}/b`))throw new Error('ruta de backend no válida');
+   r=await api(met,destino,met==='GET'?undefined:(d.cuerpo===undefined?{}:d.cuerpo))}
+  else throw new Error('petición desconocida: '+d.tipo);
+  responder(true,r)}catch(err){responder(false,null,err.message)}
+});
+async function revisarBackend(id,tid){
+ const b=await api('GET',`/api/modulos/${id}/backend`+(tid?`?t=${tid}`:'')).catch(e=>{toast('⚠ '+e.message,7000);return null});if(!b||modalRes)return;
+ const r=await modal(`BACKEND :: ${id}`,`<div style="margin-top:6px;white-space:pre-wrap">este código corre dentro de weave con tus permisos. ${b.estado==='aprobado'?'<span class="okc">ya está aprobado.</span>':'<span class="aviso">no corre hasta que lo apruebes.</span>'} cada cambio vuelve a pedir aprobación.</div><pre class="codigo">${b.codigo.replace(/\r\n/g,'\n').split('\n').map(hl).join('\n')}</pre><div class="dim">sha256 ${esc(b.hash.slice(0,16))}…</div>`,b.estado==='aprobado'?[['q','retirar aprobación'],['esc','cerrar']]:[['a','aprobar este código'],['esc','cerrar']]);
+ try{
+  if(r==='a'){await api('POST',`/api/modulos/${id}/aprobar`+(tid?`?t=${tid}`:''),{hash:b.hash});toast('backend aprobado: ya corre',4000)}
+  else if(r==='q'){await api('POST',`/api/modulos/${id}/retirar`,{});toast('aprobación retirada: el backend no corre',5000)}
+  else return;
+  await cargarModulos(true);recargarFrame(tid?`mt:${tid}:${id}`:`m:${id}`,'backend '+(r==='a'?'aprobado':'sin aprobar'));
+ }catch(e){toast('⚠ '+e.message,8000)}
+}
+async function trasFusionModulos(){
+ await cargarModulos(true).catch(()=>{});
+ for(const m of (MOD.est?.modulos||[]).filter(m=>m.backend_estado==='pendiente'))await revisarBackend(m.id);
+ toast('módulos al día: las pestañas nuevas ya están arriba',5000);
+}
+async function vistaPrevia(tt){
+ try{const r=await api('GET',`/api/modulos/rama/${tt.id}`);
+  if(!r.modulos.length)return toast('la rama aún no tiene ningún módulo (falta <id>/modulo.json)',6000);
+  let m=r.modulos[0];
+  if(r.modulos.length>1){const x=await modal('VISTA PREVIA',`<div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="vp">módulo de la rama</label><select id="vp">${r.modulos.map(z=>`<option>${esc(z.id)}</option>`).join('')}</select></div>`,[['enter','abrir'],['esc','cancelar']]);
+   if(x!=='enter')return;m=r.modulos.find(z=>z.id===$('vp').value)}
+  abrirModulo(`mt:${tt.id}:${m.id}`,m)}catch(e){toast('⚠ '+e.message,7000)}
+}
+const nombreProy=id=>(S.proyectos.find(p=>p.id===id)||{}).nombre||'módulos';
+async function vistaModulos(){
+ await cargarModulos(true);const e=MOD.est;retitle($('otp'),'MÓDULOS');
+ if(!e.preparado){
+  $('ot').innerHTML=`<h2>módulos</h2><div style="white-space:pre-wrap">los módulos son pestañas que programan los agentes: dashboards, vistas, herramientas. viven en un proyecto aparte y se construyen como cualquier tarea: rama, tests y tu merge. al fusionarse aparecen arriba, sin reiniciar.\n\ncarpeta: ${esc(e.ruta)}</div><p><button id="mprep">[+] crear el proyecto de módulos</button> <button data-nm>[+] pedir un módulo</button></p>`;
+  $('mprep').onclick=async()=>{try{await api('POST','/api/modulos/preparar',{});await cargarProyectos();toast('proyecto de módulos listo',4000);vistaModulos()}catch(x){toast('⚠ '+x.message,8000)}};
+ }else{
+  const filas=e.modulos.map(m=>`<tr><td class="izq">${esc(m.icono)} <b>${esc(m.nombre)}</b> <span class="dim">${esc(m.id)}</span>${m.error?`<div class="er">⚠ ${esc(m.error)}</div>`:''}<div class="dim" style="white-space:normal">${esc(m.descripcion)}</div></td><td>${m.backend?(m.backend_estado==='aprobado'?'<span class="okc">backend aprobado</span>':'<span class="aviso">backend sin aprobar</span>'):'<span class="dim">sin backend</span>'}</td><td><button data-abrir="${esc(m.id)}">abrir</button>${m.backend?`<button data-back="${esc(m.id)}">revisar backend</button>`:''}</td></tr>`).join('');
+  const ts=S.tareas.filter(t=>esDeModulos(t)&&!cerrada(t.estado));
+  $('ot').innerHTML=`<h2>módulos</h2><div class="dim" style="white-space:pre-wrap">${esc(e.ruta)}\nlos nuevos se piden con [+ módulo] o /modulo; los cambios a uno que ya existe, como tarea normal del proyecto «${esc(nombreProy(e.proyecto_id))}».</div>
+   <p><button data-nm>[+] pedir un módulo</button></p>
+   ${e.modulos.length?`<div class="tabla"><table><tr><th class="izq">módulo</th><th>backend</th><th></th></tr>${filas}</table></div>`:'<div class="dim" style="margin:10px 0">todavía no hay módulos fusionados.</div>'}
+   ${ts.length?`<h2>en obra</h2>${ts.map(t=>`<div><button data-t="${t.id}">#${t.id} ${esc(t.titulo)}</button> <span class="dim">${esc(t.estado)}</span></div>`).join('')}`:''}`;
+ }
+ $$('#ot [data-nm]').forEach(b=>b.onclick=()=>nuevoModulo());
+ $$('#ot [data-abrir]').forEach(b=>b.onclick=()=>abrirModulo('m:'+b.dataset.abrir));
+ $$('#ot [data-back]').forEach(b=>b.onclick=()=>revisarBackend(b.dataset.back));
+ $$('#ot [data-t]').forEach(b=>b.onclick=()=>abrir(+b.dataset.t));
+}
+
+/* entrevista: un modelo barato pregunta por rondas hasta tener la especificación; tú la apruebas */
+let entrevistaViva=0;
+function formulario(preguntas,ronda){
+ const campo=(p,i)=>{
+  if(p.tipo==='texto')return `<div class="preg"><div>${i+1}. ${esc(p.texto)}</div><textarea data-q="${i}" class="otra" placeholder="tu respuesta"></textarea></div>`;
+  const tipo=p.tipo==='multiple'?'checkbox':'radio';
+  return `<div class="preg"><div>${i+1}. ${esc(p.texto)}${p.tipo==='multiple'?' <span class="dim">(varias)</span>':''}</div>${p.opciones.map(o=>`<label><input type="${tipo}" name="q${i}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}<input class="otra" data-otra="${i}" placeholder="otra cosa o un matiz (opcional)"></div>`};
+ return modal(`ENTREVISTA :: ronda ${ronda}`,`<div class="dim" style="margin-top:6px">contesta lo que sepas; lo que dejes vacío lo decide el agente o te lo vuelve a preguntar.</div>${preguntas.map(campo).join('')}`,
+  [['enter','seguir (ctrl+enter)'],['y','ya está: escribe la especificación'],['esc','cancelar']]).then(r=>{
+  if(r!=='enter'&&r!=='y')return {accion:'esc'};
+  const respuestas=preguntas.map((q,i)=>{let v;
+   if(q.tipo==='texto')v=($$(`#mc textarea[data-q="${i}"]`)[0]?.value||'').trim();
+   else{const sel=$$(`#mc input[name="q${i}"]:checked`).map(x=>x.value),otra=($$(`#mc input[data-otra="${i}"]`)[0]?.value||'').trim();if(otra)sel.push(otra);v=sel.join('; ')}
+   return {pregunta:q.texto,respuesta:v}});
+  return {accion:r==='enter'?'seguir':'ya',respuestas}});
+}
+async function nuevoModulo(idea){
+ if(modalRes)return;
+ if(!idea){
+  const r=await modal('MÓDULO NUEVO',`<div class="dim" style="margin-top:6px;white-space:pre-wrap">cuéntalo como quieras: un dashboard, una vista, una herramienta… un modelo barato te hace preguntas hasta tener todos los detalles (pueden ser bastantes), tú apruebas la especificación y un agente lo programa en una rama, con tests. si al agente le falta algo clave, te pregunta en el chat antes de programar.</div><div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="mi">qué módulo quieres</label><textarea id="mi" placeholder="p. ej. un dashboard con el gasto por modelo de los últimos 7 días, con una gráfica por día"></textarea></div>`,[['enter','empezar (ctrl+enter)'],['esc','cancelar']]);
+  if(r!=='enter')return;idea=$('mi').value.trim();if(!idea)return toast('cuenta qué módulo quieres');
+ }
+ const hist=[],yo=++entrevistaViva;let ronda=1,res=null;
+ for(;;){
+  let cancelado=false;
+  modal('ENTREVISTA :: ronda '+ronda,`<div style="margin-top:8px" class="dim">el entrevistador lee lo que llevas y prepara ${ronda===1?'las preguntas':'lo siguiente'}… <span class="blink">▌</span></div>`,[['esc','cancelar']]).then(r=>{if(r==='esc')cancelado=true});
+  try{res=await api('POST','/api/modulos/entrevista',{idea,historial:hist,ronda})}
+  catch(e){if(!cancelado){cerrarModal('error');toast('⚠ '+e.message,9000)}return}
+  if(cancelado||yo!==entrevistaViva)return;
+  cerrarModal('listo');await sleep(30);
+  if(res.completo)break;
+  const f=await formulario(res.preguntas,ronda);
+  if(f.accion==='esc')return;
+  hist.push(...f.respuestas);ronda++;
+  if(f.accion==='ya')ronda=Math.max(ronda,5);
+ }
+ const r=await modal('MÓDULO :: especificación',`<div class="dim" style="margin-top:6px">revísala y cámbiala si hace falta: es lo que leerá el agente que lo construye${res.sensible?' (proyecto sensible: solo claude)':''}.</div>
+  <div class="bug"><label>carpeta<input id="me-id" value="${esc(res.id)}"></label><label>nombre<input id="me-n" value="${esc(res.nombre)}"></label><label>icono<input id="me-i" value="${esc(res.icono)}" maxlength="2"></label><label style="align-self:end"><input type="checkbox" id="me-b"${res.backend?' checked':''}> backend en python</label></div>
+  <div class="campo" style="display:grid;gap:4px"><label for="me-t">especificación</label><textarea id="me-t" style="min-height:38vh">${esc(res.especificacion)}</textarea></div>`,[['enter','construir (ctrl+enter)'],['esc','cancelar']]);
+ if(r!=='enter')return;
+ try{
+  const c=await api('POST','/api/modulos/crear',{idea,historial:hist,especificacion:{id:$('me-id').value.trim(),nombre:$('me-n').value.trim(),icono:$('me-i').value.trim(),backend:$('me-b').checked,especificacion:$('me-t').value}});
+  toast(`módulo «${c.modulo}»: lo construye la tarea #${c.id}. si le falta algo clave, te pregunta en el chat.`,9000);
+  await cargarProyectos();await cargarModulos(true);await abrir(c.id);
+ }catch(e){toast('⚠ '+e.message,9000)}
+}
+
+/* ---------- visor de webs: probar html dentro de weave ---------- */
+const TAM={movil:[375,812],tablet:[768,1024],escritorio:null};
+const V=(()=>{const d={origen:'',ruta:'',tam:'escritorio',auto:true};try{return Object.assign(d,JSON.parse(localStorage.getItem('weave-visor')||'{}'),{firma:''})}catch(e){return Object.assign(d,{firma:''})}})();
+let VOR=null;
+function guardarV(){try{localStorage.setItem('weave-visor',JSON.stringify({origen:V.origen,ruta:V.ruta,tam:V.tam,auto:V.auto}))}catch(e){}}
+async function abrirVisor(rutaNueva){
+ ruta('#/visor');S.vista='visor';if(rutaNueva)V.ruta=rutaNueva;show();
+ try{VOR=await api('GET','/api/visor/origenes')}catch(e){toast('⚠ '+e.message,7000);return}
+ const todos=[...VOR.proyectos,...VOR.tareas];
+ if(!V.origen||!todos.some(o=>o.origen===V.origen)){
+  const t=S.t&&!cerrada(S.t.estado)&&VOR.tareas.find(o=>o.origen==='t'+S.t.id);
+  V.origen=t?t.origen:((VOR.proyectos.find(p=>p.origen==='p'+$('proy').value)||VOR.proyectos[0]||{}).origen||'')}
+ renderVisorBarra();if(!$('vframe')||rutaNueva)cargarVisor();else{renderConsola('vcons','visor');ajustarVisor()}
+}
+function renderVisorBarra(){
+ if(!VOR)return;
+ const opt=o=>`<option value="${esc(o.origen)}"${o.origen===V.origen?' selected':''}>${esc(o.nombre||('#'+o.origen.slice(1)+' '+o.titulo))}</option>`;
+ $('vbar').innerHTML=`<label class="sr" for="vo">origen</label><select id="vo" title="de dónde sale la web: un proyecto (main) o la rama de una tarea"><optgroup label="proyectos (main)">${VOR.proyectos.map(opt).join('')}</optgroup>${VOR.tareas.length?`<optgroup label="ramas de tareas abiertas">${VOR.tareas.map(opt).join('')}</optgroup>`:''}</select>`+
+  `<label class="sr" for="vr">ruta</label><input id="vr" value="${esc(V.ruta)}" placeholder="index.html" title="archivo dentro del origen; enter para cargar">`+
+  ['movil','tablet','escritorio'].map(t=>`<button data-vt="${t}"${V.tam===t?' class="on"':''}>${t==='movil'?'móvil':t}${TAM[t]?` <span class="dim">${TAM[t].join('×')}</span>`:''}</button>`).join('')+
+  `<button data-va="r">[r] recargar</button><button data-va="auto"${V.auto?' class="on"':''} title="recarga sola cuando cambia un archivo de su carpeta">auto: ${V.auto?'sí':'no'}</button>`+
+  `<button data-va="cap"${VOR.capturas?'':' disabled title="no encuentro edge ni chrome"'}>captura → tarea</button><button data-va="ext" title="abrirla aparte">↗</button>`;
+}
+$('vbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.vt){V.tam=b.dataset.vt;guardarV();renderVisorBarra();ajustarVisor()}
+ else if(b.dataset.va==='r')recargarVisor();
+ else if(b.dataset.va==='auto'){V.auto=!V.auto;V.firma='';guardarV();renderVisorBarra()}
+ else if(b.dataset.va==='cap')capturaVisor();
+ else if(b.dataset.va==='ext'){const u=urlVisor();if(u)window.open(u,'_blank')}});
+$('vbar').addEventListener('change',e=>{if(e.target.id==='vo'){V.origen=e.target.value;guardarV();cargarVisor()}});
+$('vbar').addEventListener('keydown',e=>{if(e.target.id==='vr'&&e.key==='Enter'){V.ruta=e.target.value.trim();guardarV();cargarVisor();e.target.blur()}});
+function urlVisor(){const o=corigen();return o&&V.origen?`${o}/v/${V.origen}/${V.ruta.replace(/^\/+/,'').split('/').map(encodeURIComponent).join('/')}`:null}
+function cargarVisor(){
+ const u=urlVisor(),sc=$('vescena');
+ if(!u){sc.innerHTML=`<div class="vacio">${corigen()?'elige un proyecto o la rama de una tarea, y la ruta del html.':'el visor necesita el segundo servidor de weave (el puerto siguiente al del cliente) y está ocupado.'}</div>`;return}
+ if(!$('vframe'))sc.innerHTML='<div id="vmarco"><iframe id="vframe" title="web en prueba" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
+ MOD.cons.set('visor',[]);consola('visor','sistema','cargando '+u.slice(corigen().length));
+ $('vframe').src=u;V.firma='';ajustarVisor();retitle($('vsp'),'VISOR DE WEBS :: '+(V.ruta||'index.html'));
+}
+function recargarVisor(){const f=$('vframe'),u=urlVisor();if(f&&u){consola('visor','sistema','recargada');f.src=u}}
+function ajustarVisor(){
+ const m=$('vmarco'),s=$('vescena');if(!m)return;const t=TAM[V.tam];
+ if(!t){m.style.cssText='left:0;top:0;width:100%;height:100%;transform:none';return}
+ const k=Math.min(1,(s.clientWidth-16)/t[0],(s.clientHeight-16)/t[1]);
+ m.style.cssText=`width:${t[0]}px;height:${t[1]}px;top:8px;transform:translateX(-50%) scale(${k.toFixed(3)})`;
+}
+addEventListener('resize',ajustarVisor);
+async function vigilarVisor(){
+ if(!V.origen||!$('vframe'))return;
+ const r=await api('GET',`/api/visor/firma?origen=${encodeURIComponent(V.origen)}&ruta=${encodeURIComponent(V.ruta)}`);
+ if(V.firma&&r.firma!==V.firma){consola('visor','sistema','cambió un archivo: recargada sola');const u=urlVisor();if(u)$('vframe').src=u}
+ V.firma=r.firma;
+}
+async function capturaVisor(){
+ if(modalRes||!V.origen)return;
+ const ts=VOR.tareas||[],defecto=V.origen.startsWith('t')?V.origen:(S.t&&!cerrada(S.t.estado)?'t'+S.t.id:'');
+ const t=TAM[V.tam]||[Math.round($('vescena').clientWidth),Math.round($('vescena').clientHeight)];
+ const r=await modal('CAPTURA',`<div style="margin-top:6px">captura de <b>${esc(V.ruta||'index.html')}</b> a ${t[0]}×${t[1]} px, sacada por edge o chrome sin ventana.</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="ct">mandarla a la tarea, como imagen</label><select id="ct"><option value="">no, solo guardarla</option>${ts.map(o=>`<option value="${esc(o.origen.slice(1))}"${o.origen===defecto?' selected':''}>#${esc(o.origen.slice(1))} ${esc(o.titulo)}</option>`).join('')}</select></div>
+  <div class="campo" style="display:grid;gap:4px"><label for="cn">qué quieres que arregle (va con la imagen)</label><textarea id="cn" placeholder="p. ej. en móvil el menú tapa el título"></textarea></div>`,[['enter','capturar (ctrl+enter)'],['esc','cancelar']]);
+ if(r!=='enter')return;
+ const tid=$('ct').value,nota=$('cn').value.trim();
+ toast('sacando la captura…',60000);
+ try{const c=await api('POST','/api/visor/captura',{origen:V.origen,ruta:V.ruta,ancho:t[0],alto:t[1],tarea_id:tid?+tid:null,nota});
+  toast(c.enviada?`captura mandada a la tarea #${tid}`:(c.aviso||'captura guardada'),7000);consola('visor','sistema','captura: '+c.archivo);
+  await modal('CAPTURA',`<img src="${esc(c.imagen)}" alt="captura de la web" style="max-width:100%;max-height:60vh;display:block;margin:8px auto;border:1px solid #3a3150"><div class="dim">${esc(c.archivo)}</div>`,[['esc','cerrar']]);
+  if(c.enviada)refrescar(true);
+ }catch(e){toast('⚠ '+e.message,9000)}
+}
+
 /* ---------- prompt ---------- */
-const CMD={'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
+const CMD={'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
 async function enviar(v){
  if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
  const tt=S.vista==='sesion'?S.t:null;
@@ -777,7 +1097,7 @@ async function enviar(v){
 function setModo(m){if(S.act){try{localStorage.setItem('weave-modo-'+S.act,m)}catch(e){}}else modoNueva=m;show();if(m==='code')cargarArchivo(true)}
 function sb(open){$('app').classList.toggle('nosb',!open);try{localStorage.setItem('weave-sb',open?'1':'0')}catch(e){}}
 const sbOpen=()=>!$('app').classList.contains('nosb');
-function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')setModo(modo()==='code'?'chat':'code');else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs()}
+function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')setModo(modo()==='code'?'chat':'code');else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos')}
 $('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('click',()=>sb(false));$('newb').addEventListener('click',nueva);
 $$('.seg button').forEach(b=>b.addEventListener('click',()=>setModo(b.dataset.m)));
 $$('[data-h]').forEach(b=>b.addEventListener('click',()=>hk(b.dataset.h)));
@@ -807,7 +1127,10 @@ addEventListener('keydown',e=>{
  if(tt&&k==='p'&&trab){accion('p');return}
  if(tt&&!trab&&!cerrada(tt.estado)&&'tvxe'.includes(k)){accion(k);return}
  if(tt&&trab&&k==='v'){accion('v');return}
- if('bmnpg!'.includes(k)){hk(k);return}
+ if(tt&&k==='w'&&esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)){accion('w');return}
+ if(S.vista==='visor'&&k==='r'){recargarVisor();return}
+ if(S.vista==='modulo'&&k==='r'){recargarModulo();return}
+ if('bmnpg!wo'.includes(k)){hk(k);return}
  if(k==='/'){e.preventDefault();$('q').focus()}
 });
 let tickN=0;
@@ -818,8 +1141,11 @@ async function boot(){
  sb(o&&!matchMedia('(max-width:900px)').matches);
  requestAnimationFrame(wave);setInterval(tickUi,150);setInterval(()=>{logoTick();miniWaves()},60);
  try{[,S.modelos]=await Promise.all([cargarProyectos(),api('GET','/api/modelos')])}catch(e){toast('⚠ '+e.message)}
+ await cargarModulos().catch(()=>{});
  show();await seguirHash();
  bucle();
+ setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
+ setInterval(()=>{if(!document.hidden&&S.vista==='visor'&&V.auto)vigilarVisor().catch(()=>{})},1000);
 }
 addEventListener('resize',()=>{measure();size();pnls.forEach(frame);renderEd();renderLog()});
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
