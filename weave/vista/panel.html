@@ -481,7 +481,7 @@ function renderInfo(){
  const tt=S.t;if(!tt){$('mt').innerHTML='';$('acts').innerHTML='';return}
  const st=estV(tt),[qc]=quien(tt),trab=tt.trabajando||abierta(tt.estado);
  $('mt').innerHTML=['',`<span class="a">&gt;&gt; ${LBL[st]}</span>`,`   oleaje ${SEA[st]}`,'',
-  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${tt.eleccion==='manual'?'a mano':'weave: '+esc(tt.clase)}`,'',
+  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${tt.eleccion==='manual'?'a mano':tt.eleccion==='escalada'?'escalada':'weave: '+esc(tt.clase)}`,'',
   `estado ${esc(tt.estado)}`,
   `diff   <span class="okc">+${num(tt.diff_mas)}</span> <span class="us">-${num(tt.diff_menos)}</span>`,
   `tests  ${tt.tests_ok===1?'<span class="okc">en verde</span>':tt.tests_ok===0?'<span class="er">en rojo</span>':'sin correr'}`,
@@ -489,7 +489,7 @@ function renderInfo(){
   `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>`,`llam.  ${num(tt.llamadas)}`].join('\n');
  const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')
-  :cerrada(tt.estado)?'':B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
+  :cerrada(tt.estado)?'':B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
 }
 $('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 function drawDec(){
@@ -500,7 +500,7 @@ function drawDec(){
  const w=50,Ls=verde?['','  LISTA PARA REVISAR','',`  ${tt.titulo.slice(0,w-6)}`,`  rama ${tt.rama} -> ${tt.base}`,`  diff +${tt.diff_mas} -${tt.diff_menos} · tests ${tt.tests_ok===1?'en verde':tt.tests_ok===0?'en ROJO':'sin correr'}`,'']
   :['',tt.estado==='error'?'  LA TAREA TERMINO CON ERROR':'  LA TAREA SE PARO','',`  ${String(tt.error||'').slice(0,w-6)}`,'','  escribe abajo para que siga, o descártala.',''];
  $('decf').textContent=['+'+'='.repeat(w-2)+'+',...Ls.map(l=>'|'+l.slice(0,w-2).padEnd(w-2)+'|'),'+'+'-'.repeat(w-2)+'+'].join('\n');
- $('deco').innerHTML=(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
+ $('deco').innerHTML=`<button data-a="e">[E] escalar a otro modelo${siguiente(tt)?' ('+esc(siguiente(tt))+')':''}</button>`+(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
 }
 $('deco').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 
@@ -694,6 +694,7 @@ let ocupado=false;
 async function accion(k){
  const tt=S.t;if(!tt||ocupado)return;
  if(k==='esc'){S.decOculta=true;drawDec();return}
+ if(k==='e'){return dialogoEscalar()}
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
@@ -710,14 +711,53 @@ async function accion(k){
  }catch(e){toast('⚠ '+e.message,8000)}finally{ocupado=false}
 }
 
+/* ---------- escalar ---------- */
+const ESCALERA=['deepseek-flash','claude-haiku-5-5','deepseek-v4-pro','claude-sonnet-5-5','claude-opus-5-5'];
+const ALIAS={opus:'claude-opus-5-5',sonnet:'claude-sonnet-5-5',haiku:'claude-haiku-5-5',fable:'claude-fable-5-2',pro:'deepseek-v4-pro',v4:'deepseek-v4-pro','v4-pro':'deepseek-v4-pro',deepseek:'deepseek-v4-pro',flash:'deepseek-flash'};
+const ESF=['none','low','medium','high','max'];
+const subeEsf=e=>({none:'low',low:'medium',medium:'high'}[e]||e);
+function siguiente(tt){const p=ESCALERA.filter(m=>!(tt.sensible&&m.startsWith('deepseek')));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
+async function escalar(destino,esfuerzo,texto){
+ const tt=S.t;if(!tt)return toast('abre una tarea para escalarla');
+ try{const r=await api('POST',`/api/tareas/${tt.id}/escalar`,{modelo:destino||null,esfuerzo:esfuerzo||null,texto:texto||null});
+  toast(`escalada: ${r.de} → ${r.a}`+(r.mensaje_enviado?' · mensaje enviado':' · escribe tu siguiente mensaje'),6000);S.decOculta=true;await refrescar(true)}
+ catch(e){toast('⚠ '+e.message,8000)}
+}
+async function dialogoEscalar(texto){
+ const tt=S.t;if(!tt)return;
+ if(tt.trabajando||abierta(tt.estado))return toast('la tarea sigue trabajando: párala antes de escalar ([p])');
+ const sig=siguiente(tt)||'claude-opus-5-5',mods=(S.modelos?.modelos||[]).filter(m=>!(tt.sensible&&m.proveedor==='deepseek'));
+ const r=await modal('ESCALAR :: #'+tt.id,`<div style="margin-top:8px">ahora: <b>${esc(tt.modelo)} · ${esc(tt.esfuerzo)}</b>. la sesión sigue: el modelo nuevo ve todo lo anterior.</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="es-m">modelo</label><select id="es-m">${mods.map(m=>`<option value="${esc(m.id)}"${m.id===sig?' selected':''}>${esc(m.id)}</option>`).join('')}</select></div>
+  <div class="campo" style="display:grid;gap:4px"><label for="es-e">esfuerzo</label><select id="es-e">${ESF.map(e=>`<option${e===subeEsf(tt.esfuerzo)?' selected':''}>${e}</option>`).join('')}</select></div>
+  <div class="campo" style="display:grid;gap:4px"><label for="es-t">mensaje para el modelo nuevo (opcional)</label><textarea id="es-t" placeholder="qué tiene que arreglar o seguir">${esc(texto||'')}</textarea></div>`,[['enter','escalar'],['esc','cancelar']]);
+ if(r!=='enter')return;
+ await escalar($('es-m').value,$('es-e').value,$('es-t').value.trim());
+}
+/* "/escalar [modelo] [esfuerzo] [mensaje…]" */
+function parsearEscalar(v){
+ const p=v.trim().split(/\s+/).slice(1);let destino=null,esfuerzo=null;
+ if(p.length&&(ALIAS[p[0].toLowerCase()]||ESCALERA.includes(p[0].toLowerCase())||p[0].toLowerCase()==='claude-fable-5-2'))destino=p.shift().toLowerCase();
+ if(p.length&&ESF.includes(p[0].toLowerCase()))esfuerzo=p.shift().toLowerCase();
+ return {destino,esfuerzo,texto:p.join(' ')};
+}
+/* "escala esto a opus", "pásalo a sonnet"… en un mensaje normal */
+const PIDE_ESCALAR=/\b(escal\w*|p[aá]sa\w*|cambi\w*|usa|sube\w*)\b[^.?!\n]{0,40}?\b(opus|sonnet|haiku|fable|deepseek|flash|v4)\b/i;
+
 /* ---------- prompt ---------- */
-const CMD={'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
+const CMD={'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
 async function enviar(v){
- if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f();return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
+ if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
  const tt=S.vista==='sesion'?S.t:null;
  try{
   if(tt&&!cerrada(tt.estado)){
    if(tt.trabajando||abierta(tt.estado))return toast('el agente sigue trabajando: espera o escribe /parar');
+   const pide=v.match(PIDE_ESCALAR);
+   if(pide){const destino=pide[2].toLowerCase();
+    const r=await modal('ESCALAR',`<div style="white-space:pre-wrap;margin-top:8px">parece que pides cambiar a ${esc(ALIAS[destino]||destino)}.\n\nel agente no puede cambiarse de modelo solo. ¿escalo la tarea (${esc(tt.modelo)} → ${esc(ALIAS[destino]||destino)}) y le mando tu mensaje?</div>`,[['s','sí, escalar y mandar'],['n','no, mandar sin escalar'],['esc','cancelar']]);
+    if(r==='esc')return;
+    if(r==='s')return escalar(destino,null,v);
+   }
    await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;await refrescar(true);return}
   const pid=tt?tt.proyecto_id:+$('proy').value;
   if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
@@ -757,9 +797,9 @@ addEventListener('keydown',e=>{
  if(S.vista==='proyectos'&&k==='u'&&$('ex-usar')){$('ex-usar').click();return}
  /* las letras de acción solo valen cuando tienen sentido; si no, son los atajos de siempre (m = code/chat, p = proyectos) */
  const tt=S.vista==='sesion'?S.t:null,trab=tt&&(tt.trabajando||abierta(tt.estado)),cuadro=$('dec').classList.contains('on');
- if(cuadro&&'tvmx'.includes(k)){accion(k);return}
+ if(cuadro&&'tvmxe'.includes(k)){accion(k);return}
  if(tt&&k==='p'&&trab){accion('p');return}
- if(tt&&!trab&&!cerrada(tt.estado)&&'tvx'.includes(k)){accion(k);return}
+ if(tt&&!trab&&!cerrada(tt.estado)&&'tvxe'.includes(k)){accion(k);return}
  if(tt&&trab&&k==='v'){accion('v');return}
  if('bmnpg!'.includes(k)){hk(k);return}
  if(k==='/'){e.preventDefault();$('q').focus()}

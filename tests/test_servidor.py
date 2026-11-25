@@ -197,6 +197,21 @@ class TestAPI(unittest.TestCase):
         self.assertEqual(t["estado"], "lista")  # se puede trabajar enseguida, sin commits del usuario
         self.pedir("POST", f"/api/tareas/{r['id']}/descartar")
 
+    def test_escalar_por_api(self):
+        p = self.proyecto()
+        st, r = self.pedir("POST", "/api/tareas", {"proyecto_id": p["id"], "texto": "Encuentra el bug y escribe arreglo"})
+        tid = r["id"]
+        self.esperar(tid)
+        st, e = self.pedir("POST", f"/api/tareas/{tid}/escalar", {})
+        self.assertEqual((st, e["a"], e["mensaje_enviado"]), (200, "deepseek-v4-pro · medium", False), e)
+        st, e = self.pedir("POST", f"/api/tareas/{tid}/escalar", {"modelo": "opus", "esfuerzo": "high", "texto": "escribe fin"})
+        self.assertEqual((st, e["a"], e["mensaje_enviado"]), (200, "claude-opus-5-5 · high", True))
+        t = self.esperar(tid)
+        self.assertEqual((t["modelo"], t["eleccion"]), ("claude-opus-5-5", "escalada"))
+        st, e = self.pedir("POST", f"/api/tareas/{tid}/escalar", {"modelo": "nada"})
+        self.assertEqual(st, 400)
+        self.pedir("POST", f"/api/tareas/{tid}/descartar")
+
     def test_manual_y_sensible(self):
         p = self.proyecto()
         self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": True})

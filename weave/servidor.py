@@ -317,6 +317,13 @@ class Manejador(BaseHTTPRequestHandler):
         self.ejecutor.continuar(int(tid), texto)
         return self._json(200, {"ok": True})
 
+    def api_escalar(self, con, url, datos, tid):
+        self._tarea_o_404(con, tid)
+        texto = str(datos.get("texto") or "").strip() or None
+        antes, despues = self.ejecutor.escalar(int(tid), datos.get("modelo") or None,
+                                               datos.get("esfuerzo") or None, texto)
+        return self._json(200, {"de": antes, "a": despues, "mensaje_enviado": bool(texto)})
+
     def api_parar(self, con, url, _, tid):
         self._tarea_o_404(con, tid)
         return self._json(200, {"ok": self.ejecutor.parar(int(tid))})
@@ -419,6 +426,7 @@ RUTAS = [
     ("GET", r"/api/tareas/(\d+)/archivo", "api_archivo"),
     ("POST", r"/api/tareas/(\d+)/mensaje", "api_mensaje"),
     ("POST", r"/api/tareas/(\d+)/parar", "api_parar"),
+    ("POST", r"/api/tareas/(\d+)/escalar", "api_escalar"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),

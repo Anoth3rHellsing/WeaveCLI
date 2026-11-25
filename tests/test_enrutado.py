@@ -11,6 +11,11 @@ VALLE = datetime(2026, 11, 24, 17, 55, tzinfo=timezone.utc)
 
 
 class TestLectura(unittest.TestCase):
+    def test_las_senales_se_leen(self):
+        # si alguien mete una sección entre "## Señales" y su tabla, esto avisa
+        self.assertEqual([c for c, _ in E["senales"]], ["dificil", "mecanica", "exploracion", "auxiliar"])
+        self.assertTrue(all(claves for _, claves in E["senales"]))
+
     def test_tabla_completa(self):
         self.assertEqual(set(E["reglas"]),
                          {"auxiliar", "exploracion", "mecanica", "principal", "dificil"})
@@ -65,6 +70,19 @@ class TestClasificar(unittest.TestCase):
             with self.subTest(mensaje=mensaje):
                 self.assertEqual(enrutado.clasificar(E, mensaje)[0], esperado)
 
+    def test_la_tarea_5_ya_no_cae_en_exploracion(self):
+        t5 = ("Podrias crear un replacer de fondo de escritorio o entorno de windows que sea una extension de Weave, "
+              "muestre progreso de tareas, notificaciones, frase del dia, notificaciones sonoras si necesita al usuario "
+              "en una tarea, preservando el estilo de Weave. El proyecto de weave se encuentra en E:\\. Deje una copia "
+              "en la carpeta de desktop companion.")
+        self.assertEqual(enrutado.clasificar(E, t5)[0], "principal")
+        self.assertEqual(enrutado.clasificar(E, "¿Dónde se encuentra el fichero?")[0], "exploracion")  # corta: sí lo es
+        self.assertEqual(enrutado.clasificar(E, "Encuentra el fallo de login")[0], "exploracion")
+        largo = "Busca " + "x " * 200
+        clase, motivo = enrutado.clasificar(E, largo)
+        self.assertEqual(clase, "principal")
+        self.assertIn("encargo largo", motivo)
+
     def test_patron(self):
         import re
         self.assertTrue(re.search(enrutado._patron("fall*"), "fallara"))
@@ -95,6 +113,37 @@ class TestElegir(unittest.TestCase):
 
     def test_clase_desconocida_usa_principal(self):
         self.assertEqual(enrutado.elegir(E, D, "sin_clasificar", 10)[1], "claude-sonnet-5-5")
+
+
+class TestEscalar(unittest.TestCase):
+    def test_escalera(self):
+        self.assertEqual(enrutado.escalar("claude-haiku-5-5", "low"), ("deepseek-v4-pro", "medium"))
+        self.assertEqual(enrutado.escalar("claude-haiku-5-5", "low", sensible=True), ("claude-sonnet-5-5", "medium"))
+        self.assertEqual(enrutado.escalar("claude-sonnet-5-5", "medium"), ("claude-opus-5-5", "high"))
+        self.assertEqual(enrutado.escalar("claude-opus-5-5", "high", destino="claude-fable-5-2"), ("claude-fable-5-2", "high"))
+        with self.assertRaises(ValueError):
+            enrutado.escalar("claude-opus-5-5", "high")  # último peldaño
+        with self.assertRaises(ValueError):
+            enrutado.escalar("claude-haiku-5-5", "low", sensible=True, destino="deepseek-v4-pro")
+
+    def test_destino_y_esfuerzo(self):
+        self.assertEqual(enrutado.escalar("claude-haiku-5-5", "low", destino="claude-opus-5-5"), ("claude-opus-5-5", "medium"))
+        self.assertEqual(enrutado.escalar("claude-haiku-5-5", "low", destino="claude-opus-5-5", esfuerzo="high"),
+                         ("claude-opus-5-5", "high"))
+        self.assertEqual(enrutado.escalar("claude-opus-5-5", "medium", destino="claude-opus-5-5", esfuerzo="high"),
+                         ("claude-opus-5-5", "high"))  # mismo modelo, más esfuerzo: vale
+        with self.assertRaises(ValueError):
+            enrutado.escalar("claude-opus-5-5", "high", destino="claude-opus-5-5")
+        with self.assertRaises(ValueError):
+            enrutado.escalar("claude-opus-5-5", "high", destino="claude-sonnet-5-5", esfuerzo="ultra")
+
+    def test_alias(self):
+        self.assertEqual(enrutado.modelo_de_alias("Opus"), "claude-opus-5-5")
+        self.assertEqual(enrutado.modelo_de_alias("pro"), "deepseek-v4-pro")
+        self.assertEqual(enrutado.modelo_de_alias("claude-sonnet-5-5"), "claude-sonnet-5-5")
+        self.assertIsNone(enrutado.modelo_de_alias("gpt"))
+        for m in enrutado.ESCALERA + list(enrutado.ALIAS.values()):
+            enrutado._proveedor(D, m)  # todos tienen precio
 
 
 class TestSombra(unittest.TestCase):

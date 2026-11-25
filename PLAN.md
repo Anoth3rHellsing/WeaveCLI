@@ -215,6 +215,21 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   escrito el `git add` cortado de los tests, entre las 20:51 y las 20:54;
   antes no había ninguno. `C:\Users\usuario` ya no es un repo.
 
+### 25-11-2026, escalar a mano y clasificación de encargos largos
+
+- La tarea 5 (una extensión de escritorio de unas 84 llamadas) acabó en Haiku
+  · low porque «se encuentra en E:\» casó con `encuentr*`, y no había forma
+  de escalarla: el agente no puede cambiarse de modelo. Arreglos:
+  - **`/escalar`** en el cliente (también `[E]` y `/escalate`): sube un
+    peldaño de `enrutado.ESCALERA` o va al modelo pedido (`/escalar opus
+    high <mensaje>`). La sesión de Hermes sigue con el modelo nuevo. Un
+    proyecto sensible salta DeepSeek. Si un mensaje dice "escala a Opus", el
+    cliente pregunta y lo hace.
+  - Un encargo de más de 280 caracteres nunca queda en `exploracion` ni en
+    `auxiliar`. `encuentr*` pasa a frases concretas («encuentra el»…).
+- Es el primer trozo de la fase 3 (escalada), pero manual. La automática, por
+  tests en rojo, sigue pendiente.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.

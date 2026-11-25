@@ -69,16 +69,66 @@ def _patron(clave):
     return r"(?<!\w)" + cuerpo + r"(?!\w)"
 
 
+LARGO_ENCARGO = 280
+CLASES_CORTAS = ("exploracion", "auxiliar")
+
+
 def clasificar(enrutado, mensaje, auxiliar=False):
-    """(clase, motivo). El motivo es la palabra clave que decidió, para auditar."""
+    """(clase, motivo). El motivo es la palabra clave que decidió, para auditar.
+    Un encargo largo nunca queda en una clase para encargos cortos."""
     if auxiliar:
         return CLASE_AUXILIAR, "llamada auxiliar"
     texto = normalizar(mensaje)
     for clase, claves in enrutado["senales"]:
         for k in claves:
             if re.search(_patron(k), texto):
+                if clase in CLASES_CORTAS and len(texto) > LARGO_ENCARGO:
+                    return CLASE_POR_DEFECTO, f"encargo largo (decía «{k}»)"
                 return clase, k
     return CLASE_POR_DEFECTO, "por defecto"
+
+
+# ---------- escalar ----------
+ESCALERA = ["deepseek-flash", "claude-haiku-5-5", "deepseek-v4-pro", "claude-sonnet-5-5", "claude-opus-5-5"]
+ESFUERZOS = ["none", "low", "medium", "high", "max"]
+ALIAS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5",
+         "fable": "claude-fable-5-2", "pro": "deepseek-v4-pro", "v4": "deepseek-v4-pro",
+         "v4-pro": "deepseek-v4-pro", "deepseek": "deepseek-v4-pro", "flash": "deepseek-flash"}
+
+
+def modelo_de_alias(texto):
+    """'Opus' → 'claude-opus-5-5'; un id_api tal cual; None si no se reconoce."""
+    t = (texto or "").strip().lower()
+    if t in ALIAS:
+        return ALIAS[t]
+    return t if t in ESCALERA or t == "claude-fable-5-2" else None
+
+
+def _sube(esfuerzo):
+    """low → medium → high; high y max se quedan; none pasa a low."""
+    orden = ["none", "low", "medium", "high"]
+    if esfuerzo not in orden:
+        return esfuerzo
+    return orden[min(orden.index(esfuerzo) + 1, 3)]
+
+
+def escalar(modelo_actual, esfuerzo_actual, sensible=False, destino=None, esfuerzo=None):
+    """(modelo, esfuerzo) tras escalar: al `destino` si se da, si no al siguiente
+    peldaño de ESCALERA (saltando DeepSeek si es sensible). El esfuerzo sube un
+    nivel salvo que se fije con `esfuerzo`."""
+    if esfuerzo is not None and esfuerzo not in ESFUERZOS:
+        raise ValueError(f"Esfuerzo no válido: {esfuerzo}. Valen: {', '.join(ESFUERZOS)}.")
+    if destino:
+        if sensible and destino.startswith("deepseek"):
+            raise ValueError("Este proyecto es sensible: no puede ir a DeepSeek.")
+        if destino == modelo_actual and esfuerzo in (None, esfuerzo_actual):
+            raise ValueError(f"La tarea ya usa {destino} · {esfuerzo_actual}.")
+        return destino, esfuerzo or _sube(esfuerzo_actual)
+    peldanos = [m for m in ESCALERA if not (sensible and m.startswith("deepseek"))]
+    i = peldanos.index(modelo_actual) if modelo_actual in peldanos else -1
+    if i + 1 >= len(peldanos):
+        raise ValueError(f"{modelo_actual} ya es el último peldaño. Para Fable: /escalar fable.")
+    return peldanos[i + 1], esfuerzo or _sube(esfuerzo_actual)
 
 
 def _proveedor(datos_precios, id_api):

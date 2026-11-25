@@ -41,6 +41,11 @@ coincidencia; si ninguna coincide, la clase es `principal`. Las llamadas
 auxiliares de Hermes (títulos, compresión de contexto y demás) son siempre
 `auxiliar`.
 
+**Encargos largos:** si el mensaje pasa de 280 caracteres, nunca queda en
+`exploracion` ni en `auxiliar`, que son para encargos cortos; pasa a
+`principal`. (Una tarea de 84 llamadas acabó en Haiku por un «se encuentra en
+E:\»; de ahí también que ya no exista la clave `encuentr*`.)
+
 Cada clave casa con palabras completas: `format` no salta con "información".
 Un `*` al final de una palabra acepta cualquier terminación: `fall*` casa con
 "falla", "fallará" y "fallando". Úsalo solo en verbos claros, porque
@@ -50,5 +55,19 @@ Un `*` al final de una palabra acepta cualquier terminación: `fall*` casa con
 |---|---|
 | dificil | por que fall*, no se por que, depur*, debug*, bug intermitente, race condition, condicion de carrera, fuga de memoria, memory leak, arquitectura, disena el sistema, redisen*, cuello de botella |
 | mecanica | renombr*, rename, mueve el archivo, mueve los archivos, formate*, aplica el plan, implementa el plan, sigue el plan, arregla* el test*, arregla* los test*, haz que pase*, fix the test*, typo, errata, actualiza los imports, reemplaz*, agrega tests, anade tests |
-| exploracion | busc*, encuentr*, donde esta, donde se, lista los, explor*, que hace, explica el codigo, lee el, revisa como, find, search, where is |
+| exploracion | busc*, encuentra el, encuentra la, encuentra los, encuentra las, encuentra donde, donde esta, donde estan, lista los, explor*, que hace, explica el codigo, lee el, revisa como, find, search, where is |
 | auxiliar | mensaje de commit, commit message, titula, pon titulo, resume, resumen, clasifica, extrae, traduce |
+
+## Escalar
+
+(Esta sección va después de la tabla de señales a propósito: el lector toma
+la primera tabla bajo cada título.)
+
+Desde el cliente: `/escalar` sube un peldaño de la escalera (y el esfuerzo);
+`/escalar opus` va directo a ese modelo; `/escalar opus <mensaje>` además
+manda el mensaje. La sesión de Hermes sigue con el modelo nuevo, que ve todo
+lo anterior. Un proyecto sensible salta los peldaños de DeepSeek.
+
+Escalera (de barato a caro): deepseek-flash → claude-haiku-5-5 →
+deepseek-v4-pro → claude-sonnet-5-5 → claude-opus-5-5. Fable 5.2 solo a mano
+(`/escalar fable`).

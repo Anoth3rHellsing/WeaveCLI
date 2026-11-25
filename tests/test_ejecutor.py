@@ -101,6 +101,22 @@ class TestEjecutor(unittest.TestCase):
         self.assertEqual(len(ramas.commits(self.repo, t["rama"], t["base"])), 2)
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
+    def test_escalar_sigue_la_sesion_con_otro_modelo(self):
+        tid = self.ej.nueva(self.pid, "Encuentra el archivo y escribe uno", esperar=True)
+        t, _ = self.t(tid)
+        self.assertEqual((t["modelo"], t["esfuerzo"]), ("claude-haiku-5-5", "low"))
+        sid = t["sesion_id"]
+        antes, despues = self.ej.escalar(tid, "opus", texto="ahora escribe dos", esperar=True)
+        self.assertEqual((antes, despues), ("claude-haiku-5-5 · low", "claude-opus-5-5 · medium"))
+        t, ev = self.t(tid)
+        self.assertEqual((t["modelo"], t["proveedor"], t["eleccion"], t["sesion_id"], t["estado"]),
+                         ("claude-opus-5-5", "anthropic", "escalada", sid, "lista"))
+        self.assertTrue(any("Escalada: claude-haiku-5-5 · low → claude-opus-5-5 · medium" in (e["texto"] or "") for e in ev))
+        self.assertIn("init · claude-opus-5-5", [e["texto"] for e in ev])  # la vuelta nueva corrió con Opus
+        with self.assertRaises(ValueError):
+            self.ej.escalar(tid, "gpt")
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
     def test_error_y_tarea_cerrada(self):
         tid = self.ej.nueva(self.pid, "esto falla", esperar=True)
         t, ev = self.t(tid)

@@ -149,6 +149,34 @@ class Ejecutor:
             con.close()
         self._lanzar(tarea_id, texto, esperar)
 
+    def escalar(self, tarea_id, destino=None, esfuerzo=None, texto=None, esperar=False):
+        """Cambia el modelo de la tarea (la sesión de Hermes sigue: el modelo nuevo
+        ve todo lo anterior). Si viene `texto`, lo manda ya con el modelo nuevo.
+        Devuelve (antes, después) como textos 'modelo · esfuerzo'."""
+        con = self._con()
+        try:
+            t = _tareas.tarea(con, tarea_id)
+            if t is None:
+                raise ValueError("No existe esa tarea.")
+            if t["estado"] in _tareas.CERRADAS:
+                raise ValueError(f"La tarea ya está {t['estado']}.")
+            if self.trabajando(tarea_id) or t["estado"] in _tareas.ABIERTAS:
+                raise ValueError("La tarea sigue trabajando: párala antes de escalar.")
+            if destino and not _enrutado.modelo_de_alias(destino):
+                raise ValueError(f"No conozco el modelo «{destino}». Prueba: opus, sonnet, haiku, fable, pro, flash.")
+            modelo, nuevo_esf = _enrutado.escalar(t["modelo"], t["esfuerzo"], bool(t["sensible"]),
+                                                  _enrutado.modelo_de_alias(destino) if destino else None, esfuerzo)
+            proveedor = _enrutado._proveedor(_precios.leer(), modelo)
+            antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {nuevo_esf}"
+            _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=nuevo_esf, eleccion="escalada")
+            _tareas.evento(con, tarea_id, "sistema", f"Escalada: {antes} → {despues}. La sesión sigue; el modelo nuevo ve todo lo anterior.",
+                           {"escalada": {"de": antes, "a": despues}})
+        finally:
+            con.close()
+        if texto:
+            self.continuar(tarea_id, texto, esperar=esperar)
+        return antes, despues
+
     def parar(self, tarea_id):
         with self.cerrojo:
             proc = self.procesos.get(tarea_id)
