@@ -19,13 +19,13 @@ AHORA = datetime(2026, 11, 24, 15, 0).astimezone()
 def _poblar(con):
     base = {"ts_utc": "2026-11-24T19:00:00.000+00:00", "proveedor": "deepseek"}
     filas = [
-        dict(base, proyecto="almagre-deepseek", modelo="deepseek-v4-pro", clase_tarea="principal",
+        dict(base, proyecto="corto-deepseek", modelo="deepseek-v4-pro", clase_tarea="principal",
              turno_id="t1", coste_usd=0.30, coste_sombra=0.90, tokens_entrada=1000,
              tokens_cache_lect=3000, tokens_salida=500, tokens_razon=200, api_request_id="1"),
-        dict(base, ts_utc="2026-11-24T19:20:00.000+00:00", proyecto="almagre-deepseek",
+        dict(base, ts_utc="2026-11-24T19:20:00.000+00:00", proyecto="corto-deepseek",
              modelo="deepseek-v4-pro", clase_tarea="principal", turno_id="t1", coste_usd=0.10,
              coste_sombra=0.30, tokens_entrada=100, api_request_id="2"),
-        dict(base, proyecto="almagre-claude", proveedor="anthropic", modelo="claude-opus-5-5",
+        dict(base, proyecto="corto-claude", proveedor="anthropic", modelo="claude-opus-5-5",
              clase_tarea="principal", turno_id="t2", coste_usd=2.00, coste_sombra=1.00,
              tokens_entrada=10, tokens_cache_escr_5m=90, api_request_id="3"),
         dict(base, proyecto="weave-pruebas", modelo="deepseek-flash", clase_tarea="mecanica",
@@ -38,8 +38,8 @@ def _poblar(con):
 class TestResumen(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
-        (self.dir / "almagre-claude" / "dist").mkdir(parents=True)
-        (self.dir / "almagre-claude" / "dist" / "pelicula.html").write_text("<p>peli</p>", encoding="utf-8")
+        (self.dir / "corto-claude" / "dist").mkdir(parents=True)
+        (self.dir / "corto-claude" / "dist" / "pelicula.html").write_text("<p>peli</p>", encoding="utf-8")
         self.con = registro.conectar(":memory:")
         _poblar(self.con)
 
@@ -50,13 +50,13 @@ class TestResumen(unittest.TestCase):
     def test_proyectos_y_comparativa(self):
         r = panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)
         p = {x["proyecto"]: x for x in r["proyectos"]}
-        self.assertEqual(list(p)[0], "almagre-claude")  # ordenado por coste
-        self.assertTrue(p["almagre-claude"]["pelicula"])
-        self.assertFalse(p["almagre-deepseek"]["pelicula"])
-        self.assertAlmostEqual(p["almagre-deepseek"]["coste"], 0.40)
-        self.assertEqual(p["almagre-deepseek"]["tareas"], 1)
-        self.assertEqual(p["almagre-deepseek"]["minutos"], 20.0)
-        self.assertEqual(p["almagre-deepseek"]["acierto_cache"], round(3000 / 4100, 3))
+        self.assertEqual(list(p)[0], "corto-claude")  # ordenado por coste
+        self.assertTrue(p["corto-claude"]["pelicula"])
+        self.assertFalse(p["corto-deepseek"]["pelicula"])
+        self.assertAlmostEqual(p["corto-deepseek"]["coste"], 0.40)
+        self.assertEqual(p["corto-deepseek"]["tareas"], 1)
+        self.assertEqual(p["corto-deepseek"]["minutos"], 20.0)
+        self.assertEqual(p["corto-deepseek"]["acierto_cache"], round(3000 / 4100, 3))
         self.assertAlmostEqual(r["hoy"]["total"], 2.41)
 
     def test_sombra_con_exclusion(self):
@@ -95,9 +95,9 @@ class TestResumen(unittest.TestCase):
         ruta = panel.escribir_paquete({
             "bugs": [{"donde": "panel", "gravedad": "alta", "que": "El botón no hace nada\nAl pulsar Enviar."},
                      {"donde": "otro", "gravedad": "baja", "que": "   "}],  # vacío: se ignora
-            "valoraciones": {"almagre-claude": {"nota": "4", "comentario": "Buena cámara"},
+            "valoraciones": {"corto-claude": {"nota": "4", "comentario": "Buena cámara"},
                              "../malo": {"nota": "5"}},
-            "preferida": "almagre-claude", "notas": "nada más"},
+            "preferida": "corto-claude", "notas": "nada más"},
             self.dir / "bugs", datetime(2026, 11, 24, 15, 30))
         t = ruta.read_text(encoding="utf-8")
         self.assertEqual(ruta.name, "paquete-20261124-153000.md")
@@ -105,29 +105,29 @@ class TestResumen(unittest.TestCase):
         self.assertIn("### 1. El botón no hace nada", t)
         self.assertIn("- Gravedad: alta", t)
         self.assertIn("Al pulsar Enviar.", t)
-        self.assertIn("**almagre-claude**: 4/5. Buena cámara", t)
+        self.assertIn("**corto-claude**: 4/5. Buena cámara", t)
         self.assertNotIn("malo", t)
-        self.assertIn("Preferida: almagre-claude", t)
+        self.assertIn("Preferida: corto-claude", t)
 
     def test_paquete_sin_bugs(self):
         t = panel.escribir_paquete({}, self.dir / "bugs", AHORA).read_text(encoding="utf-8")
         self.assertIn("Sin bugs", t)
 
     def test_valoracion_vacia_no_se_escribe(self):
-        t = panel.escribir_paquete({"valoraciones": {"almagre-claude": {"nota": "", "comentario": ""}}},
+        t = panel.escribir_paquete({"valoraciones": {"corto-claude": {"nota": "", "comentario": ""}}},
                                    self.dir / "bugs", AHORA).read_text(encoding="utf-8")
         self.assertNotIn("Valoración", t)
-        t = panel.escribir_paquete({"valoraciones": {"almagre-claude": {"comentario": "lenta"}}},
+        t = panel.escribir_paquete({"valoraciones": {"corto-claude": {"comentario": "lenta"}}},
                                    self.dir / "bugs2", AHORA).read_text(encoding="utf-8")
-        self.assertIn("**almagre-claude**: sin nota. lenta", t)
+        self.assertIn("**corto-claude**: sin nota. lenta", t)
 
 
 class TestServidor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp())
-        (cls.dir / "pelis" / "almagre-claude" / "dist").mkdir(parents=True)
-        (cls.dir / "pelis" / "almagre-claude" / "dist" / "pelicula.html").write_text("<p>peli</p>", encoding="utf-8")
+        (cls.dir / "pelis" / "corto-claude" / "dist").mkdir(parents=True)
+        (cls.dir / "pelis" / "corto-claude" / "dist" / "pelicula.html").write_text("<p>peli</p>", encoding="utf-8")
         (cls.dir / "secreto.txt").write_text("no", encoding="utf-8")
         con = registro.conectar(cls.dir / "weave.db")
         _poblar(con)
@@ -161,7 +161,7 @@ class TestServidor(unittest.TestCase):
         self.assertEqual(datos["sombra"]["excluidos"], ["weave-pruebas"])
 
     def test_pelicula_y_rutas_prohibidas(self):
-        self.assertEqual(self.get("/peli/almagre-claude")[1], "<p>peli</p>")
+        self.assertEqual(self.get("/peli/corto-claude")[1], "<p>peli</p>")
         for ruta in ("/peli/..%2Fsecreto.txt", "/peli/../secreto.txt", "/peli/no-existe", "/nada"):
             with self.subTest(ruta=ruta):
                 with self.assertRaises(urllib.error.HTTPError) as e:
