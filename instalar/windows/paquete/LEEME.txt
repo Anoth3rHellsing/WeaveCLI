@@ -1,5 +1,5 @@
-﻿WEAVE — paquete para instalar en Windows
-========================================
+﻿WEAVE — paquete para instalar en Windows o macOS
+================================================
 
 Weave reparte tareas de programación entre modelos de Claude y de DeepSeek
 gastando los menos tokens posibles. Funciona encima de Hermes Agent (Nous
@@ -11,14 +11,14 @@ necesitas las tuyas.
 
 QUÉ NECESITAS
 -------------
-- Windows 10 u 11 y conexión a internet.
+- Windows 10 u 11, o macOS, y conexión a internet.
 - Una clave de API de Anthropic (https://console.anthropic.com). Opcional: una
   de DeepSeek (https://platform.deepseek.com), que es más barata para lo fácil.
   Cada tarea gasta de TU saldo. El coste que enseña Weave es una estimación.
 
 
-INSTALAR
---------
+INSTALAR EN WINDOWS
+-------------------
 1. Descomprime el ZIP entero (clic derecho, "Extraer todo").
 2. Doble clic en INSTALAR.cmd. Si Windows avisa de que no reconoce el archivo
    ("Windows protegió su PC"), pulsa "Más información" y "Ejecutar de todas
@@ -33,8 +33,25 @@ Para ver qué haría sin tocar nada: abre PowerShell en esta carpeta y escribe
     .\instalar-paquete.ps1 -Simular
 
 
-QUÉ INSTALA Y DÓNDE
--------------------
+INSTALAR EN MACOS
+-----------------
+1. Descomprime el ZIP (doble clic).
+2. Abre Terminal y escribe (si lo descomprimiste en Descargas):
+       bash ~/Downloads/Weave-paquete/instalar-mac.sh
+3. Contesta a lo que pregunte. Antes de instalar nada (Python, Hermes) pide
+   permiso. Si falta git, macOS ofrece instalar sus "Command Line Tools":
+   acéptalo y repite el paso 2 cuando termine.
+4. Al final abre el archivo de claves en TextEdit. Quita el # de la línea
+   ANTHROPIC_API_KEY=, pega tu clave detrás del =, guarda y cierra.
+5. Doble clic en "Weave.command" en el Escritorio, o escribe: weave app
+
+Deja Weave en ~/Weave y los módulos en ~/Weave-modulos; tus claves, en
+~/.hermes/.env. Para ver qué haría sin tocar nada, añade --simular.
+Desinstalar: bash ~/Weave/instalar/macos/desinstalar.sh
+
+
+QUÉ INSTALA Y DÓNDE (WINDOWS)
+-----------------------------
 - Weave ................ %USERPROFILE%\Weave
 - Módulos .............. %USERPROFILE%\Weave-modulos   (trae el Laboratorio MT5)
 - git y Python 3.12+ ... con winget, solo si faltan y si dices que sí
@@ -70,3 +87,4 @@ SI ALGO FALLA
 - Repite INSTALAR.cmd: lo que ya quedó bien no se repite.
 - Registro del cliente: %USERPROFILE%\.weave\panel.log
 - Más detalle: %USERPROFILE%\Weave\instalar\windows\LEEME.md
+  (en macOS: ~/Weave/instalar/macos/LEEME.md; registro en ~/Library/Logs)

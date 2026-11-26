@@ -931,3 +931,22 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   eventos) al arrancar y, como mucho una vez por hora, al pedir la lista. Se
   conservan las archivadas con rama sin fusionar. El gasto no se toca.
   Tests: `tests/test_archivo.py`. **Sin probar:** pantallas táctiles.
+
+### 25-11-2026, vista code: cuando el agente pregunta, se lee la pregunta
+
+- Caso real (tarea 15, una mejora del núcleo): el agente acabó la vuelta con
+  tres preguntas y sin tocar nada. La vista code decía «LISTA PARA REVISAR»
+  (diff +0 -0, con merge) y de las preguntas solo se veía la última línea,
+  «Contéstame a 1 y 2 y sigo»: el registro de salida enseña una línea por
+  mensaje y nada más lo mostraba entero.
+- Ahora, si la vuelta acaba sin cambios en la rama, no sale el aviso de
+  revisión: el editor enseña el mensaje entero («EDITOR :: mensaje del
+  agente»), el estado dice «ESPERA TU RESPUESTA» y el merge queda apagado.
+  Con cambios, el aviso sigue igual y gana `[L] leer el mensaje del agente`
+  (avisa si pregunta algo). El registro dice cuántas líneas más tiene cada
+  mensaje.
+- De paso: Hermes manda el texto por trozos y a veces pierde saltos de línea
+  entre ellos («…de Code.2. **Proyecto…»). El evento `fin` trae el mensaje
+  bien formado: chat y code pintan ese cuando coincide. En la base los
+  trozos siguen como llegaron. Tests: `tests/test_mensajes_panel.py` (node).
+  **Sin probar:** `[L]` en una tarea real con cambios (no había ninguna).
