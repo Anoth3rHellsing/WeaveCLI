@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -41,6 +42,8 @@ ID = _modulos.ID_VALIDO
 TIPOS = {"modulo": "modulos", "skill": "skills"}
 NO_COPIAR = {".git", "__pycache__", ".DS_Store", "Thumbs.db", "node_modules", ".venv", "venv"}
 AUTOR = "Weave <weave@localhost>"
+_cerrojo = threading.Lock()
+_en_curso = set()
 
 
 class ErrorWorkshop(RuntimeError):
@@ -218,18 +221,49 @@ def skill_instalada(skill_id, hermes=None):
     return None
 
 
-def catalogo(repo=None, cache=CACHE, ruta_modulos=None, hermes=None, refrescar=False):
-    """Lo que hay en la tienda y qué está ya instalado. Nunca lanza por la red: el fallo va en "error"
-    y se sirve lo que hubiera en la copia local."""
-    repo = repo or _version.WORKSHOP
-    cache = Path(cache)
-    error = None
-    edad = _edad(cache)
-    if refrescar or edad is None or edad > CADA:
+def _sincronizar_por_detras(repo, cache):
+    """Refresca la copia local en otro hilo (uno por copia a la vez). True si queda uno en marcha."""
+    clave = str(cache)
+    with _cerrojo:
+        if clave in _en_curso:
+            return True
+        _en_curso.add(clave)
+
+    def tarea():
         try:
             sincronizar(repo, cache)
-        except (_github.ErrorGitHub, _ramas.ErrorGit, OSError) as e:
-            error = str(e)
+        except (_github.ErrorGitHub, _ramas.ErrorGit, OSError):
+            try:  # sin red o sin acceso: que no se reintente en cada petición
+                (Path(cache) / ".git" / "weave-sincronizado").write_text(str(time.time() - CADA + 120), encoding="utf-8")
+            except OSError:
+                pass
+        finally:
+            with _cerrojo:
+                _en_curso.discard(clave)
+    threading.Thread(target=tarea, daemon=True, name="weave-workshop").start()
+    return True
+
+
+def catalogo(repo=None, cache=CACHE, ruta_modulos=None, hermes=None, refrescar=False):
+    """Lo que hay en la tienda y qué está ya instalado. Nunca lanza por la red: el fallo va en "error"
+    y se sirve lo que hubiera en la copia local. Solo espera a GitHub la primera vez (no hay copia)
+    o con `refrescar`; si la copia está vieja, la enseña ya y la refresca por detrás ("actualizando")."""
+    repo = repo or _version.WORKSHOP
+    cache = Path(cache)
+    error, actualizando = None, False
+    edad = _edad(cache)
+    if refrescar or edad is None:
+        with _cerrojo:
+            ocupado = str(cache) in _en_curso
+        if ocupado:
+            actualizando = True
+        else:
+            try:
+                sincronizar(repo, cache)
+            except (_github.ErrorGitHub, _ramas.ErrorGit, OSError) as e:
+                error = str(e)
+    elif edad > CADA:
+        actualizando = _sincronizar_por_detras(repo, cache)
     cat = _leer_catalogo(cache) if (cache / ".git").exists() else {"modulos": [], "skills": []}
     ruta_modulos = Path(ruta_modulos or _modulos.RUTA_DEFECTO)
     for m in cat["modulos"]:
@@ -246,7 +280,8 @@ def catalogo(repo=None, cache=CACHE, ruta_modulos=None, hermes=None, refrescar=F
         pagina = _github.pagina(repo)
     except _github.ErrorGitHub:
         pagina = None
-    return {"repo": repo, "pagina": pagina, "error": error, "sincronizado": _edad(cache), **cat}
+    return {"repo": repo, "pagina": pagina, "error": error, "sincronizado": _edad(cache),
+            "actualizando": actualizando, **cat}
 
 
 def _huella_o_nada(carpeta):
