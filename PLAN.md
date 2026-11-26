@@ -289,6 +289,23 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   y, antes de fallar, marcaba como «parada» las tareas del primero. Ahora
   reserva el puerto primero, en exclusiva, y si está ocupado sale sin tocar
   nada. Los cortes del navegador ya no llenan el registro de trazas.
+- **Paquete para compartir** (pedido del usuario, para un amigo):
+  `python instalar/empaquetar.py` arma `dist/Weave-AAAAMMDD.zip` con el último
+  commit de Weave y del proyecto de módulos, más `INSTALAR.cmd`, que copia las
+  dos carpetas a `%USERPROFILE%` y llama al instalador de siempre con
+  `-PrepararRepos` (nuevo: una copia sin `.git` recibe `git init` y su primer
+  commit, para que la automejora y las ramas de módulos funcionen). Al final
+  abre el `.env` de Hermes en el Bloc de notas con una plantilla comentada.
+  - Lo que nunca lleva: `data/`, `muestras/`, el `.env`, nada de la carpeta de
+    Hermes ni el historial de git. Tampoco `PLAN.md` (va uno vacío), `docs/`,
+    `bugs/` ni `.claude/`, salvo con `--con-notas`.
+  - Revisión antes de escribir el ZIP: ningún valor del `.env` de Hermes ni de
+    las variables de entorno con nombre de clave, ningún archivo con nombre de
+    secreto o de base, nada con forma de clave. Avisa (sin bloquear) de
+    rastros de quien empaqueta: usuario, carpeta personal y firma de git.
+  - Tests: `tests/test_empaquetar.py` (arma el paquete del árbol de trabajo y
+    corre su instalador con `-Simular`). **Sin probar:** una instalación de
+    verdad en un equipo limpio (Hermes recién instalado, su primer arranque).
 
 ### 25-11-2026, la tarea 8: candado de git, vuelta huérfana y parada de verdad
 

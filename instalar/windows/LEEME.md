@@ -42,6 +42,20 @@ app empaquetada (MSIX), como la de Claude, Windows desvía a un almacén privado
 las carpetas nuevas que esa app crea en AppData, y la tarea programada no las
 vería.
 
+## Pasárselo a otra persona
+
+`python instalar\empaquetar.py` deja en `dist\` un ZIP con Weave y los módulos
+(el último commit de cada uno) y un `INSTALAR.cmd`. Quien lo recibe descomprime,
+hace doble clic y pone sus propias claves. El paquete no lleva `data\`, ni tu
+`.env`, ni nada de tu carpeta de Hermes, ni tus notas (`PLAN.md`, `docs\`,
+`bugs\`; con `--con-notas` sí). Antes de escribirlo comprueba que ningún valor
+de tu `.env` aparece dentro y te dice qué rastros tuyos quedan (tu usuario, tu
+carpeta personal, tu firma de git).
+
+Una copia así no trae `.git`: el instalador la prepara como repo
+(`-PrepararRepos`, o preguntando) para que la automejora y los módulos nuevos
+tengan sus ramas.
+
 ## Desinstalar
 
 Doble clic en `instalar\windows\desinstalar.cmd`. Quita el arranque del

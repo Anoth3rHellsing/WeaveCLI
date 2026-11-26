@@ -4,6 +4,7 @@
 #   instalar.ps1 -Si                   contesta "sí" a todo (sin preguntas)
 #   instalar.ps1 -Simular              muestra lo que haría, sin tocar nada
 #   instalar.ps1 -SinArranque          no deja nada arrancando solo con Windows
+#   instalar.ps1 -PrepararRepos        si la carpeta no es un repo git (copia de un paquete), lo crea sin preguntar
 #
 # Qué hace: comprueba git y Python >= 3.12 (si faltan, ofrece instalarlos con winget),
 # instala Hermes Agent si falta (con su instalador oficial, preguntando antes), enlaza
@@ -16,6 +17,7 @@ param(
   [switch]$Si,
   [switch]$Simular,
   [switch]$SinArranque,
+  [switch]$PrepararRepos,
   [int]$Puerto = 8765
 )
 
@@ -147,7 +149,7 @@ if (-not (Test-Path $Hermes)) {
 Ok "Hermes en $Hermes"
 
 # ---------------------------------------------------------------- tests
-Paso 'Tests de Weave'
+Paso 'Tests de Weave (tardan unos minutos)'
 if ($Simular) { Write-Host "    [simular] $Py -m unittest discover -s tests -t ." }
 else {
   New-Item -ItemType Directory -Force $Casa | Out-Null
@@ -162,6 +164,16 @@ else {
 
 # ---------------------------------------------------------------- automejora
 Paso 'Automejora (weave mejora su propio núcleo)'
+function Preparar-Repo($ruta) {  # git init, identidad local si falta y primer commit: lo mismo que al dar de alta un proyecto
+  Hacer "git init y primer commit en $ruta" {
+    Push-Location $WeaveDir
+    $r = Nativo $Py -X utf8 -c "import sys; from weave import ramas; print(' '.join(ramas.preparar_repo(sys.argv[1])[1]))" $ruta
+    $codigo = $LASTEXITCODE
+    Pop-Location
+    if ($codigo -eq 0) { Ok "$ruta ya es un repo git. $r" }
+    else { Aviso "No pude preparar $ruta como repo git:`n$r" }
+  }
+}
 # Las mejoras del núcleo son tareas en este mismo repo: rama, tests y merge. Sin git no hay ramas.
 if (Test-Path (Join-Path $WeaveDir '.git')) {
   $rama = Nativo git -C $WeaveDir rev-parse --abbrev-ref HEAD
@@ -170,8 +182,17 @@ if (Test-Path (Join-Path $WeaveDir '.git')) {
   if ($sucio) { Aviso 'Hay cambios sin commit en el repo de Weave: un merge que toque esos archivos fallará hasta que los guardes.' }
   Ok 'tras fusionar una mejora del núcleo: botón «reiniciar weave» en el panel, o `weave reiniciar`'
 }
+elseif ($PrepararRepos -or (Preguntar "$WeaveDir no es un repo git (¿copia de un paquete?). ¿Lo preparo (git init y primer commit) para que Weave pueda mejorarse a sí mismo?")) {
+  Preparar-Repo $WeaveDir
+}
 else {
-  Aviso "$WeaveDir no es un repo git (¿copiado sin la carpeta .git?). Funciona todo menos «mejorar el núcleo». Para tenerlo: git init, git add -A y git commit en esa carpeta."
+  Aviso "$WeaveDir no es un repo git. Funciona todo menos «mejorar el núcleo». Para tenerlo, repite el instalador con -PrepararRepos."
+}
+# Los módulos viven en un proyecto aparte, al lado. Si llegó copiado (sin .git), también se prepara:
+# cada módulo nuevo es una rama de ese repo.
+$ModDir = if ($env:WEAVE_MODULOS) { $env:WEAVE_MODULOS } else { Join-Path (Split-Path $WeaveDir) 'Weave-modulos' }
+if ((Test-Path (Join-Path $ModDir '.weave-modulos')) -and -not (Test-Path (Join-Path $ModDir '.git'))) {
+  if ($PrepararRepos -or (Preguntar "$ModDir (los módulos) no es un repo git. ¿Lo preparo?")) { Preparar-Repo $ModDir }
 }
 
 # ---------------------------------------------------------------- ventana propia

@@ -23,3 +23,6 @@ Thumbs.db
 
 # Ajustes locales de agentes
 .claude/settings.local.json
+
+# Paquetes para compartir (instalar/empaquetar.py)
+dist/

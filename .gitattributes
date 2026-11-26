@@ -4,3 +4,5 @@
 # Los de Windows con CRLF; los .ps1 llevan BOM para que PowerShell 5.1 lea bien los acentos.
 *.ps1 text eol=crlf
 *.cmd text eol=crlf
+# El LÉEME del paquete se abre con el Bloc de notas.
+instalar/windows/paquete/*.txt text eol=crlf

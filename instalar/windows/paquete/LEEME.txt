@@ -1,0 +1,72 @@
+﻿WEAVE — paquete para instalar en Windows
+========================================
+
+Weave reparte tareas de programación entre modelos de Claude y de DeepSeek
+gastando los menos tokens posibles. Funciona encima de Hermes Agent (Nous
+Research) y se usa desde su propia ventana.
+
+Este paquete trae el código de Weave y sus módulos. NO trae claves de nadie:
+necesitas las tuyas.
+
+
+QUÉ NECESITAS
+-------------
+- Windows 10 u 11 y conexión a internet.
+- Una clave de API de Anthropic (https://console.anthropic.com). Opcional: una
+  de DeepSeek (https://platform.deepseek.com), que es más barata para lo fácil.
+  Cada tarea gasta de TU saldo. El coste que enseña Weave es una estimación.
+
+
+INSTALAR
+--------
+1. Descomprime el ZIP entero (clic derecho, "Extraer todo").
+2. Doble clic en INSTALAR.cmd. Si Windows avisa de que no reconoce el archivo
+   ("Windows protegió su PC"), pulsa "Más información" y "Ejecutar de todas
+   formas": es un script de texto, puedes abrirlo con el Bloc de notas y leerlo.
+3. Contesta a lo que pregunte. Antes de instalar nada (git, Python, Hermes)
+   pide permiso. La primera vez tarda unos minutos: también pasa los tests.
+4. Al final abre el archivo de claves en el Bloc de notas. Quita el # de la
+   línea ANTHROPIC_API_KEY=, pega tu clave detrás del =, guarda y cierra.
+5. Doble clic en "Weave" en el Escritorio.
+
+Para ver qué haría sin tocar nada: abre PowerShell en esta carpeta y escribe
+    .\instalar-paquete.ps1 -Simular
+
+
+QUÉ INSTALA Y DÓNDE
+-------------------
+- Weave ................ %USERPROFILE%\Weave
+- Módulos .............. %USERPROFILE%\Weave-modulos   (trae el Laboratorio MT5)
+- git y Python 3.12+ ... con winget, solo si faltan y si dices que sí
+- Hermes Agent ......... con su instalador oficial, solo si falta y si dices que sí
+- Ventana propia ....... pywebview, en %USERPROFILE%\.weave\venv
+- Arranque con Windows . el gateway de Hermes y el cliente de Weave
+- Accesos .............. "Weave" en el Escritorio y en el menú Inicio
+- Tus claves ........... %LOCALAPPDATA%\hermes\.env   (solo en tu equipo)
+
+Otra carpeta:  .\instalar-paquete.ps1 -Destino D:\Weave
+Después de instalar, la carpeta descomprimida se puede borrar.
+
+
+LOS MÓDULOS
+-----------
+Cada módulo es una pestaña. El Laboratorio MT5 importa informes del Strategy
+Tester, deals, .set y optimizaciones, y los compara. No ejecuta operaciones ni
+gasta saldo.
+
+Un módulo con backend (código Python que corre en tu equipo) no funciona hasta
+que tú lo apruebas: en su pestaña, "revisar backend" y "aprobar". Es a
+propósito: revisa lo que vas a dejar correr.
+
+
+DESINSTALAR
+-----------
+Doble clic en %USERPROFILE%\Weave\instalar\windows\desinstalar.cmd. Quita el
+arranque, los accesos y el plugin. No toca Hermes, tus proyectos ni tus datos.
+
+
+SI ALGO FALLA
+-------------
+- Repite INSTALAR.cmd: lo que ya quedó bien no se repite.
+- Registro del cliente: %USERPROFILE%\.weave\panel.log
+- Más detalle: %USERPROFILE%\Weave\instalar\windows\LEEME.md
