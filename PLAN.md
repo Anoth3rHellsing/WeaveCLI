@@ -1052,3 +1052,13 @@ dejar la app sin arrancar, y que lo dañado se aparte en vez de borrarse.
   real que mate el proceso, un backend que se queda colgado sin matar al
   cliente (no se detecta) y todo esto en macOS (el enlace de `data/` ahí es
   un enlace simbólico).
+
+### 26-11-2026, ajustes: buscar actualizaciones a mano
+
+- Vista nueva `[,] ajustes` (también en la barra lateral). Enseña la versión
+  instalada, la última publicada y cuándo se miró por última vez, con un
+  botón que pregunta a GitHub en el momento en vez de esperar las 6 horas y,
+  si hay versión nueva, otro para ponerla. Reúne además los dos interruptores
+  de sonido que ya existían (arranque de UPGRADES y música de la tienda).
+- No hay API nueva: usa `/api/actualizacion?forzar=1` y `/api/actualizar`.
+  Tests: `tests/test_ajustes_panel.py` (node).

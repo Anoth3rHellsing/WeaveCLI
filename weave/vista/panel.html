@@ -108,6 +108,8 @@ select option{background:#120c1e}
 .wmenu.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .wmenu .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;max-height:calc(52vh - var(--lh)*2);overflow-y:auto;scrollbar-width:none}
 .sos{color:#ffcf6a;border:1px solid #7a5a16;padding:0 1ch;margin-right:1ch}.sos.grave{color:#ff8a8a;border-color:#7a1f1f}.sos:hover,.sos:focus-visible{background:rgba(255,190,80,.16)}
+.ajs{white-space:normal;max-width:100ch}.ajs h2{margin:16px 0 4px}.ajs .fila2{display:grid;grid-template-columns:22ch 1fr;gap:2px 1ch;margin:6px 0}
+.ajs .fila2 span:nth-child(odd){color:var(--dim)}.ajs button{margin:6px 1ch 0 0}.ajs label{display:block;margin:4px 0}
 .sld{white-space:normal;max-width:118ch}.sld h2{margin:14px 0 4px}.sld pre{white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid #5a2330;padding:6px 1ch;margin:6px 0;color:#e7b9b9;max-height:32vh;overflow:auto}
 .sld .pr{border-left:2px solid #6d4bd1;padding:6px 1.5ch;margin:8px 0}.sld .pr button{margin-right:1ch}
 .upd{color:#7dffb0;border:1px solid #2c6b49;padding:0 1ch;margin-right:1ch}.upd:hover,.upd:focus-visible{background:rgba(64,226,118,.18)}
@@ -252,7 +254,7 @@ select option{background:#120c1e}
 <button class="si" id="newb">[+] nuevo chat</button>
 <div class="sbf"><div class="sbq"><span class="lupa" aria-hidden="true">/</span><input id="sbq" type="search" autocomplete="off" spellcheck="false" placeholder="buscar… (f)" aria-label="Buscar tareas por título o proyecto"><button id="sbar" aria-pressed="false" title="Ver las archivadas (se borran solas a los 60 días)">[a] archivo</button></div><select id="sbp" aria-label="Filtrar por proyecto"></select></div>
 <div id="sl"></div>
-<div class="nav2"><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="!">[!] bugs</button></div>
+<div class="nav2"><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h=",">[,] ajustes</button><button data-h="!">[!] bugs</button></div>
 </div>
 </aside>
 
@@ -900,6 +902,7 @@ function seguirHash(){
  else if(h==='#/modulos'){if(S.vista!=='modulos')otraVista('modulos')}
  else if(h==='#/workshop'){if(S.vista!=='workshop')otraVista('workshop')}
  else if(h==='#/salud'){if(S.vista!=='salud')otraVista('salud')}
+ else if(h==='#/ajustes'){if(S.vista!=='ajustes')otraVista('ajustes')}
  else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
  else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
@@ -940,7 +943,7 @@ function renderProy(){
  if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
 }
 $('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
-async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 /* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
@@ -1502,6 +1505,52 @@ se trae esa versión y se fusiona en main. si esta copia tiene mejoras propias, 
  toast('weave no volvió en minuto y medio: ábrelo con el acceso «Weave» o `weave panel`',12000);
 }
 
+/* ---------- ajustes ---------- */
+/*ajustes:ini*/
+/* Cuánto hace de un momento dado (segundos desde 1970), dicho en corto. */
+function haceCuanto(cuando,ahora){
+ if(!cuando)return'nunca';
+ const s=Math.max(0,Math.round(ahora-cuando));
+ if(s<90)return'hace un momento';
+ if(s<5400)return`hace ${Math.round(s/60)} min`;
+ if(s<129600)return`hace ${Math.round(s/3600)} h`;
+ return`hace ${Math.round(s/86400)} días`;
+}
+/* Lo que la vista de ajustes dice de las actualizaciones: [clase, frase]. */
+function textoActualizacion(e){
+ if(!e)return['dim','no pude preguntar al cliente.'];
+ if(e.error)return['aviso','no pude mirar github: '+e.error];
+ if(e.hay)return['aviso',`hay una versión nueva: ${e.ultima}. tienes la ${e.local}.`];
+ if(!e.ultima)return['dim',e.comprobado?'el repositorio todavía no tiene ninguna versión publicada.':'todavía no se ha mirado.'];
+ return['okc',`estás al día: la ${e.local} es la última publicada.`];
+}
+/*ajustes:fin*/
+async function vistaAjustes(buscando){
+ retitle($('otp'),'AJUSTES');
+ const e=buscando?ACT.e:(await mirarActualizacion()||ACT.e),[cl,frase]=textoActualizacion(e);
+ $('ot').innerHTML=`<div class="ajs"><h2>⚙ ajustes</h2>
+ <h2>&gt; actualizaciones</h2>
+ <div class="fila2"><span>versión instalada</span><span>${esc(e?.local||'?')}</span>
+  <span>última publicada</span><span>${esc(e?.ultima||'—')}</span>
+  <span>mirado por última vez</span><span>${buscando?'ahora mismo…':haceCuanto(e?.comprobado,Date.now()/1000)}</span>
+  <span>de dónde</span><span style="overflow-wrap:anywhere">${esc(e?.pagina||e?.repo||'')}</span></div>
+ <div class="${cl}">${buscando?'preguntando a github…':esc(frase)}</div>
+ <div><button id="aj-buscar"${buscando?' disabled':''}>[ buscar actualizaciones ]</button>${e?.hay&&!buscando?`<button id="aj-poner">[ actualizar a la ${esc(e.ultima)} ]</button>`:''}</div>
+ <div class="dim" style="margin-top:8px">weave mira github por su cuenta cada 6 horas. este botón pregunta ahora. actualizar trae la versión, la fusiona en main y reinicia weave; nunca con tareas trabajando.${e&&!e.con_git?' esta copia no es un repositorio git: no se puede actualizar sola.':''}</div>
+ <h2>&gt; sonido</h2>
+ <label><input type="checkbox" id="aj-arr"${WV.sonido?' checked':''}> sonido al entrar en upgrades</label>
+ <label><input type="checkbox" id="aj-tnd"${WS.mudo?'':' checked'}> música en la tienda (workshop)</label></div>`;
+ $('aj-buscar').onclick=async()=>{
+  vistaAjustes(true);
+  const r=await mirarActualizacion(true);
+  if(S.vista==='ajustes')vistaAjustes();
+  const [,f]=textoActualizacion(r);toast(f,7000);
+ };
+ if($('aj-poner'))$('aj-poner').onclick=actualizarWeave;
+ $('aj-arr').onchange=ev=>{WV.sonido=ev.target.checked;try{localStorage.setItem('weave-sonido',WV.sonido?'1':'0')}catch(x){}WV.menu=null};
+ $('aj-tnd').onchange=ev=>{WS.mudo=!ev.target.checked;try{localStorage.setItem('weave-tienda-musica',WS.mudo?'0':'1')}catch(x){}};
+}
+
 /* ---------- salud: modo seguro, rescate, post mortem y reparación ---------- */
 const SAL={e:null,avisado:false};
 const SAL_TXT={modulos_congelados:'módulos congelados',rescate:'modo rescate',roto:'instalación rota'};
@@ -1678,7 +1727,7 @@ async function enviar(v){
 function cicloSec(){irSeccion(siguienteSec(S.sec))}
 function sb(open){$('app').classList.toggle('nosb',!open);try{localStorage.setItem('weave-sb',open?'1':'0')}catch(e){}}
 const sbOpen=()=>!$('app').classList.contains('nosb');
-function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')cicloSec();else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos');else if(k==='k')otraVista('workshop')}
+function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')cicloSec();else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos');else if(k==='k')otraVista('workshop');else if(k===',')otraVista('ajustes')}
 $('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('click',()=>sb(false));$('newb').addEventListener('click',()=>nueva());
 $$('.seg button').forEach(b=>b.addEventListener('click',()=>irSeccion(b.dataset.s)));
 $$('[data-h]').forEach(b=>b.addEventListener('click',()=>hk(b.dataset.h)));
