@@ -119,6 +119,16 @@ def _proyecto_json(p):
         d["rama_actual"] = _ramas.rama_actual(ruta) if d["existe"] else None
     except _ramas.ErrorGit:
         d["rama_actual"] = None
+    d["github"] = d["remoto"] = None
+    d["con_remoto"] = False
+    if d["existe"] and d["rama_actual"]:
+        try:  # solo lo que ya sabe git en local, sin red. La URL del remoto no sale de aquí: puede llevar credenciales.
+            d["con_remoto"] = bool(_github.remoto(ruta))
+            if d["con_remoto"]:
+                d["github"] = _github.remoto_github(ruta)
+                d["remoto"] = _github.estado_remoto(ruta, d["rama_actual"])
+        except (_github.ErrorGitHub, ValueError):
+            pass
     return d
 
 
@@ -324,6 +334,20 @@ class Manejador(BaseHTTPRequestHandler):
         """Alta automática: crea la carpeta si se pide, git init, identidad,
         .gitignore, commit inicial y comando de tests detectado; solo lo que falte."""
         ruta = str(datos.get("ruta") or "").strip().strip('"')
+        clonado = None
+        if datos.get("github"):  # un repositorio de GitHub: se clona y se da de alta la copia
+            try:
+                repo = str(datos["github"]).strip()
+                origen = _github.url(repo, local=self.github_local)
+                destino = Path(ruta).expanduser() if ruta else self.carpeta_clones / _github.nombre(origen)
+                if (destino / ".git").exists() and _github.remoto(destino) == origen:
+                    clonado = "ya estaba clonado en " + str(destino)
+                else:
+                    _github.clonar(origen, destino)
+                    clonado = "Clonado de " + (_github.pagina(origen) or origen) + " en " + str(destino)
+            except _github.ErrorGitHub as e:
+                raise ErrorUsuario(str(e))
+            ruta = str(destino)
         if not ruta:
             raise ErrorUsuario("Falta la ruta del proyecto.")
         if ".weave-ramas" in Path(ruta).parts:
@@ -335,7 +359,39 @@ class Manejador(BaseHTTPRequestHandler):
         if comando and not datos.get("comando_tests"):
             pasos.append(f"Comando de tests detectado: {comando}")
         p = _tareas.alta_proyecto(con, raiz, comando)
-        return self._json(200, dict(_proyecto_json(p), pasos=pasos))
+        return self._json(200, dict(_proyecto_json(p), pasos=([clonado] if clonado else []) + pasos))
+
+    # ---------- proyectos con GitHub ----------
+    github_local = False        # solo los tests clonan de una carpeta
+    carpeta_clones = _panel.RAIZ.parent   # donde se clona si no se dice carpeta: junto a Weave
+
+    def _proyecto_github(self, con, pid):
+        p = self._proyecto_o_404(con, pid)
+        ruta = Path(p["ruta"])
+        if not ruta.is_dir() or not (_github.remoto(ruta)):
+            raise ErrorUsuario("Ese proyecto no tiene un remoto «origin»: no hay de dónde traer ni adónde subir.")
+        filas = con.execute("SELECT id FROM tareas WHERE proyecto_id = ? AND estado IN ('preparando', 'trabajando')", (p["id"],)).fetchall()
+        if filas:
+            raise ErrorUsuario("Hay tareas trabajando en ese proyecto: espera a que acaben.")
+        return p, ruta, _ramas.rama_actual(ruta)
+
+    def api_proyecto_traer(self, con, url, _, pid):
+        """git fetch y avance directo de la rama actual. Nunca fusiona ni pisa cambios."""
+        p, ruta, rama = self._proyecto_github(con, pid)
+        try:
+            r = _github.traer(ruta, rama)
+        except _github.ErrorGitHub as e:
+            raise ErrorUsuario(str(e))
+        return self._json(200, dict(r, ok=True, proyecto=_proyecto_json(p)))
+
+    def api_proyecto_subir(self, con, url, _, pid):
+        """git push de la rama actual a origin. Nunca fuerza. Lo pide el usuario, no un agente."""
+        p, ruta, rama = self._proyecto_github(con, pid)
+        try:
+            _github.subir(ruta, rama)
+        except _github.ErrorGitHub as e:
+            raise ErrorUsuario(str(e))
+        return self._json(200, {"ok": True, "rama": rama, "proyecto": _proyecto_json(p)})
 
     def api_carpetas(self, con, url, _):
         """Explorador de carpetas para elegir proyecto. Sin ruta: las unidades (Windows) o la carpeta personal."""
@@ -846,6 +902,8 @@ RUTAS = [
     ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),
     ("POST", r"/api/proyectos/(\d+)/tests", "api_proyecto_tests"),
     ("POST", r"/api/proyectos/(\d+)/limpiar", "api_proyecto_limpiar"),
+    ("POST", r"/api/proyectos/(\d+)/traer", "api_proyecto_traer"),
+    ("POST", r"/api/proyectos/(\d+)/subir", "api_proyecto_subir"),
     ("POST", r"/api/enrutar", "api_enrutar"),
     ("GET", r"/api/carpetas", "api_carpetas"),
     ("POST", r"/api/carpetas", "api_carpeta_nueva"),

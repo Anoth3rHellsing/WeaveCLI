@@ -749,15 +749,25 @@ async function vistaProyectos(){
  <h2>&gt; añadir</h2><div class="campo"><label for="p-ruta">carpeta del proyecto</label><input id="p-ruta" placeholder="E:\\mis-proyectos\\app (o usa el explorador)"></div>
  <div><button id="p-expl">[e] explorar carpetas</button><label><input type="checkbox" id="p-crear" checked> crearla si no existe</label></div>
  <div id="expl" class="pr" hidden></div>
+ <div class="campo"><label for="p-gh">o un repositorio de github (se clona; si no dices carpeta, junto a weave)</label><input id="p-gh" placeholder="dueño/nombre o https://github.com/dueño/nombre"></div>
  <div class="campo"><label for="p-tests">comando de tests (vacío = detectarlo)</label><input id="p-tests" placeholder="se detecta solo: unittest, pytest, npm test, cargo test…"></div><button id="p-alta">[enter] añadir proyecto</button>
  <h2>&gt; dados de alta</h2>${S.proyectos.map(p=>`<div class="pr"><b>${esc(p.nombre)}</b> <span class="dim">${p.existe?'rama actual '+esc(p.rama_actual||'?'):'NO SE ENCUENTRA LA CARPETA'}</span>
   <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
   <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
   <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: nunca sale a deepseek</label><br>
-  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button></div>`).join('')||'<div class="dim">ninguno todavía.</div>'}`;
+  ${p.con_remoto?`<div class="dim">${p.github?'github: '+esc(p.github):'con remoto (origin)'}${p.remoto?(p.remoto.delante||p.remoto.detras?` · <span class="aviso">${p.remoto.delante?p.remoto.delante+' sin subir':''}${p.remoto.delante&&p.remoto.detras?' · ':''}${p.remoto.detras?p.remoto.detras+' sin traer':''}</span>`:' · al día con lo último que se trajo'):' · esta rama aún no está en github'}</div>`:''}
+  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía.</div>'}`;
+ $$('[data-traer]').forEach(b=>b.onclick=async()=>{b.disabled=true;toast('trayendo de github…',120000);
+  try{const r=await api('POST',`/api/proyectos/${b.dataset.traer}/traer`,{});toast('traído: '+r.nota,6000)}catch(x){toast('⚠ '+x.message,12000)}vistaProyectos()});
+ $$('[data-subir]').forEach(b=>b.onclick=async()=>{
+  const pr=S.proyectos.find(x=>String(x.id)===b.dataset.subir);
+  if(!await confirmar('SUBIR A GITHUB',`¿subir la rama ${pr?.rama_actual||''} de «${pr?.nombre||''}» a ${pr?.github||'github'}? lo que subas queda en github; nunca se fuerza.`))return;
+  b.disabled=true;toast('subiendo a github…',120000);
+  try{const r=await api('POST',`/api/proyectos/${b.dataset.subir}/subir`,{});toast(`subida la rama ${r.rama}`,6000)}catch(x){toast('⚠ '+x.message,12000)}vistaProyectos()});
  $('p-alta').onclick=async()=>{
   const b=$('p-alta');if(b.disabled)return;b.disabled=true;toast('preparando el proyecto…',30000);
-  try{const p=await api('POST','/api/proyectos',{ruta:$('p-ruta').value,comando_tests:$('p-tests').value,crear:$('p-crear').checked});
+  try{const gh=$('p-gh').value.trim();if(gh)toast('clonando de github…',120000);
+   const p=await api('POST','/api/proyectos',{ruta:$('p-ruta').value,comando_tests:$('p-tests').value,crear:$('p-crear').checked,github:gh||undefined});
    $('toast').classList.remove('on');
    await modal('PROYECTO :: '+p.nombre,`<div style="white-space:pre-wrap;margin-top:8px">${p.pasos.length?esc(p.pasos.map(x=>'· '+x).join('\n')):'ya estaba listo: no hizo falta tocar nada.'}\n\nrama actual: ${esc(p.rama_actual||'?')}\ntests: ${esc(p.comando_tests||'sin comando (ponlo abajo si quieres)')}</div>`,[['enter','listo']]);
    await cargarProyectos();PROY.code=String(p.id);$('proy').dataset.f='';renderProy();try{localStorage.setItem('weave-proy',p.id)}catch(e){}vistaProyectos()}
@@ -1488,6 +1498,7 @@ se trae esa versión y se fusiona en main. si esta copia tiene mejoras propias, 
 
 /* ---------- workshop: la tienda ---------- */
 const WS={c:null,A:null,on:false,t:null,paso:0,mudo:(()=>{try{return localStorage.getItem('weave-tienda-musica')==='0'}catch(e){return false}})()};
+/*tienda-musica:ini*/
 /* Música de la tienda: una bossa de escaparate, propia. Ocho compases que vuelven a empezar:
    piano eléctrico a contratiempo, bajo, un shaker de ruido y una melodía que sube y se sienta. */
 const WS_ACORDES=[[174.6,220,261.6,329.6],[164.8,196,246.9,293.7],[146.8,174.6,220,261.6],[196,246.9,293.7,349.2],[130.8,164.8,196,246.9],[220,261.6,329.6,392],[146.8,174.6,220,261.6],[196,233.1,293.7,349.2]];
@@ -1514,6 +1525,7 @@ function tiendaMusica(encender){
   WS.on=true;WS.t=A.currentTime+.15;WS.paso=0;tiendaCompas();
  }catch(e){WS.on=false}
 }
+/*tienda-musica:fin*/
 setInterval(()=>{if(WS.on&&(S.vista!=='workshop'||document.hidden))tiendaMusica(false);else if(!WS.on&&!WS.mudo&&S.vista==='workshop'&&!document.hidden&&WS.c)tiendaMusica(true)},700);
 function tiendaArticulo(tipo,a){
  const est=a.instalado?(a.al_dia?'<span class="okc">instalado · al día</span>':a.propia?`<span class="dim">ya la tienes (${esc(a.donde||'')}), puesta por ti</span>`:'<span class="aviso">instalado · hay otra versión</span>'):'<span class="dim">sin instalar</span>';

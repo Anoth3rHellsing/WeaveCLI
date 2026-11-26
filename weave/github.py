@@ -103,6 +103,52 @@ def remoto(repo_local, nombre_remoto="origin"):
     return r.stdout.strip() or None if r.returncode == 0 else None
 
 
+def remoto_github(repo_local):
+    """`dueño/nombre` si el remoto origin del repo local es de GitHub; si no, None."""
+    u = remoto(repo_local) or ""
+    m = _URL.match(u) or re.match(r"^git@github\.com:([A-Za-z0-9][A-Za-z0-9-]{0,38})/([A-Za-z0-9._-]{1,100}?)(?:\.git)?$", u)
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
+
+def estado_remoto(repo_local, rama):
+    """Cuántos commits lleva la rama por delante y por detrás de su copia en origin, según lo
+    último que se trajo (no pregunta a la red). None si origin no tiene esa rama."""
+    r = git("rev-list", "--left-right", "--count", f"{rama}...refs/remotes/origin/{rama}", cwd=repo_local, check=False, espera=20)
+    if r.returncode != 0:
+        return None
+    delante, detras = (int(x) for x in r.stdout.split())
+    return {"delante": delante, "detras": detras}
+
+
+def traer(repo_local, rama):
+    """Trae lo nuevo de origin y avanza la rama si es un avance directo. Nunca fusiona ni pisa:
+    si la rama local y la remota se separaron, lo dice y no toca nada."""
+    git("fetch", "-q", "origin", cwd=repo_local, espera=180)
+    e = estado_remoto(repo_local, rama)
+    if e is None:
+        return {"traidos": 0, "nota": f"origin todavía no tiene la rama {rama}."}
+    if e["detras"] == 0:
+        return {"traidos": 0, "nota": "ya estaba al día."}
+    if e["delante"]:
+        raise ErrorGitHub(f"{rama} y origin/{rama} se separaron ({e['delante']} commit(s) tuyos sin subir y {e['detras']} nuevos "
+                          f"en GitHub): hay que fusionarlos a mano (git pull). No toqué nada.")
+    r = git("merge", "-q", "--ff-only", f"refs/remotes/origin/{rama}", cwd=repo_local, check=False, espera=120)
+    if r.returncode != 0:
+        raise ErrorGitHub("No pude avanzar la rama: hay cambios sin guardar que lo impiden. " + (r.stderr or r.stdout).strip()[:200])
+    return {"traidos": e["detras"], "nota": f"{e['detras']} commit(s) nuevos."}
+
+
+def subir(repo_local, rama):
+    """Sube la rama a origin. Nunca fuerza: si GitHub tiene commits que aquí faltan, lo dice."""
+    r = git("push", "-u", "origin", f"refs/heads/{rama}:refs/heads/{rama}", cwd=repo_local, check=False, espera=300)
+    if r.returncode != 0:
+        salida = (r.stderr or r.stdout)
+        if "rejected" in salida or "non-fast-forward" in salida or "fetch first" in salida:
+            raise ErrorGitHub("GitHub tiene commits que aquí faltan: trae primero ([traer]) y vuelve a subir.")
+        raise ErrorGitHub(explicar(salida))
+    return {"ok": True}
+
+
 def clonar(repo, destino, superficial=False):
     """Clona en `destino`, que no debe existir o debe estar vacío."""
     destino = Path(destino)

@@ -965,3 +965,46 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   bien formado: chat y code pintan ese cuando coincide. En la base los
   trozos siguen como llegaron. Tests: `tests/test_mensajes_panel.py` (node).
   **Sin probar:** `[L]` en una tarea real con cambios (no había ninguna).
+
+### 26-11-2026, GitHub: versiones, actualizaciones, Workshop y proyectos con remoto
+
+Pedido del usuario: no depender de ramas locales, detectar actualizaciones del
+cliente y tener una tienda de módulos y skills.
+
+- **Todo por git, sin API ni tokens** (`weave/github.py`). Las credenciales
+  las pone el gestor de git del sistema; Weave no las lee. Las órdenes de red
+  nunca preguntan (fallan si haría falta una contraseña) y solo se aceptan
+  `dueño/nombre` o URLs https de GitHub. Sirve con repos privados si el
+  equipo tiene acceso, y con públicos sin cuenta.
+- **Versiones** (`weave/version.py`, `instalar/publicar.py`): cada release
+  es una etiqueta `vX.Y.Z`. Publicar pasa los tests, revisa **todo el
+  historial** con las reglas del paquete (claves del `.env`, formas de clave,
+  nombres de secreto), pone la versión, arma el paquete, etiqueta, sube y crea
+  la release con el ZIP (`gh`).
+- **Actualizaciones** (`weave/actualizar.py`): el cliente mira las etiquetas
+  cada 6 h, sin bloquear nada, y avisa arriba y en UPGRADES. Actualizar
+  fusiona la última etiqueta en `main`: avance directo, o merge si la copia
+  tiene mejoras propias; si choca, se deshace. Nunca con tareas trabajando,
+  cambios sueltos o fuera de `main`. Después reinicia cliente y gateway.
+  - Una copia instalada desde el paquete no comparte historial con el repo:
+    no se puede actualizar sola y lo dice. Pendiente: que el instalador clone
+    cuando haya acceso.
+- **Workshop** (`weave/workshop.py`): el repo lleva `workshop.json` y
+  `modulos/<id>` y `skills/<id>`. El cliente guarda una copia en
+  `data/workshop` y la refresca por detrás. Instalar un módulo lo copia al
+  proyecto de módulos con un commit; su backend sigue sin correr hasta que el
+  usuario lo aprueba y sus tests no se ejecutan al instalar. Una skill va a
+  `<hermes>/skills/workshop/<id>`; una que el usuario ya tenía no se toca.
+  Ids validados, sin enlaces simbólicos, con topes de tamaño.
+  - La tienda (UPGRADES → workshop, `[k]`) pide confirmación para todo. Su
+    música es una bossa propia con WebAudio (no es la de ninguna otra tienda).
+  - Publicados para empezar: el Laboratorio MT5 1.1.1 y la skill
+    `sumi-e-canvas-film`.
+- **Proyectos con GitHub**: alta clonando, `[↓] traer` (solo avance directo)
+  y `[↑] subir` (nunca forzado), siempre a petición del usuario. La URL del
+  remoto no sale por la API: puede llevar credenciales.
+- Medido de paso: una vez, clonar 65 archivos en `data/` tardó minutos; al
+  repetir, 7 s (2 s en la carpeta temporal). Crear archivos en `E:\Weave\data`
+  es más lento que en `C:`. Por eso la tienda no espera a la red al abrirse.
+- **Sin probar:** actualizar de verdad un cliente desde GitHub (solo con
+  repos locales en los tests), oír la música, y todo esto en macOS.
