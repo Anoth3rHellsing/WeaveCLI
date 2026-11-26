@@ -1,14 +1,15 @@
-"""Arma un paquete de Weave para pasárselo a otra persona (Windows).
+"""Arma un paquete de Weave para pasárselo a otra persona (Windows y macOS).
 
-    python instalar/empaquetar.py                  -> dist/Weave-AAAAMMDD.zip
+    python instalar/empaquetar.py                  -> dist/Weave-AAAAMMDD.zip (Windows y macOS)
     python instalar/empaquetar.py --con-notas      lleva también PLAN.md, docs/ y bugs/
     python instalar/empaquetar.py --sin-modulos    solo Weave, sin el proyecto de módulos
     python instalar/empaquetar.py --palabra X      avisa si X aparece en algún archivo
 
 El paquete lleva solo lo que está en el último commit de git: el código de Weave
 y el proyecto de módulos. Quien lo recibe descomprime y hace doble clic en
-INSTALAR.cmd, que copia las dos carpetas a su usuario y llama al instalador de
-siempre (git, Python, Hermes, plugin, arranque con Windows y accesos).
+INSTALAR.cmd (Windows) o corre `bash instalar-mac.sh` (macOS): copia las dos
+carpetas a su usuario y llama al instalador de siempre (git, Python, Hermes,
+plugin, arranque al iniciar sesión y accesos).
 
 Nunca lleva: data/ (registro, gasto, datos de los módulos), muestras/, el .env,
 nada de la carpeta de Hermes ni el historial de git. Las notas del proyecto
@@ -34,7 +35,8 @@ from datetime import datetime
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
-PLANTILLAS = "instalar/windows/paquete/"   # lo que va en la raíz del paquete: instalador y LÉEME de quien lo recibe
+# Lo que va en la raíz del paquete: el instalador de cada sistema y el LÉEME de quien lo recibe.
+PLANTILLAS = ("instalar/windows/paquete/", "instalar/macos/paquete/")
 CARPETA_ZIP = "Weave-paquete"
 
 # Notas de quien desarrolla: plan con su historial, informes y bugs enviados. No hacen falta para usar Weave.
@@ -148,11 +150,11 @@ def rastros_propios():
 def armar(salida, weave=RAIZ, modulos=None, con_notas=False, ruta_env=None, palabras=(), entorno=None):
     """Escribe el ZIP y devuelve un resumen. Lanza ErrorPaquete, sin escribir nada, si la revisión falla."""
     partes = {"Weave": versionados(weave)}
-    todo = {rel[len(PLANTILLAS):]: datos for rel, datos in partes["Weave"].items() if rel.startswith(PLANTILLAS)}
+    todo = {rel[len(pl):]: datos for pl in PLANTILLAS for rel, datos in partes["Weave"].items() if rel.startswith(pl)}
     if not ("weave/__init__.py" in partes["Weave"] and "instalar/windows/instalar.ps1" in partes["Weave"]
             and "INSTALAR.cmd" in todo):
         raise ErrorPaquete(f"El último commit de {weave} no parece Weave con su instalador de paquete "
-                           f"({PLANTILLAS}INSTALAR.cmd). ¿Falta un commit?")
+                           f"({PLANTILLAS[0]}INSTALAR.cmd). ¿Falta un commit?")
     if not con_notas:
         partes["Weave"] = quitar_notas(partes["Weave"])
     if modulos:
@@ -169,7 +171,12 @@ def armar(salida, weave=RAIZ, modulos=None, con_notas=False, ruta_env=None, pala
     salida.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for rel in sorted(todo):
-            z.writestr(f"{CARPETA_ZIP}/{rel}", todo[rel])
+            # Con permisos de Unix: en macOS los .sh salen ejecutables y lo demás, legible.
+            info = zipfile.ZipInfo(f"{CARPETA_ZIP}/{rel}", date_time=datetime.now().timetuple()[:6])
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.create_system = 3
+            info.external_attr = (0o100755 if rel.endswith((".sh", ".command")) else 0o100644) << 16
+            z.writestr(info, todo[rel], compresslevel=9)
     modulos_ids = sorted({rel.split("/")[0] for rel in partes.get("Weave-modulos", {})
                           if rel.endswith("/modulo.json") and rel.count("/") == 1})
     return {"salida": salida, "archivos": len(todo), "bytes": salida.stat().st_size,

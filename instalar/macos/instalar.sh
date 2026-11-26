@@ -4,11 +4,13 @@
 #   bash instalar/macos/instalar.sh            instala, preguntando lo que haga falta
 #   bash instalar/macos/instalar.sh --si       contesta "sí" a todo (sin preguntas)
 #   bash instalar/macos/instalar.sh --simular  muestra lo que haría, sin tocar nada
+#   bash instalar/macos/instalar.sh --preparar-repos   si la carpeta no es un repo git (copia de un paquete), lo crea sin preguntar
 #
 # Qué hace: comprueba git y Python >= 3.12, instala Hermes Agent si falta (con su
-# instalador oficial, preguntando antes), enlaza el plugin de Weave en Hermes, crea
-# el comando `weave`, un «Weave.command» en el Escritorio para abrir el cliente con
-# doble clic y, si quieres, un agente de inicio de sesión que arranca el cliente solo.
+# instalador oficial, preguntando antes), enlaza el plugin de Weave en Hermes, deja el
+# gateway de Hermes arrancando al iniciar sesión, crea el comando `weave`, un
+# «Weave.command» en el Escritorio para abrir el cliente con doble clic y, si quieres,
+# un agente de inicio de sesión que arranca el cliente solo.
 # No pide ni guarda claves: van en ~/.hermes/.env (fuera del repositorio).
 #
 # Escrito para el bash 3.2 que trae macOS: nada de arrays asociativos ni ${x,,}.
@@ -16,12 +18,14 @@ set -euo pipefail
 
 SI=0
 SIMULAR=0
+PREPARAR=0
 for arg in "$@"; do
   case "$arg" in
     --si|-y) SI=1 ;;
     --simular|--dry-run) SIMULAR=1 ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
-    *) echo "Opción desconocida: $arg (usa --si, --simular o --help)"; exit 2 ;;
+    --preparar-repos) PREPARAR=1 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    *) echo "Opción desconocida: $arg (usa --si, --simular, --preparar-repos o --help)"; exit 2 ;;
   esac
 done
 
@@ -119,11 +123,27 @@ fi
 # ---------------------------------------------------------------- automejora
 paso "Automejora (weave mejora su propio núcleo)"
 # Las mejoras del núcleo son tareas en este mismo repo: rama, tests y merge. Sin git no hay ramas.
+preparar_repo() {  # git init, identidad local si falta y primer commit: lo mismo que al dar de alta un proyecto
+  if [ "$SIMULAR" = 1 ]; then printf '    [simular] git init y primer commit en %s\n' "$1"; return 0; fi
+  if r="$(cd "$WEAVE_DIR" && "$PY" -c "import sys; from weave import ramas; print(' '.join(ramas.preparar_repo(sys.argv[1])[1]))" "$1" 2>&1)"; then
+    ok "$1 ya es un repo git. $r"
+  else
+    aviso "No pude preparar $1 como repo git: $r"
+  fi
+}
 if [ -d "$WEAVE_DIR/.git" ]; then
   ok "repo git en $WEAVE_DIR: las mejoras del núcleo van en ramas y entran con tu merge"
   ok "tras fusionar una mejora del núcleo: botón «reiniciar weave» en el panel, o: weave reiniciar"
+elif [ "$PREPARAR" = 1 ] || preguntar "$WEAVE_DIR no es un repo git (¿copia de un paquete?). ¿Lo preparo (git init y primer commit) para que Weave pueda mejorarse a sí mismo?"; then
+  preparar_repo "$WEAVE_DIR"
 else
-  aviso "$WEAVE_DIR no es un repo git (¿copiado sin .git?). Funciona todo menos «mejorar el núcleo»: git init, git add -A y git commit lo arreglan."
+  aviso "$WEAVE_DIR no es un repo git. Funciona todo menos «mejorar el núcleo». Para tenerlo, repite el instalador con --preparar-repos."
+fi
+# Los módulos viven en un proyecto aparte, al lado. Si llegó copiado (sin .git), también se prepara:
+# cada módulo nuevo es una rama de ese repo.
+MOD_DIR="${WEAVE_MODULOS:-$(dirname "$WEAVE_DIR")/Weave-modulos}"
+if [ -f "$MOD_DIR/.weave-modulos" ] && [ ! -d "$MOD_DIR/.git" ]; then
+  if [ "$PREPARAR" = 1 ] || preguntar "$MOD_DIR (los módulos) no es un repo git. ¿Lo preparo?"; then preparar_repo "$MOD_DIR"; fi
 fi
 
 # ---------------------------------------------------------------- ventana propia
@@ -147,7 +167,25 @@ hacer mkdir -p "$HERMES_HOME/plugins"
 hacer ln -sfn "$WEAVE_DIR/weave/hermes_plugin" "$HERMES_HOME/plugins/weave-registro"
 ok "enlace $HERMES_HOME/plugins/weave-registro -> $WEAVE_DIR/weave/hermes_plugin"
 hacer "$HERMES" plugins enable weave-registro || aviso "No pude activarlo; hazlo con: hermes plugins enable weave-registro"
-hacer "$HERMES" gateway restart || aviso "Reinicia el gateway cuando puedas: hermes gateway restart"
+
+# ---------------------------------------------------------------- gateway
+paso "Gateway de Hermes"
+# Las tareas corren dentro del gateway: que arranque solo al iniciar sesión y que esté en marcha ya.
+hacer "$HERMES" gateway install --start-on-login --if-missing --start-now || aviso "Hermes no pudo dejar el gateway arrancando solo; Weave.command lo arranca al abrirse."
+tareas_trabajando() {  # cuántas tareas trabajan en el cliente de Weave; 0 si no está abierto
+  { curl -fsS -m 5 "http://127.0.0.1:$PUERTO/api/tareas" 2>/dev/null || true; } | "$PY" -c 'import json, sys
+try:
+    print(sum(1 for t in json.load(sys.stdin) if t.get("trabajando") or t.get("estado") in ("preparando", "trabajando")))
+except Exception:
+    print(0)' 2>/dev/null || echo 0
+}
+# El plugin se carga al arrancar el gateway: hay que reiniciarlo, pero nunca con tareas trabajando.
+if [ "$SIMULAR" = 1 ]; then printf '    [simular] %s gateway restart (si no hay tareas trabajando)\n' "$HERMES"
+else
+  N="$(tareas_trabajando)"
+  if [ "${N:-0}" -gt 0 ] 2>/dev/null; then aviso "Hay $N tarea(s) trabajando: no reinicio el gateway. Cuando acaben: hermes gateway restart"
+  else "$HERMES" gateway restart || aviso "Reinicia el gateway cuando puedas: hermes gateway restart"; fi
+fi
 
 # ---------------------------------------------------------------- comando weave
 paso "Comando «weave»"
@@ -168,6 +206,8 @@ if [ "$SO" = Darwin ]; then
 #!/bin/sh
 # Doble clic: abre Weave en su ventana; la ventana arranca el cliente si no está ya
 # (sin pywebview, abre el navegador). Cerrar esta Terminal no cierra Weave.
+# Primero el gateway de Hermes (no hace nada si ya está en marcha): las tareas corren dentro de él.
+"$HERMES" gateway ensure --timeout 30 >/dev/null 2>&1 || true
 cd "$WEAVE_DIR" && nohup "$PY_APP" -m weave app --puerto $PUERTO >>"\$HOME/Library/Logs/weave-app.log" 2>&1 &
 EOF
   hacer chmod +x "$HOME/Desktop/Weave.command"

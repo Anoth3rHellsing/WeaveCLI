@@ -10,6 +10,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 INSTALAR = RAIZ / "instalar" / "macos" / "instalar.sh"
 DESINSTALAR = RAIZ / "instalar" / "macos" / "desinstalar.sh"
+DEL_PAQUETE = RAIZ / "instalar" / "macos" / "paquete" / "instalar-mac.sh"
 
 
 def _bash():
@@ -41,12 +42,12 @@ class TestInstalador(unittest.TestCase):
         return r, creado
 
     def test_sin_crlf(self):
-        for s in (INSTALAR, DESINSTALAR):
+        for s in (INSTALAR, DESINSTALAR, DEL_PAQUETE):
             with self.subTest(s=s.name):
                 self.assertNotIn(b"\r\n", s.read_bytes())  # con CRLF no corre en macOS
 
     def test_sintaxis(self):
-        for s in (INSTALAR, DESINSTALAR):
+        for s in (INSTALAR, DESINSTALAR, DEL_PAQUETE):
             with self.subTest(s=s.name):
                 self.assertEqual(subprocess.run([BASH, "-n", str(s)], capture_output=True).returncode, 0)
 
@@ -54,7 +55,9 @@ class TestInstalador(unittest.TestCase):
         r, creado = self.correr(INSTALAR, "--simular", "--si", so="Darwin")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         for paso in ("Plugin de Weave en Hermes", "Comando «weave»", "Weave.command", "LaunchAgent",
-                     "pip install pywebview==6.2.1", "Automejora",
+                     "pip install pywebview==6.2.1", "Automejora", "Gateway de Hermes",
+                     "gateway install --start-on-login --if-missing --start-now",
+                     "gateway restart (si no hay tareas trabajando)",
                      "com.weave.panel.plist", "simulación: no se cambió nada"):
             with self.subTest(paso=paso):
                 self.assertIn(paso, r.stdout)
@@ -69,6 +72,22 @@ class TestInstalador(unittest.TestCase):
     def test_opcion_desconocida(self):
         r, _ = self.correr(INSTALAR, "--nada")
         self.assertEqual(r.returncode, 2)
+
+    def test_preparar_repos_es_una_opcion(self):
+        r, creado = self.correr(INSTALAR, "--simular", "--si", "--preparar-repos", so="Darwin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(creado, [])
+
+    def test_el_atajo_arranca_antes_el_gateway(self):
+        t = INSTALAR.read_text(encoding="utf-8")
+        self.assertLess(t.index('gateway ensure --timeout 30'), t.index('-m weave app --puerto'))
+
+    def test_el_del_paquete_sin_paquete_lo_dice(self):
+        # Suelto, sin las carpetas Weave y Weave-modulos al lado, no hay nada que instalar.
+        r, creado = self.correr(DEL_PAQUETE, "--simular", "--si")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("Descomprime el ZIP entero", r.stderr)
+        self.assertEqual(creado, [])
 
 
 if __name__ == "__main__":

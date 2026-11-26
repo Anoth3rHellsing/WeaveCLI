@@ -15,6 +15,20 @@ empaquetar = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(empaquetar)
 
 POWERSHELL = shutil.which("powershell") if os.name == "nt" else None
+
+
+def _bash():
+    """Un bash que funcione (en Windows, el de Git; el de System32 es WSL y puede no estar)."""
+    for b in filter(None, [shutil.which("bash"), r"C:\Program Files\Git\bin\bash.exe"]):
+        try:
+            if subprocess.run([b, "-c", "true"], capture_output=True, timeout=20).returncode == 0:
+                return b
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return None
+
+
+BASH = _bash()
 # Con forma de clave, pero armadas aquí: escritas enteras, este mismo archivo no pasaría la revisión.
 CLAVE_FALSA = "sk-" + "ant-" + "api03-" + "Zx9" * 12
 PRIVADA_FALSA = "-----BEGIN " + "RSA PRIVATE KEY-----"
@@ -26,6 +40,7 @@ WEAVE_FALSO = {
     "instalar/windows/paquete/INSTALAR.cmd": "@echo off\n",
     "instalar/windows/paquete/instalar-paquete.ps1": "# del paquete\n",
     "instalar/windows/paquete/LEEME.txt": "Léeme\n",
+    "instalar/macos/paquete/instalar-mac.sh": "#!/bin/bash\n",
     "PLAN.md": "# Plan\nNota privada: gasté 23,88 USD en la tarea 8.\n",
     "docs/informe.md": "informe privado\n",
     "bugs/paquete-1.md": "bug privado\n",
@@ -73,7 +88,7 @@ class Base(unittest.TestCase):
 class TestContenido(Base):
     def test_solo_lo_versionado_y_sin_notas(self):
         r, z = self.armar(self.repo("Weave", WEAVE_FALSO, SIN_VERSIONAR))
-        self.assertEqual(sorted(k for k in z if "/" not in k), ["INSTALAR.cmd", "LEEME.txt", "instalar-paquete.ps1"])
+        self.assertEqual(sorted(k for k in z if "/" not in k), ["INSTALAR.cmd", "LEEME.txt", "instalar-mac.sh", "instalar-paquete.ps1"])
         for dentro in ("Weave/weave/__init__.py", "Weave/weave/nucleo.py", "Weave/instalar/windows/instalar.ps1",
                        "Weave/AGENTS.md", "Weave/.gitignore", "Weave/PLAN.md"):
             self.assertIn(dentro, z)
@@ -223,7 +238,8 @@ class TestPaqueteReal(Base):
         shutil.rmtree(cls.dir, ignore_errors=True)
 
     def test_estructura(self):
-        for rel in ("INSTALAR.cmd", "instalar-paquete.ps1", "LEEME.txt", "Weave/weave/__init__.py", "Weave/weave/vista/panel.html",
+        for rel in ("INSTALAR.cmd", "instalar-paquete.ps1", "instalar-mac.sh", "LEEME.txt", "Weave/weave/__init__.py",
+                    "Weave/instalar/macos/instalar.sh", "Weave/weave/vista/panel.html",
                     "Weave/instalar/windows/instalar.ps1", "Weave/instalar/windows/desinstalar.cmd", "Weave/Instructions/precios.yaml",
                     "Weave/tests/test_ramas.py", "Weave/AGENTS.md", "Weave/PLAN.md", "Weave-modulos/mod-a/modulo.json"):
             with self.subTest(rel=rel):
@@ -240,6 +256,31 @@ class TestPaqueteReal(Base):
                 b = (self.paquete / rel).read_bytes()
                 self.assertEqual(b.startswith(b"\xef\xbb\xbf"), bom)
                 self.assertNotIn(b"\n", b.replace(b"\r\n", b""))
+
+    def test_scripts_de_macos_con_lf_y_ejecutables(self):
+        with zipfile.ZipFile(self.zip) as z:
+            modo = {i.filename[len(empaquetar.CARPETA_ZIP) + 1:]: (i.create_system, i.external_attr >> 16) for i in z.infolist()}
+        for rel in ("instalar-mac.sh", "Weave/instalar/macos/instalar.sh", "Weave/instalar/macos/desinstalar.sh"):
+            with self.subTest(rel=rel):
+                self.assertNotIn(b"\r", (self.paquete / rel).read_bytes())      # con CRLF no corre en macOS
+                self.assertEqual(modo[rel], (3, 0o100755))
+        self.assertEqual(modo["Weave/weave/__init__.py"], (3, 0o100644))
+
+    @unittest.skipUnless(BASH, "no hay bash para probar el instalador de macOS")
+    def test_simular_en_macos_recorre_todo_y_no_toca_nada(self):
+        casa = Path(tempfile.mkdtemp(prefix="paqmac_"))
+        self.addCleanup(shutil.rmtree, casa, True)
+        env = dict(os.environ, HOME=str(casa), HERMES_HOME=str(casa / ".hermes"), WEAVE_SO="Darwin")
+        env.pop("WEAVE_MODULOS", None)
+        r = subprocess.run([BASH, str(self.paquete / "instalar-mac.sh"), "--simular", "--si"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", env=env, timeout=240)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for paso in ("/Weave -> ", "/Weave-modulos -> ", "git init y primer commit en", "Plugin de Weave en Hermes",
+                     "gateway install --start-on-login", "Weave.command", "para que pongas tus claves",
+                     "«revisar backend»", "simulación: no se cambió nada"):
+            with self.subTest(paso=paso):
+                self.assertIn(paso, r.stdout)
+        self.assertEqual(list(casa.rglob("*")), [])
 
     def test_sintaxis_del_instalador_del_paquete(self):
         orden = ("$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile("
