@@ -461,6 +461,19 @@ Pendiente:
 - Arreglado de paso: en PowerShell 5.1 `Invoke-RestMethod` entrega la lista
   JSON como un solo objeto. El instalador contaba mal las tareas trabajando y
   nunca reiniciaba el gateway.
+- Primer módulo real (Laboratorio MT5, tarea 8), dos fallos al importar 210
+  archivos, los dos del lado de Weave en parte:
+  - el cuerpo de una llamada al backend estaba limitado a 1,2 MB y se cortaba
+    sin leerlo («Failed to fetch»): ahora 8 MB, y el rechazo se puede leer;
+  - el puente daba por perdida cualquier llamada a los 60 s («weave no
+    contestó») aunque el backend siguiera: la importación (2,5 min) terminó
+    bien y la pestaña nunca vio el resumen. Las llamadas a `weave.backend`
+    esperan ahora 15 min; el resto, 60 s. El contrato (README de módulos) dice
+    los tiempos y avisa de no escribir en SQLite al abrir en cada petición,
+    que es lo que daba «database is locked» en el módulo.
+- Medido en ese módulo: con una conexión por petición, WAL es mala idea en
+  Windows (montar y desmontar el WAL: 330 ms de media y picos de 6 s, frente a
+  4 ms con el diario clásico). Es lo mismo que resolvió el ancla en `registro`.
 
 ### 25-11-2026, Weave en su propia ventana
 

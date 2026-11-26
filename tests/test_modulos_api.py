@@ -147,6 +147,10 @@ class TestModulosAPI(unittest.TestCase):
         self.assertEqual((st, h["Content-Type"]), (200, "text/css; charset=utf-8"))
         st, js, h = self.pedir("GET", "/_weave/puente.js", base=self.curl)
         self.assertIn(b"window.weave", js)
+        # Un backend puede tardar minutos (una importación grande): el puente lo espera 15 min,
+        # no los 60 s del resto, o la pestaña da por perdida una llamada que sí termina.
+        self.assertIn(b"ESPERA={backend:900000}", js)
+        self.assertIn(b"ESPERA[tipo]||60000", js)
         for ruta in ("/m/panel-a/../secreto.txt", "/m/panel-a/%2e%2e/secreto.txt", "/m/no-existe/", "/api/tareas"):
             with self.subTest(ruta=ruta):
                 st, _, _ = self.pedir("GET", ruta, base=self.curl)

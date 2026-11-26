@@ -117,6 +117,12 @@ archivos se mandan en base64 (que ocupa un tercio más): súbelos por trozos de 
 como mucho, una llamada por trozo. Una petición mayor se rechaza con un error 400
 que dice el tamaño y el máximo.
 
+Tiempos: la pestaña espera una llamada a `weave.backend` **hasta 15 minutos** (el
+resto del puente, 60 s). Si una operación tarda, apaga su botón mientras corre para
+que no se lance dos veces. Varias llamadas pueden correr a la vez: con SQLite, no
+escribas al abrir en cada petición (el esquema, una vez) y pon `timeout` al conectar,
+o lo demás falla con «database is locked» mientras dura una escritura larga.
+
 ## Tests
 
 `python correr_tests.py` corre `tests/` (el contrato) y los `tests/` de cada

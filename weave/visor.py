@@ -20,8 +20,9 @@ PUENTE = r"""(()=>{if(window.weave)return;const P=window.parent;if(!P||P===windo
 let n=0;const pend=new Map();
 addEventListener('message',e=>{if(e.source!==P)return;const d=e.data;if(!d||d.weave!==1||!pend.has(d.id))return;
  const [ok,ko]=pend.get(d.id);pend.delete(d.id);d.ok?ok(d.datos):ko(new Error(d.error||'error'))});
-const pedir=(tipo,args)=>new Promise((ok,ko)=>{const id=++n;pend.set(id,[ok,ko]);P.postMessage(Object.assign({weave:1,id,tipo},args),'*');
- setTimeout(()=>{if(pend.has(id)){pend.delete(id);ko(new Error('weave no contestó'))}},60000)});
+const ESPERA={backend:900000},min=ms=>ms<60000?(ms/1000)+' s':(ms/60000)+' min';
+const pedir=(tipo,args)=>new Promise((ok,ko)=>{const id=++n,ms=ESPERA[tipo]||60000;pend.set(id,[ok,ko]);P.postMessage(Object.assign({weave:1,id,tipo},args),'*');
+ setTimeout(()=>{if(pend.has(id)){pend.delete(id);ko(new Error('weave no contestó en '+min(ms)))}},ms)});
 window.weave={api:ruta=>pedir('api',{ruta}),datos:{leer:()=>pedir('datos-leer',{}),guardar:obj=>pedir('datos-guardar',{obj})},
  backend:(metodo,ruta,cuerpo)=>pedir('backend',{metodo:String(metodo||'GET').toUpperCase(),ruta,cuerpo})};
 const txt=a=>{if(typeof a==='string')return a;if(a instanceof Error)return a.stack||String(a);try{return JSON.stringify(a)}catch(e){return String(a)}};
