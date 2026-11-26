@@ -70,7 +70,31 @@ class TestConexion(unittest.TestCase):
         self.assertNotIn("REVISAR", lbl)
         for k in ("claude:", "deepseek:", "ok:"):
             self.assertIn(k, lbl)
-        self.assertIn("S.t.tipo==='chat'?(LBL_CHAT[st]||LBL[st])", t)
+        # la cabecera y el estado de la vista code salen de la misma función
+        self.assertIn("S.vista==='sesion'?etiqueta(S.t,st)", t)
+        self.assertIn("&gt;&gt; ${etiqueta(tt,st)}", t)
+
+    @unittest.skipUnless(NODE, "node no está instalado")
+    def test_etiqueta_de_chat_y_de_code(self):
+        t = _texto()
+        trozos = [re.search(r"const LBL=\{[^}]*\};", t).group(0), re.search(r"const LBL_CHAT=\{[^}]*\};", t).group(0),
+                  "const abierta=e=>e==='preparando'||e==='trabajando';",
+                  t[t.index("/*mensajes:ini*/"):t.index("/*mensajes:fin*/")],
+                  re.search(r"function etiqueta\(t,st\)\{.*\}", t).group(0)]
+        evs = [{"tipo": "usuario", "texto": "hola"}, {"tipo": "texto", "texto": "¿Sigo?"}]
+        casos = [({"tipo": "chat", "estado": "lista", "trabajando": False, "rama": None}, "ok", "LISTO"),
+                 ({"tipo": "chat", "estado": "trabajando", "trabajando": True, "rama": None}, "deepseek", "DEEPSEEK RESPONDE"),
+                 ({"tipo": "chat", "estado": "error", "trabajando": False, "rama": None}, "decision", "REQUIERE DECISION"),
+                 ({"tipo": None, "estado": "lista", "trabajando": False, "rama": "weave/t1", "diff_mas": 0, "diff_menos": 0},
+                  "ok", "ESPERA TU RESPUESTA"),
+                 ({"tipo": None, "estado": "lista", "trabajando": False, "rama": "weave/t1", "diff_mas": 3, "diff_menos": 0},
+                  "ok", "LISTA PARA REVISAR"),
+                 ({"tipo": None, "estado": "trabajando", "trabajando": True, "rama": "weave/t1"}, "claude", "CLAUDE PROGRAMANDO")]
+        js = "\n".join(trozos) + f"\nconst S={{evs:{json.dumps(evs)}}};\nconst C={json.dumps(casos)};\n" \
+             "console.log(JSON.stringify(C.map(([t,st])=>etiqueta(t,st))))\n"
+        r = _node(js)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [c[2] for c in casos])
 
 
 @unittest.skipUnless(NODE, "node no está instalado")

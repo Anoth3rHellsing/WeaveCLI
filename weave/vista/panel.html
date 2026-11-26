@@ -173,8 +173,9 @@ select option{background:#120c1e}
 #tr{white-space:normal;overflow-y:auto;scrollbar-width:thin;display:flex;flex-direction:column;gap:14px;max-width:120ch}
 .msg{display:grid;grid-template-columns:10ch minmax(0,1fr);gap:1ch}
 .msg>span{white-space:pre}.msg .b{white-space:pre-wrap;overflow-wrap:anywhere}
-.msg pre{margin:6px 0 0;padding:6px 1ch;font:inherit;white-space:pre;overflow-x:auto;background:rgba(255,255,255,.03);border-left:1px solid #2a2e35}
-.msg code{background:rgba(255,255,255,.05);padding:0 .5ch}
+.agm{white-space:pre-wrap;overflow-wrap:anywhere;max-width:110ch}
+.msg pre,.agm pre{margin:6px 0 0;padding:6px 1ch;font:inherit;white-space:pre;overflow-x:auto;background:rgba(255,255,255,.03);border-left:1px solid #2a2e35}
+.msg code,.agm code{background:rgba(255,255,255,.05);padding:0 .5ch}
 #ot{white-space:normal;overflow-y:auto;scrollbar-width:thin}
 #ot h2{font-size:13px;margin:14px 0 6px;color:var(--acc);font-weight:600}
 #ot table{border-collapse:collapse;width:100%}
@@ -367,6 +368,9 @@ const LBL={idle:'EN ESPERA',claude:'CLAUDE PROGRAMANDO',deepseek:'DEEPSEEK PROGR
 const LBL_CHAT={claude:'CLAUDE RESPONDE',deepseek:'DEEPSEEK RESPONDE',ok:'LISTO'};  // un chat no programa ni se revisa
 const abierta=e=>e==='preparando'||e==='trabajando';
 const cerrada=e=>e==='fusionada'||e==='descartada';
+/* un chat no programa ni se revisa: sus etiquetas mandan (un chat acabado sin rama también
+   sería «solo mensaje», pero ahí lo natural es LISTO, no ESPERA TU RESPUESTA) */
+function etiqueta(t,st){if(t&&t.tipo==='chat'&&LBL_CHAT[st])return LBL_CHAT[st];return st==='ok'&&soloMensaje(t,S.evs)?'ESPERA TU RESPUESTA':LBL[st]}
 function estV(t){if(!t)return'idle';if(t.trabajando||abierta(t.estado))return t.proveedor==='deepseek'?'deepseek':'claude';if(t.estado==='lista')return'ok';if(t.estado==='error'||t.estado==='parada')return'decision';return'idle'}
 function deepOf(c){return c.map((v,i)=>v+(DEEPP[i]-v)*.68|0)}
 const HOVER=[120,200,255];
@@ -470,6 +474,37 @@ const KW=/('[^'\n]*'?|"[^"\n]*"?)|((?:\/\/|#).*$)|\b(import|from|export|class|de
 function hl(s){return esc(s).replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(KW,(m,a,b,k)=>a?`<span class="st">${esc(a)}</span>`:b?`<span class="cm">${esc(b)}</span>`:`<span class="kw">${k}</span>`)}
 function md(t){const p=String(t||'').split(/```(?:[\w+-]*)\n?/);return p.map((x,i)=>i%2?`<pre>${x.replace(/\n$/,'').split('\n').map(hl).join('\n')}</pre>`:esc(x).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>')).join('')}
 const quien=t=>t&&t.proveedor==='deepseek'?['ds','deepseek']:['cl','claude'];
+/*mensajes:ini*/
+/* Hermes manda el texto del agente por trozos y a veces pierde saltos de línea entre ellos
+   («…del de Code.2. **Proyecto…»). El evento «fin» trae el mensaje final entero y bien formado. */
+const sinBlancos=s=>String(s||'').replace(/\s+/g,'');
+/* Los eventos, con los trozos de texto seguidos juntos en uno solo. Si justo después llega el
+   «fin» con ese mismo mensaje, se usa su texto, que conserva los saltos de línea. */
+function agruparTexto(evs){
+ const out=[];
+ for(const e of evs){
+  const u=out[out.length-1],esTexto=u&&u.tipo==='texto';
+  if(e.tipo==='texto'){if(esTexto)u.texto+=e.texto||'';else out.push({...e,texto:e.texto||''});continue}
+  if(e.tipo==='fin'&&esTexto&&sinBlancos(e.texto)&&sinBlancos(u.texto)===sinBlancos(e.texto))u.texto=e.texto;
+  out.push(e);
+ }
+ return out;
+}
+/* El último mensaje del agente en la vuelta que acaba de terminar. '' si no dejó ninguno o si
+   ya hay un mensaje posterior del usuario (o de weave): entonces ya no es lo último. */
+function mensajeFinal(evs){
+ for(let i=evs.length-1;i>=0;i--){const e=evs[i];
+  if(e.tipo==='usuario'||e.tipo==='herramienta'||e.tipo==='resultado')return'';
+  if(e.tipo==='fin'&&(e.texto||'').trim())return e.texto.trim();
+  if(e.tipo==='texto'){let m='';for(;i>=0&&evs[i].tipo==='texto';i--)m=(evs[i].texto||'')+m;return m.trim()}
+ }
+ return'';
+}
+/* Una vuelta que acabó sin tocar la rama: el agente contestó o preguntó. No hay nada que
+   revisar ni que fusionar; lo que toca es leerle y responder. */
+function soloMensaje(t,evs){return !!t&&t.estado==='lista'&&!t.trabajando&&(!t.rama||(t.diff_mas===0&&t.diff_menos===0))&&!!mensajeFinal(evs)}
+const preguntaAlgo=m=>/\?\s*$|¿/m.test(String(m||''));
+/*mensajes:fin*/
 
 /* ---------- barra lateral ---------- */
 function mark(t){
@@ -579,7 +614,14 @@ function renderEd(){
   el.innerHTML=(d.commits.length?`<span class="dim">commits: ${esc(d.commits.join(' · '))}</span>\n\n`:'<span class="dim">sin commits en la rama todavía.</span>\n')+ign+esc(d.stat||'')+'\n'+(d.diff||'').split('\n').map(l=>{const c=l.startsWith('+')&&!l.startsWith('+++')?'add':l.startsWith('-')&&!l.startsWith('---')?'del':l.startsWith('@@')?'hun':'';return c?`<span class="${c}">${esc(l)}</span>`:esc(l)}).join('\n');
   return;
  }
- const a=S.archivo;
+ const a=S.archivo,tt=S.t,msg=tt&&!tt.trabajando&&!abierta(tt.estado)?mensajeFinal(S.evs):'',solo=soloMensaje(tt,S.evs);
+ if(msg&&(S.verMsg||!a||solo)){
+  /* el agente contestó o preguntó: su mensaje se lee aquí entero (el registro de abajo solo enseña una línea) */
+  retitle($('edp'),'EDITOR :: mensaje del agente');
+  const cab=solo?(preguntaAlgo(msg)?'el agente no cambió ningún archivo y te pregunta.':'el agente contestó sin cambiar ningún archivo.')+' [enter] y escribe abajo para responderle.':'último mensaje del agente.'+(a?' [l] vuelve al archivo.':'');
+  el.innerHTML=`<div class="agm"><span class="aviso">${cab}</span>\n\n${md(msg)}</div>`;el.scrollTop=0;
+  return;
+ }
  if(!a){retitle($('edp'),'EDITOR :: sin archivo');el.innerHTML=`<span class="dim">${S.t&&abierta(S.t.estado)?'el agente todavía no ha escrito ningún archivo…':'sin archivo que mostrar. [v] ver los cambios de la rama.'}</span>`;return}
  retitle($('edp'),'EDITOR :: '+a.ruta);
  if(a.binario){el.innerHTML=`<span class="dim">${esc(a.ruta)} es binario (${num(a.bytes)} bytes).</span>`;return}
@@ -604,17 +646,21 @@ async function cargarArchivo(forzar){
 /* ---------- code: salida ---------- */
 function lineasLog(){
  const out=[],[qc,qn]=quien(S.t);
- for(const e of S.evs){const d=e.datos||{};let w='sy',who='sistema',m=e.texto||'';
+ const evs=agruparTexto(S.evs),fin=S.t&&!S.t.trabajando&&!abierta(S.t.estado)&&mensajeFinal(S.evs);
+ let ultTexto=-1;evs.forEach((e,i)=>{if(e.tipo==='texto')ultTexto=i});
+ for(const [i,e] of evs.entries()){const d=e.datos||{};let w='sy',who='sistema',m=e.texto||'',mas='';
   switch(e.tipo){
    case'usuario':if(d.automatico){w='sy';who='weave'}else{w='us';who='tú'}break;
-   case'texto':w=qc;who=qn;m=m.trim().split('\n').filter(Boolean).slice(-1)[0]||'';if(!m)continue;break;
+   case'texto':{w=qc;who=qn;const ls=m.split('\n').filter(l=>l.trim());m=(ls[ls.length-1]||'').trim();if(!m)continue;
+    /* el registro enseña la última línea: si el mensaje tiene más, se dice, y cómo leerlo entero */
+    if(ls.length>1)mas=`+${ls.length-1} líneas`+(fin&&i===ultTexto?' · [l] leerlo entero':'');break}
    case'herramienta':{w=qc;who=qn;const inp=d.input||{};m=`${e.texto}: ${String(inp.command||inp.path||inp.pattern||inp.query||'').split('\n')[0]}`;break}
    case'resultado':continue;
    case'tests':w=d.ok?'okc':'er';who='tests';break;
    case'error':w='er';who='error';break;
    case'fin':{const tk=d.tokens||{};m=`fin de la vuelta · ${num(tk.input)} in · ${num(tk.output)} out${d.duration_ms?` · ${(d.duration_ms/1000).toFixed(0)} s`:''}`;break}
   }
-  out.push({ts:e.ts,w,who,m});
+  out.push({ts:e.ts,w,who,m,mas});
  }
  return out;
 }
@@ -627,7 +673,7 @@ function renderLog(){
  if(trab){const ult=S.evs.length?new Date(S.evs[S.evs.length-1].ts):null,seg=ult?Math.round((Date.now()-ult)/1000):0;
   if(!S.evs.length||seg>=10){const ll=tt.ultima_llamada?Math.round((Date.now()-new Date(tt.ultima_llamada))/1000):null;
    vivo=`<div class="l"><span class="dim hh">${hora(new Date().toISOString())}</span><span class="${quien(tt)[0]}">${quien(tt)[1].padEnd(8)}</span><span class="dim">${tt.trabajando?'pensando o escribiendo':'arrancando'}… ${seg}s sin novedades${ll!==null?` · última llamada al modelo hace ${ll}s`:''}<span class="blk">&nbsp;</span></span></div>`}}
- el.innerHTML=ls.slice(-(max-(vivo?1:0))).map(l=>`<div class="l"><span class="dim hh">${hora(l.ts)}</span><span class="${l.w}">${esc(l.who.padEnd(8))}</span><span>${esc(l.m.slice(0,300))}</span></div>`).join('')+vivo||'<div class="dim">sin salida todavía.</div>';
+ el.innerHTML=ls.slice(-(max-(vivo?1:0))).map(l=>`<div class="l"><span class="dim hh">${hora(l.ts)}</span><span class="${l.w}">${esc(l.who.padEnd(8))}</span><span>${esc(l.m.slice(0,300))}${l.mas?` <span class="dim">(${l.mas})</span>`:''}</span></div>`).join('')+vivo||'<div class="dim">sin salida todavía.</div>';
 }
 
 /* ---------- code: estado y acciones ---------- */
@@ -643,7 +689,7 @@ function renderInfo(){
  if(!enVista('code'))return;
  const tt=S.t;if(!tt){$('mt').innerHTML='';$('acts').innerHTML='';return}
  const st=estV(tt),[qc]=quien(tt),trab=tt.trabajando||abierta(tt.estado);
- $('mt').innerHTML=['',`<span class="a">&gt;&gt; ${LBL[st]}</span>`,`   oleaje ${SEA[st]}`,'',
+ $('mt').innerHTML=['',`<span class="a">&gt;&gt; ${etiqueta(tt,st)}</span>`,`   oleaje ${SEA[st]}`,'',
   `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${tt.eleccion==='manual'?'a mano':tt.eleccion==='escalada'?'escalada':'weave: '+esc(tt.clase)}`,'',
   `estado ${esc(tt.estado)}`,
   `diff   <span class="okc">+${num(tt.diff_mas)}</span> <span class="us">-${num(tt.diff_menos)}</span>`,
@@ -653,7 +699,7 @@ function renderInfo(){
  const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
  const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
-  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+prev+B('m','merge a '+(tt.base||'main'),!tt.rama)+B('x','descartar');
+  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
 }
 $('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 /* una vuelta que terminó en error o parada puede tener trabajo sin guardar en su carpeta:
@@ -662,13 +708,13 @@ const sinGuardar=t=>!!(t&&t.rama&&(t.estado==='error'||t.estado==='parada')&&!t.
 function partir(texto,ancho,max){const out=[];let l='';for(const p of String(texto||'').split(/\s+/)){if((l+' '+p).trim().length>ancho){if(l)out.push(l);l=p.slice(0,ancho)}else l=(l+' '+p).trim();if(out.length>=max)break}if(l&&out.length<max)out.push(l);return out}
 function drawDec(){
  const tt=S.t,box=$('dec');
- const mostrar=tt&&enVista('code')&&!S.verDiff&&!S.decOculta&&(tt.estado==='lista'||tt.estado==='error'||tt.estado==='parada')&&!tt.trabajando;
+ const mostrar=tt&&enVista('code')&&!S.verDiff&&!S.decOculta&&(tt.estado==='lista'||tt.estado==='error'||tt.estado==='parada')&&!tt.trabajando&&!S.verMsg&&!soloMensaje(tt,S.evs);
  box.classList.toggle('on',!!mostrar);if(!mostrar)return;
- const verde=tt.estado==='lista';box.classList.toggle('verde',verde);box.classList.toggle('rojo',!verde);
- const w=50,Ls=verde?['','  LISTA PARA REVISAR','',`  ${tt.titulo.slice(0,w-6)}`,`  rama ${tt.rama} -> ${tt.base}`,`  diff +${tt.diff_mas} -${tt.diff_menos} · tests ${tt.tests_ok===1?'en verde':tt.tests_ok===0?'en ROJO':'sin correr'}`,'']
+ const verde=tt.estado==='lista',msg=mensajeFinal(S.evs);box.classList.toggle('verde',verde);box.classList.toggle('rojo',!verde);
+ const w=50,Ls=verde?['','  LISTA PARA REVISAR','',`  ${tt.titulo.slice(0,w-6)}`,`  rama ${tt.rama} -> ${tt.base}`,`  diff +${tt.diff_mas} -${tt.diff_menos} · tests ${tt.tests_ok===1?'en verde':tt.tests_ok===0?'en ROJO':'sin correr'}`,...(preguntaAlgo(msg)?['  el agente pregunta algo: [L] para leerlo']:[]),'']
   :['',tt.estado==='error'?'  LA TAREA TERMINO CON ERROR':'  LA TAREA SE PARO','',...partir(tt.error,w-6,5).map(l=>'  '+l),'',tt.rama?'  [G] guarda lo que hay sin gastar otra vuelta.':'  escribe abajo para que siga, o descártala.',''];
  $('decf').textContent=['+'+'='.repeat(w-2)+'+',...Ls.map(l=>'|'+l.slice(0,w-2).padEnd(w-2)+'|'),'+'+'-'.repeat(w-2)+'+'].join('\n');
- $('deco').innerHTML=(sinGuardar(tt)?`<button data-a="g">[G] guardar lo que hay y correr los tests (sin modelo)</button>`:'')+`<button data-a="e">[E] escalar a otro modelo${siguiente(tt)?' ('+esc(siguiente(tt))+')':''}</button>`+(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
+ $('deco').innerHTML=(sinGuardar(tt)?`<button data-a="g">[G] guardar lo que hay y correr los tests (sin modelo)</button>`:'')+(msg?`<button data-a="l">[L] leer el mensaje del agente</button>`:'')+`<button data-a="e">[E] escalar a otro modelo${siguiente(tt)?' ('+esc(siguiente(tt))+')':''}</button>`+(tt.rama?`<button data-a="t">[T] correr tests</button><button data-a="v">[V] ver cambios</button><button data-a="m">[M] merge a ${esc(tt.base)} (pregunta si borrar la rama)</button>`:'')+`<button data-a="x">[X] descartar la tarea</button><button data-a="esc">[esc] cerrar este aviso</button>`;
 }
 $('deco').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 
@@ -677,7 +723,7 @@ function renderTr(){
  if(!enVista('chat'))return;
  const el=$('tr'),abajo=el.scrollTop+el.clientHeight>=el.scrollHeight-30,[qc,qn]=quien(S.t);
  const ms=[];
- for(const e of S.evs){
+ for(const e of agruparTexto(S.evs)){
   if(e.tipo==='usuario')ms.push(e.datos&&e.datos.automatico?`<div class="msg"><span class="sy">weave    |</span><div class="b dim">${esc(e.texto)}</div></div>`:`<div class="msg"><span class="tu">tú       |</span><div class="b">${esc(e.texto)}</div></div>`);
   else if(e.tipo==='texto'){const prev=ms.length&&ms[ms.length-1].startsWith('<!--t-->');if(prev){ms[ms.length-1]=ms[ms.length-1].replace(/<\/div><\/div>$/,'')+md(e.texto)+'</div></div>'}else ms.push(`<!--t--><div class="msg"><span class="${qc}">${qn.padEnd(8)} |</span><div class="b">${md(String(e.texto||'').replace(/^\s+/,''))}</div></div>`)}
   else if(e.tipo==='error')ms.push(`<div class="msg"><span class="er">error    |</span><div class="b er">${esc(e.texto)}</div></div>`);
@@ -821,7 +867,7 @@ function show(){
 function applyState(){
  const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const enWeave=S.vista==='sesion'&&!S.act&&esWeave();
  const c=enWeave?WCOL:st==='idle'?MODEC[modo()]:C[st];wcol=c;
- $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?(S.t&&S.t.tipo==='chat'?(LBL_CHAT[st]||LBL[st]):LBL[st]):S.vista.toUpperCase();
+ $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?etiqueta(S.t,st):S.vista.toUpperCase();
  const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${MODEC[modo()].join(',')})`);
  const tt=S.t;$('tk').textContent=num(tt?tt.tokens:0);$('co').textContent=tt?usd(tt.coste_usd):'$0.000';
 }
@@ -839,7 +885,7 @@ function seguirHash(){
 addEventListener('hashchange',seguirHash);
 async function abrir(id){
  ruta('#/tarea/'+id);
- S.vista='sesion';S.act=id;S.t=null;S.evs=[];S.ult=0;S.archivo=null;S.archivoRuta=null;S.verDiff=false;S.diff=null;S.decOculta=false;
+ S.vista='sesion';S.act=id;S.t=null;S.evs=[];S.ult=0;S.archivo=null;S.archivoRuta=null;S.verDiff=false;S.verMsg=false;S.diff=null;S.decOculta=false;
  if(matchMedia('(max-width:900px)').matches)sb(false);
  const ya=[...S.tareas,...(S.sbv||[])].find(z=>z.id===id);if(ya&&ya.seccion&&ya.seccion!==S.sec)cambiaSec(ya.seccion);
  show();await refrescar(true);
@@ -913,6 +959,9 @@ async function accion(k){
  if(k==='e'){return dialogoEscalar()}
  if(tt.tipo==='chat'&&k!=='p')return;  // un chat de solo texto no tiene rama, tests, cambios ni merge
  if(k==='w'){return vistaPrevia(tt)}
+ if(k==='l'){   /* leer entero el último mensaje del agente, o volver al archivo (la vista code; un chat ya lo enseña entero) */
+  if(tt.trabajando||abierta(tt.estado)||!mensajeFinal(S.evs)||modo()!=='code')return toast('no hay un mensaje final del agente que leer');
+  S.verMsg=!S.verMsg;S.verDiff=false;S.decOculta=true;show();return}
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
@@ -922,7 +971,7 @@ async function accion(k){
    const r=await api('POST',`/api/tareas/${tt.id}/guardar`);
    toast((r.commit?`guardado: commit ${r.commit}`:'no había nada sin guardar')+' · tests '+(r.tests_ok===1?'en verde':r.tests_ok===0?'en rojo: mira la salida':'sin correr'),8000);
    S.decOculta=false;await refrescar(true)}
-  else if(k==='v'){S.verDiff=!S.verDiff;if(S.verDiff){await cargarDiff()}S.decOculta=true;show()}
+  else if(k==='v'){S.verDiff=!S.verDiff;S.verMsg=false;if(S.verDiff){await cargarDiff()}S.decOculta=true;show()}
   else if(k==='t'){if(!tt.rama)return;toast('corriendo tests…',60000);const r=await api('POST',`/api/tareas/${tt.id}/tests`);toast(r.ok?'tests en verde':'tests en rojo: mira la salida',6000);await refrescar(true)}
   else if(k==='m'){
    if(!tt.rama)return;
@@ -1426,7 +1475,7 @@ async function enviar(v){
     if(r==='esc')return;
     if(r==='s')return escalar(destino,null,v);
    }
-   await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;await refrescar(true);return}
+   await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;S.verMsg=false;await refrescar(true);return}
   if(!tt&&S.sec==='chat'){  // chat: solo texto, sin rama; proyecto libre salvo que se elija uno
    const sel=$('proy').value;
    const r=await api('POST','/api/tareas',{tipo:'chat',texto:v,...(sel?{proyecto_id:+sel}:{})});
@@ -1478,10 +1527,10 @@ addEventListener('keydown',e=>{
  if(S.vista==='proyectos'&&k==='u'&&$('ex-usar')){$('ex-usar').click();return}
  /* las letras de acción solo valen cuando tienen sentido; si no, son los atajos de siempre (m = code/chat, p = proyectos) */
  const tt=S.vista==='sesion'?S.t:null,trab=tt&&(tt.trabajando||abierta(tt.estado)),cuadro=$('dec').classList.contains('on');
- if(cuadro&&'tvmxe'.includes(k)){accion(k);return}
+ if(cuadro&&'tvmxel'.includes(k)){accion(k);return}
  if(k==='g'&&sinGuardar(tt)){accion('g');return}  // si no, [g] sigue siendo gasto
  if(tt&&k==='p'&&trab){accion('p');return}
- if(tt&&!trab&&!cerrada(tt.estado)&&'tvxe'.includes(k)){accion(k);return}
+ if(tt&&!trab&&!cerrada(tt.estado)&&'tvxel'.includes(k)){accion(k);return}
  if(tt&&trab&&k==='v'){accion('v');return}
  if(tt&&k==='w'&&esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)){accion('w');return}
  if(S.vista==='visor'&&k==='r'){recargarVisor();return}

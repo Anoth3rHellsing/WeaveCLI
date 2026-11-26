@@ -544,6 +544,14 @@ Pendiente:
 
   Registro: unos 3.100–3.200 tokens de entrada por llamada, contando la caché,
   y entre $0.00005 y $0.0005 por mensaje (estimación).
+- **Integrado `c6d4bde`** (de `main`, «si el agente pregunta, se lee la pregunta
+  entera»), adaptado a las secciones:
+  - `[L]` y `[V]` ya no llaman a `setModo`, que ya no existe;
+  - en un chat manda `LBL_CHAT` («LISTO»), no «ESPERA TU RESPUESTA».
+
+  El merge sigue dando conflicto en `weave/vista/panel.html` porque las dos ramas
+  tocaron las mismas líneas. La versión de la rama ya lleva las dos cosas, así
+  que se resuelve quedándose con ella.
 - **Pendiente:** `AGENTS.md` todavía menciona «◆ weave» como entrada a la
   automejora. Ahora la entrada es la pestaña UPGRADES. Hay que corregirlo a mano:
   el agente no tiene permiso para editar ese archivo.
