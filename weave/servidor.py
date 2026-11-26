@@ -37,9 +37,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from weave import actualizar as _actualizar
 from weave import chat as _chat
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
+from weave import github as _github
 from weave import modulos as _modulos
 from weave import panel as _panel
 from weave import precios as _precios
@@ -584,6 +586,36 @@ class Manejador(BaseHTTPRequestHandler):
         self._json(200, {"ok": True, "como": como})
         self._apagar_luego()
 
+    # ---------- actualizaciones (GitHub) ----------
+    def api_actualizacion(self, con, url, _):
+        """Versión propia y última publicada. No espera a la red salvo con ?forzar=1."""
+        forzar = parse_qs(url.query).get("forzar", ["0"])[0] in ("1", "true")
+        return self._json(200, _actualizar.estado(self.raiz_weave, forzar=forzar))
+
+    def api_actualizar(self, con, url, _):
+        """Trae la última versión, la fusiona en main y reinicia. Nunca con tareas trabajando."""
+        filas = con.execute("SELECT id FROM tareas WHERE estado IN ('preparando', 'trabajando')").fetchall()
+        vivas = [f["id"] for f in filas] + [t for t in list(self.ejecutor.hilos) if self.ejecutor.trabajando(t)]
+        if vivas:
+            raise ErrorUsuario("Hay tareas trabajando (" + ", ".join(f"#{t}" for t in sorted(set(vivas))) +
+                               "): actualizar las cortaría. Espera a que acaben o páralas.")
+        try:
+            r = _actualizar.aplicar(self.raiz_weave)
+        except (_ramas.ErrorGit, _github.ErrorGitHub) as e:
+            raise ErrorUsuario(str(e))
+        if r["como"] == "al día":
+            return self._json(200, dict(r, ok=True, reinicio=None))
+        if self.ejecutor.hermes == _ejecutor.HERMES:  # el plugin también cambió: que el gateway lo cargue
+            try:
+                import subprocess
+                subprocess.Popen([self.ejecutor.hermes, "gateway", "restart"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+        como = _reinicio.lanzar_nuevo(self.server.server_address[1])
+        self._json(200, dict(r, ok=True, reinicio=como))
+        self._apagar_luego()
+
     def _apagar_luego(self, espera=0.8):
         """Apaga este servidor en otro hilo, después de contestar."""
         srv = self.server
@@ -811,6 +843,8 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
     ("POST", r"/api/paquete", "api_paquete"),
     ("POST", r"/api/reiniciar", "api_reiniciar"),
+    ("GET", r"/api/actualizacion", "api_actualizacion"),
+    ("POST", r"/api/actualizar", "api_actualizar"),
     ("GET", r"/api/weave", "api_weave"),
     ("POST", r"/api/weave/nucleo", "api_weave_nucleo"),
     ("GET", r"/api/modulos", "api_modulos"),

@@ -184,6 +184,47 @@ def cmd_reiniciar(puerto):
         return 0
 
 
+def cmd_version():
+    from weave import actualizar
+    e = actualizar.estado(forzar=True)
+    print(f"Weave {e['local']}")
+    if e["error"]:
+        print(f"No pude mirar la última versión: {e['error']}")
+    elif e["hay"]:
+        print(f"Hay una versión nueva: {e['ultima']}. Para ponerla: weave actualizar")
+    else:
+        print("Estás al día." if e["ultima"] else "Todavía no hay ninguna versión publicada.")
+    return 0
+
+
+def cmd_actualizar(puerto):
+    """Por el cliente en marcha (que comprueba las tareas y se reinicia); si no hay ninguno, directo."""
+    req = urllib.request.Request(f"http://127.0.0.1:{puerto}/api/actualizar", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json", "X-Weave": "1"})
+    try:
+        with urllib.request.urlopen(req, timeout=300) as r:
+            d = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            print("No se actualizó: " + json.loads(e.read()).get("error", f"HTTP {e.code}"))
+        except ValueError:
+            print(f"No se actualizó: HTTP {e.code}")
+        return 1
+    except OSError:
+        from weave import actualizar, github, ramas
+        try:
+            d = actualizar.aplicar()
+        except (ramas.ErrorGit, github.ErrorGitHub) as e:
+            print(f"No se actualizó: {e}")
+            return 1
+    if d["como"] == "al día":
+        print(f"Weave {d['a']}: ya estás al día.")
+    else:
+        print(f"Weave actualizado de {d['de']} a {d['a']} ({d['como']})." +
+              (" El cliente se reinicia solo." if d.get("reinicio") else " Abre Weave para usar la versión nueva."))
+    return 0
+
+
 def cmd_saldo(con):
     clave = clave_deepseek()
     if not clave:
@@ -284,6 +325,9 @@ def main(argv=None):
                     help="si el puerto está ocupado, reintentar hasta S segundos (al reiniciar)")
     rn = sub.add_parser("reiniciar", help="reinicia el cliente (carga el código nuevo); nunca con tareas trabajando")
     rn.add_argument("--puerto", type=int, default=8765)
+    sub.add_parser("version", help="la versión de esta copia y la última publicada en GitHub")
+    ac = sub.add_parser("actualizar", help="trae la última versión de GitHub y reinicia; nunca con tareas trabajando")
+    ac.add_argument("--puerto", type=int, default=8765)
     ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
     ap.add_argument("--puerto", type=int, default=8765)
     a = p.parse_args(argv)
@@ -298,6 +342,10 @@ def main(argv=None):
         return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS, esperar=a.esperar)
     if a.cmd == "reiniciar":
         return cmd_reiniciar(a.puerto)
+    if a.cmd == "version":
+        return cmd_version()
+    if a.cmd == "actualizar":
+        return cmd_actualizar(a.puerto)
     aviso = aviso_precios(_precios.leer())
     if aviso:
         print(aviso + "\n")
