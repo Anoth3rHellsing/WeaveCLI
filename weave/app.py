@@ -59,7 +59,10 @@ def arrancar_panel(puerto, casa=CASA):
     python = sys.executable
     if os.name == "nt" and python.lower().endswith("pythonw.exe"):
         python = python[:-len("pythonw.exe")] + "python.exe"
-    subprocess.Popen([python, "-X", "utf8", "-u", "-m", "weave", "panel", "--puerto", str(puerto)], **opciones)
+    from weave import reinicio
+    raiz, orden = reinicio.orden_de_arranque(puerto, 0, python)   # por el guardián: si no arranca, modo seguro o rescate
+    opciones["cwd"] = str(raiz)
+    subprocess.Popen(orden, **opciones)
 
 
 def esperar_panel(puerto, segundos=25):

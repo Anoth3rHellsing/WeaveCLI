@@ -250,7 +250,7 @@ EOF
 <dict>
   <key>Label</key><string>$ETIQUETA</string>
   <key>ProgramArguments</key>
-  <array><string>$PY</string><string>-m</string><string>weave</string><string>panel</string><string>--puerto</string><string>$PUERTO</string><string>--esperar</string><string>20</string></array>
+  <array><string>$PY</string><string>guardian.py</string><string>panel</string><string>--puerto</string><string>$PUERTO</string><string>--esperar</string><string>20</string></array>
   <key>WorkingDirectory</key><string>$WEAVE_DIR</string>
   <key>EnvironmentVariables</key><dict><key>WEAVE_HERMES</key><string>$HERMES</string><key>PATH</key><string>$BIN:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string></dict>
   <key>RunAtLoad</key><true/>

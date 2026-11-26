@@ -50,7 +50,19 @@ class TestLanzar(unittest.TestCase):
                 mock.patch.object(reinicio.Path, "home", return_value=Path(tempfile.mkdtemp())):
             self.assertEqual(reinicio.lanzar_nuevo(9123), "proceso suelto")
         cmd = popen.call_args[0][0]
-        self.assertEqual(cmd[-6:], ["weave", "panel", "--puerto", "9123", "--esperar", str(reinicio.ESPERA)])
+        # Siempre por el guardián: si el cliente nuevo no arranca, lo levanta en modo seguro o con una copia de rescate.
+        self.assertEqual(cmd[-6:], [str(reinicio.RAIZ / "guardian.py"), "panel", "--puerto", "9123", "--esperar", str(reinicio.ESPERA)])
+        self.assertEqual(Path(popen.call_args[1]["cwd"]), reinicio.RAIZ)
+
+    def test_desde_una_copia_de_rescate_se_arranca_la_instalacion_de_verdad(self):
+        rota = Path(tempfile.mkdtemp())
+        (rota / "guardian.py").write_text("# el de la instalación que se repara\n", encoding="utf-8")
+        with mock.patch.dict(reinicio.os.environ, {"WEAVE_REPARAR": str(rota)}):
+            raiz, orden = reinicio.orden_de_arranque(8765, 20, "python")
+        self.assertEqual((raiz, orden), (rota, ["python", "-X", "utf8", "-u", str(rota / "guardian.py"), "panel", "--puerto", "8765", "--esperar", "20"]))
+        sin = Path(tempfile.mkdtemp())            # una instalación anterior al guardián: como antes
+        with mock.patch.dict(reinicio.os.environ, {"WEAVE_REPARAR": str(sin)}):
+            self.assertEqual(reinicio.orden_de_arranque(8765, 0, "python")[1][4:7], ["-m", "weave", "panel"])
 
 
 class TestEnlazar(unittest.TestCase):

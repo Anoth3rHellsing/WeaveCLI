@@ -168,7 +168,9 @@ class Cliente:
     def __init__(self, codigo, puerto, esperar, extra=None):
         self.puerto = puerto
         self.ultimas = collections.deque(maxlen=LINEAS_TRAZA)
-        entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(extra or {}))
+        # Sin heredar el modo de quien nos lanzó (una copia de rescate reinicia así la instalación de verdad).
+        entorno = {k: v for k, v in os.environ.items() if k not in ("WEAVE_MODULOS_CONGELADOS", "WEAVE_REPARAR")}
+        entorno.update(PYTHONIOENCODING="utf-8", PYTHONUTF8="1", **(extra or {}))
         self.proc = subprocess.Popen([sys.executable, "-X", "utf8", "-u", "-m", "weave", "panel", "--puerto", str(puerto),
                                       "--esperar", str(esperar)], cwd=str(codigo), env=entorno, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")

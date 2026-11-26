@@ -107,6 +107,9 @@ select option{background:#120c1e}
 .wmenu{position:absolute;left:50%;bottom:10px;transform:translate(-50%,14px);width:min(80ch,calc(100% - 2ch));height:auto;opacity:0;pointer-events:none;background:rgba(4,4,14,.82);transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1)}
 .wmenu.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .wmenu .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;max-height:calc(52vh - var(--lh)*2);overflow-y:auto;scrollbar-width:none}
+.sos{color:#ffcf6a;border:1px solid #7a5a16;padding:0 1ch;margin-right:1ch}.sos.grave{color:#ff8a8a;border-color:#7a1f1f}.sos:hover,.sos:focus-visible{background:rgba(255,190,80,.16)}
+.sld{white-space:normal;max-width:118ch}.sld h2{margin:14px 0 4px}.sld pre{white-space:pre-wrap;overflow-wrap:anywhere;border-left:2px solid #5a2330;padding:6px 1ch;margin:6px 0;color:#e7b9b9;max-height:32vh;overflow:auto}
+.sld .pr{border-left:2px solid #6d4bd1;padding:6px 1.5ch;margin:8px 0}.sld .pr button{margin-right:1ch}
 .upd{color:#7dffb0;border:1px solid #2c6b49;padding:0 1ch;margin-right:1ch}.upd:hover,.upd:focus-visible{background:rgba(64,226,118,.18)}
 .tnd{white-space:normal;max-width:118ch}.tnd h2{margin:14px 0 4px}.tnd .cab{display:flex;flex-wrap:wrap;gap:1ch;align-items:center;margin:6px 0 10px}
 .tnd .est{display:grid;grid-template-columns:repeat(auto-fill,minmax(38ch,1fr));gap:10px 2ch}
@@ -260,7 +263,7 @@ select option{background:#120c1e}
 <label class="sr" for="proy">Proyecto</label><select id="proy" title="Proyecto de la tarea nueva"></select>
 <span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button></span>
 <span class="sp"></span>
-<button class="upd" id="upd" hidden></button><span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
+<button class="sos" id="sos" hidden></button><button class="upd" id="upd" hidden></button><span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
 <span class="tk">tokens <b id="tk">0</b></span>
 <span class="tk" title="Estimación a partir de precios.yaml">coste <b id="co">$0.000</b> <span class="dim">est.</span></span>
 <b id="clk">--:--:--</b>
@@ -896,6 +899,7 @@ function seguirHash(){
  else if(h==='#/gasto'){if(S.vista!=='gasto')otraVista('gasto')}
  else if(h==='#/modulos'){if(S.vista!=='modulos')otraVista('modulos')}
  else if(h==='#/workshop'){if(S.vista!=='workshop')otraVista('workshop')}
+ else if(h==='#/salud'){if(S.vista!=='salud')otraVista('salud')}
  else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
  else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
@@ -936,7 +940,7 @@ function renderProy(){
  if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
 }
 $('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
-async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 /* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
@@ -1445,6 +1449,7 @@ function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e
 function cambiarModoWeave(){WV.modo=WV.modo==='modulo'?'nucleo':'modulo';guardarModo();show()}
 function accionWeave(k){
  if(k==='5')return otraVista('workshop');
+ if(k==='7')return otraVista('salud');
  if(k==='6')return ACT.e?.hay?actualizarWeave():mirarActualizacion(true).then(e=>toast(e?.hay?'hay una versión nueva: '+e.ultima:e?.error?'⚠ '+e.error:'estás al día ('+(e?.local||'?')+')',6000));
  if(k==='1')nuevoModulo();
  else if(k==='2'){WV.modo='nucleo';guardarModo();show();$('q').focus();toast('describe abajo la mejora del núcleo; va a una rama con tests y tu merge',5000)}
@@ -1462,6 +1467,7 @@ function renderWeaveMenu(){
 <button data-w="3"><b>[3] ≡ módulos</b><span>${nm?nm+(nm===1?' instalado':' instalados'):'ninguno todavía'}: backends, vista previa y estado.</span></button>
 <button data-w="4"><b>[4] ⌖ visor de webs</b><span>probar el html de un proyecto o de una rama, con su consola.</span></button>
 <button data-w="5"><b>[5] ◈ workshop</b><span>la tienda: módulos y skills listos para instalar, desde github.</span></button>
+<button data-w="7"><b>[7] ✚ salud</b><span>${SAL.e&&SAL.e.modo!=='normal'?'⚠ '+esc(SAL.e.modo.replace('_',' '))+': mira qué pasó y repáralo.':(SAL.e?.postmortem||[]).length?(SAL.e.postmortem.length+' post mortem guardado(s).'):'arranque normal. módulos congelados, post mortem y reparación.'}</span></button>
 <button data-w="6"><b>[6] ▲ versión ${esc(ACT.e?.local||'?')}</b><span>${ACT.e?.hay?'hay una nueva: '+esc(ACT.e.ultima)+'. pulsa para actualizar.':ACT.e?.error?'no pude mirar github: '+esc(ACT.e.error.slice(0,70)):ACT.e?.ultima?'estás al día. pulsa para volver a mirar.':'sin versiones publicadas todavía.'}</span></button>
 </div>
 <div class="wmodo">lo que escribas abajo crea <button data-wm="modulo"${WV.modo==='modulo'?' class="on"':''}>un módulo</button><button data-wm="nucleo"${WV.modo==='nucleo'?' class="on"':''}>una mejora del núcleo</button><span>· [tab] cambia · [s] sonido: ${WV.sonido?'sí':'no'}</span></div>
@@ -1494,6 +1500,64 @@ se trae esa versión y se fusiona en main. si esta copia tiene mejoras propias, 
  await sleep(2500);
  for(let i=0;i<90;i++){try{const x=await fetch('/api/modelos',{cache:'no-store'});if(x.ok){location.reload();return}}catch(x){}await sleep(1000)}
  toast('weave no volvió en minuto y medio: ábrelo con el acceso «Weave» o `weave panel`',12000);
+}
+
+/* ---------- salud: modo seguro, rescate, post mortem y reparación ---------- */
+const SAL={e:null,avisado:false};
+const SAL_TXT={modulos_congelados:'módulos congelados',rescate:'modo rescate',roto:'instalación rota'};
+async function mirarSalud(){
+ try{SAL.e=await api('GET','/api/salud')}catch(e){return null}
+ const e=SAL.e,b=$('sos'),n=Object.keys(e.congelados||{}).length,mal=e.modo!=='normal';
+ b.hidden=!mal&&!n;b.classList.toggle('grave',e.modo==='rescate'||e.modo==='roto');
+ b.textContent=mal?'⚠ '+(SAL_TXT[e.modo]||e.modo):`⚠ ${n} módulo${n===1?'':'s'} congelado${n===1?'':'s'}`;
+ b.title=e.motivo||'Pulsa para ver qué pasó.';
+ WV.menu=null;if(WV.activo)renderWeaveMenu();
+ /* en rescate, la sesión de reparación arranca sola: da tiempo a cancelarla */
+ if(e.modo==='rescate'&&!SAL.avisado){SAL.avisado=true;repararWeave(true)}
+ return e;
+}
+async function repararWeave(sola){
+ const e=SAL.e||{};
+ let tic=null;
+ const pr=modal('REPARAR WEAVE',`<div style="white-space:pre-wrap;margin-top:6px">${esc(e.motivo||'weave no arrancaba.')}
+
+se abre una sesión que busca la causa y la arregla en una rama de tu instalación, con tests. no borra nada, y nada entra sin tu merge. usa un modelo, así que gasta de tu saldo.</div>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:22vh;overflow:auto;margin-top:8px" class="dim">${esc((e.traza||'').slice(-1400))}</pre>
+${sola?'<div class="aviso" id="rep-cta">empieza sola en 20 s…</div>':''}`,[['enter','reparar ahora'],['esc','ahora no']]);
+ if(sola){let q=20;tic=setInterval(()=>{q--;const el=$('rep-cta');if(!el){clearInterval(tic);return}el.textContent=`empieza sola en ${q} s…`;if(q<=0){clearInterval(tic);cerrarModal('enter')}},1000)}
+ const r=await pr;clearInterval(tic);
+ if(r!=='enter')return toast('reparación aplazada. está en [7] salud cuando quieras.',7000);
+ try{const d=await api('POST','/api/salud/reparar',{});toast(d.nueva?'sesión de reparación en marcha':'la reparación ya estaba abierta',6000);await refrescar(true).catch(()=>{});abrir(d.id)}
+ catch(x){toast('⚠ '+x.message,12000)}
+}
+async function vistaSalud(){
+ retitle($('otp'),'SALUD');
+ const e=await mirarSalud()||{modo:'?',congelados:{},postmortem:[]};
+ const cong=Object.entries(e.congelados||{}),mal=e.modo!=='normal';
+ $('ot').innerHTML=`<div class="sld"><h2>✚ salud de la instalación</h2>
+ <div>${mal?`<span class="aviso">⚠ ${esc(SAL_TXT[e.modo]||e.modo)}</span>`:'<span class="okc">arranque normal</span>'} <span class="dim">· ${esc(e.instalacion||'')}</span></div>
+ ${e.motivo?`<div style="margin-top:6px">${esc(e.motivo)}</div>`:''}
+ ${e.rescate?'<div class="dim" style="margin-top:6px">esto es una copia de rescate: tus datos y tus proyectos son los de siempre. cuando fusiones la reparación, reinicia weave y volverá a arrancar la instalación de verdad.</div>':''}
+ ${mal&&e.traza?`<pre>${esc(e.traza)}</pre>`:''}
+ ${mal?`<div><button id="sl-rep">[ reparar con una sesión ]</button><button id="sl-apa">[ apartar los cambios sin commit a un post mortem ]</button></div>`:''}
+ <h2>&gt; módulos congelados</h2>
+ <div class="dim">se ven, pero su backend no corre.${e.todos_congelados?' ahora mismo están todos congelados por el modo seguro: se descongelan solos cuando weave arranque con normalidad.':''}</div>
+ ${cong.map(([id,m])=>`<div class="pr"><b>${esc(id)}</b><div class="dim">${esc(m)}</div><button data-desc="${esc(id)}">[ descongelar ]</button></div>`).join('')||(e.todos_congelados?'':'<div class="dim">ninguno.</div>')}
+ <h2>&gt; post mortem</h2>
+ <div class="dim">lo que se apartó porque estaba dañado o tiraba el cliente. nada se borra: está en data/postmortem.</div>
+ ${(e.postmortem||[]).map(z=>`<div class="pr"><b>${esc(z.que||z.nombre)}</b> <span class="dim">${esc(z.cuando||'')} · ${num(z.archivos)} archivos · ${z.movido?'movido (solo existe en el zip)':'copia'}</span>
+  <div class="dim" style="overflow-wrap:anywhere">${esc(z.motivo||'')}</div><div class="dim">${esc(z.nombre)}</div>
+  <button data-pmt="${esc(z.nombre)}">[ analizar con una sesión ]</button>${z.movido?`<button data-pmr="${esc(z.nombre)}">[ devolver a su sitio ]</button>`:''}</div>`).join('')||'<div class="dim">ninguno.</div>'}</div>`;
+ if($('sl-rep'))$('sl-rep').onclick=()=>repararWeave(false);
+ if($('sl-apa'))$('sl-apa').onclick=async()=>{
+  if(!await confirmar('APARTAR CAMBIOS','los archivos versionados con cambios sin commit de la instalación se guardan en un zip de post mortem (parche y copia) y vuelven a su último commit. no se borra nada. ¿seguir?'))return;
+  try{const d=await api('POST','/api/salud/apartar-cambios',{});toast(d.zip?'apartados en '+d.zip+'. reinicia weave para probar.':'no había cambios sin commit',9000)}catch(x){toast('⚠ '+x.message,12000)}vistaSalud()};
+ $$('#ot [data-desc]').forEach(b=>b.onclick=async()=>{try{await api('POST','/api/salud/descongelar',{id:b.dataset.desc});toast('descongelado',4000)}catch(x){toast('⚠ '+x.message,9000)}vistaSalud()});
+ $$('#ot [data-pmt]').forEach(b=>b.onclick=async()=>{
+  if(!await confirmar('ANALIZAR','se abre una sesión que mira por qué falló y lo vuelve a implementar en una rama. usa un modelo: gasta de tu saldo. ¿seguir?'))return;
+  try{const d=await api('POST','/api/salud/postmortem/tarea',{nombre:b.dataset.pmt});await refrescar(true).catch(()=>{});abrir(d.id)}catch(x){toast('⚠ '+x.message,12000)}});
+ $$('#ot [data-pmr]').forEach(b=>b.onclick=async()=>{
+  try{const d=await api('POST','/api/salud/postmortem/restaurar',{nombre:b.dataset.pmr});toast(`devueltos ${d.devueltos.length}`+(d.saltados.length?` · ${d.saltados.length} ya existían y no se pisaron`:''),9000)}catch(x){toast('⚠ '+x.message,12000)}vistaSalud()});
 }
 
 /* ---------- workshop: la tienda ---------- */
@@ -1637,7 +1701,7 @@ addEventListener('keydown',e=>{
  const a=document.activeElement;if(/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)||e.ctrlKey||e.metaKey||e.altKey)return;
  const k=e.key.toLowerCase();
  if(WV.activo&&S.vista==='sesion'&&!S.act){
-  if('123456'.includes(k)&&k){e.preventDefault();accionWeave(k);return}
+  if('1234567'.includes(k)&&k){e.preventDefault();accionWeave(k);return}
   if(k==='s'){WV.sonido=!WV.sonido;try{localStorage.setItem('weave-sonido',WV.sonido?'1':'0')}catch(x){}toast('sonido del arranque: '+(WV.sonido?'sí':'no'));renderWeaveMenu();return}
   if(e.key==='Tab'){e.preventDefault();cambiarModoWeave();return}
  }
@@ -1671,6 +1735,7 @@ async function boot(){
  ruta('');show();await recargarTareas();  // siempre en un chat nuevo: la app no reabre la última tarea ni el último hash
  bucle();
  setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
+ mirarSalud();setInterval(()=>{if(!document.hidden)mirarSalud()},60000);$('sos').onclick=()=>otraVista('salud');
  mirarActualizacion();setTimeout(mirarActualizacion,20000);setInterval(()=>{if(!document.hidden)mirarActualizacion()},1800000);
  $('upd').onclick=actualizarWeave;
  setInterval(()=>{if(!document.hidden&&S.vista==='visor'&&V.auto)vigilarVisor().catch(()=>{})},1000);

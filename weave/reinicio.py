@@ -48,13 +48,25 @@ def _python():
     return p
 
 
+def orden_de_arranque(puerto, esperar=0, python=None):
+    """(carpeta, orden) para arrancar el cliente. Siempre por el guardián (guardian.py), que lo levanta
+    en modo seguro o con una copia de rescate si no arranca. Desde una copia de rescate, lo que se
+    arranca es la instalación de verdad (WEAVE_REPARAR): así se comprueba si ya quedó reparada."""
+    raiz = Path(os.environ.get("WEAVE_REPARAR") or RAIZ)
+    base = [python or _python(), "-X", "utf8", "-u"]
+    cola = ["panel", "--puerto", str(puerto), "--esperar", str(esperar)]
+    if (raiz / "guardian.py").is_file():
+        return raiz, base + [str(raiz / "guardian.py")] + cola
+    return raiz, base + ["-m", "weave"] + cola
+
+
 def _suelto(puerto):
     """Un cliente nuevo como proceso suelto, que espera a que el puerto quede libre."""
     casa = Path.home() / ".weave"
     casa.mkdir(parents=True, exist_ok=True)
     registro = open(casa / "panel.log", "ab")
-    cmd = [_python(), "-X", "utf8", "-u", "-m", "weave", "panel", "--puerto", str(puerto), "--esperar", str(ESPERA)]
-    opciones = {"cwd": str(RAIZ), "stdout": registro, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL}
+    raiz, cmd = orden_de_arranque(puerto, ESPERA)
+    opciones = {"cwd": str(raiz), "stdout": registro, "stderr": subprocess.STDOUT, "stdin": subprocess.DEVNULL}
     if os.name == "nt":
         base = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED, NEW_PROCESS_GROUP, NO_WINDOW
         try:  # fuera del job del proceso viejo, si Windows lo permite

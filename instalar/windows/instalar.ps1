@@ -286,8 +286,9 @@ End If
 Set sh = CreateObject("WScript.Shell")
 ' Primero el gateway de Hermes (no hace nada si ya está en marcha): las tareas corren dentro de él.
 If fso.FileExists("$Hermes") Then sh.Run "$q$Hermes$q gateway ensure --timeout 30", 0, True
+' Por el guardián (guardian.py): si el cliente no arranca, lo levanta con los módulos congelados o con una copia de rescate.
 ' --esperar: tras un reinicio, el cliente viejo tarda un momento en soltar el puerto.
-orden = "cmd /c cd /d $q$WeaveDir$q && $q$Py$q -X utf8 -u -m weave panel --puerto $Puerto --esperar 20 >> $q" & reg & "$q 2>&1"
+orden = "cmd /c cd /d $q$WeaveDir$q && $q$Py$q -X utf8 -u guardian.py panel --puerto $Puerto --esperar 20 >> $q" & reg & "$q 2>&1"
 WScript.Quit sh.Run(orden, 0, True)
 "@ $Utf16
 Escribir $abrirVbs @"
