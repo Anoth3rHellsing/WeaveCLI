@@ -535,6 +535,15 @@ Pendiente:
   última (tampoco por el `#` de la URL).
 - Probado en un servidor aparte con un chat real de DeepSeek Flash: dos mensajes
   en la misma sesión, el arranque, el cambio de pestaña y los selectores.
+- Probado de verdad, también en un servidor aparte:
+  - un chat sobre un proyecto `.weave-sensible` va a `claude-haiku-5-5` · low;
+  - forzar DeepSeek en ese proyecto da 400;
+  - el modelo dice que no tiene herramientas;
+  - un chat libre escala de DeepSeek Flash a Haiku: el relevo conserva lo
+    dicho («Dije el 7») y el mensaje siguiente retoma la sesión nueva.
+
+  Registro: unos 3.100–3.200 tokens de entrada por llamada, contando la caché,
+  y entre $0.00005 y $0.0005 por mensaje (estimación).
 - **Pendiente:** `AGENTS.md` todavía menciona «◆ weave» como entrada a la
   automejora. Ahora la entrada es la pestaña UPGRADES. Hay que corregirlo a mano:
   el agente no tiene permiso para editar ese archivo.

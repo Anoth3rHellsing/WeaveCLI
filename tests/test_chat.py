@@ -177,6 +177,10 @@ class TestChatAPI(unittest.TestCase):
         t = self.esperar(tid)
         self.assertEqual((t["estado"], t["modelo"], t["vueltas"]), ("lista", "claude-haiku-5-5", 3))
         self.assertIsNone(t["worktree"])
+        st, ev = self.pedir("GET", f"/api/tareas/{tid}/eventos?desde=0")
+        aviso = [e["texto"] for e in ev if (e["texto"] or "").startswith("Escalada:")]
+        self.assertEqual(len(aviso), 1)
+        self.assertNotIn("rama", aviso[0])  # un chat no tiene rama
         # sin herramientas ni reglas al crear cada sesión (también la de la escalada); al retomar, nada
         lineas = (self.dir / "data" / chat.NOMBRE_CARPETA / "banderas.txt").read_text(encoding="utf-8").split()
         llamadas = [lineas[i:i + 3] for i in range(0, len(lineas), 3)]

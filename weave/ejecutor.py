@@ -312,9 +312,11 @@ class Ejecutor:
             _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=nuevo_esf,
                                eleccion="escalada", sesion_id=None, relevo=1,
                                sesiones_previas=json.dumps(previas))
+            # un chat no tiene rama: el relevo es solo la conversación
+            lleva = "tus mensajes y sus respuestas." if _chat.es_chat(t) else \
+                "tus mensajes, las respuestas de cada vuelta y lo que hay en la rama."
             _tareas.evento(con, tarea_id, "sistema",
-                           f"Escalada: {antes} → {despues}. El modelo nuevo empieza sesión con un relevo: "
-                           "tus mensajes, las respuestas de cada vuelta y lo que hay en la rama.",
+                           f"Escalada: {antes} → {despues}. El modelo nuevo empieza sesión con un relevo: {lleva}",
                            {"escalada": {"de": antes, "a": despues}})
         finally:
             con.close()
