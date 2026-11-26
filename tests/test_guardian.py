@@ -80,7 +80,7 @@ class Base(unittest.TestCase):
         (self.repo / "weave" / "__main__.py").write_text(FALSO, encoding="utf-8")
         (self.repo / "weave" / "version.py").write_text('VERSION = "0.2.0"\nREPO = os.environ.get("WEAVE_REPO") or "nadie/nada"\n', encoding="utf-8")
         shutil.copyfile(RAIZ / "guardian.py", self.repo / "guardian.py")
-        (self.repo / ".gitignore").write_text("data/\n", encoding="utf-8")
+        (self.repo / ".gitignore").write_text("data/\n__pycache__/\n", encoding="utf-8")  # como el real: python deja su caché al arrancar
         git(self.repo, "init", "-q", "-b", "main")
         git(self.repo, "add", "-A")
         git(self.repo, "commit", "-q", "-m", "bueno")

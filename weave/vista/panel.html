@@ -153,6 +153,8 @@ select option{background:#120c1e}
 
 /* vistas */
 .view{position:relative;min-height:0}
+#ccv{position:absolute;inset:0;width:100%;height:100%;display:none;background:#03070a}
+#ccv.on{display:block}
 .v{position:absolute;inset:0;display:none}
 .v.show{display:grid;animation:vin .45s cubic-bezier(.2,.7,.2,1)}
 @keyframes vin{from{opacity:0;transform:translateY(10px)}}
@@ -273,6 +275,7 @@ select option{background:#120c1e}
 <nav class="tabs" id="tabs" aria-label="Pestañas"></nav>
 
 <div class="view">
+<canvas id="ccv" aria-hidden="true"></canvas>
 <section class="v" id="home">
 <div class="hero">
 <pre id="logo" aria-label="Weave"></pre>
@@ -867,6 +870,7 @@ function show(){
  $('weavev').classList.toggle('show',wv);
  if(wv)entrarWeave();else if(WV.activo)salirWeave();
  $('codev').classList.toggle('show',!home&&!otra&&modo()==='code');
+ codeFondo(S.vista==='sesion'&&!wv&&modo()==='code');  // fondo propio de CODE (también en su inicio)
  $('chatv').classList.toggle('show',!home&&!otra&&modo()==='chat');
  $('otrav').classList.toggle('show',otra&&!propia);
  $('modv').classList.toggle('show',S.vista==='modulo');
@@ -1448,6 +1452,110 @@ function salirWeave(){WV.activo=false;WV.intro=false;cancelAnimationFrame(WV.raf
 function saltarIntro(){if(!WV.intro)return;WV.intro=false;WV.t0=performance.now()-4800;$('wsalta').classList.add('no')}
 $('weavev').addEventListener('click',e=>{if(WV.intro&&!e.target.closest('.wmenu'))saltarIntro()});
 
+/* ---------- fondo de CODE: «el código como ciencia y arte» ----------
+   Tres capas vivas sobre un vacío casi negro verdoso (nada que ver con el índigo de UPGRADES):
+   · un campo de flujo (ruido de ángulos) por el que derivan símbolos de código dejando estela;
+   · árboles de sintaxis que crecen desde el borde de abajo, rama a rama, y se disuelven;
+   · una espiral de filotaxis (ángulo áureo, como un girasol) que respira: la idea antes de ser código.
+   Un haz de «compilación» cruza de vez en cuando y enciende lo que toca. El estado de la tarea
+   (claude, deepseek, decisión, lista) tiñe la luz y acelera el pulso. */
+/*codefondo:ini*/
+const CF_TOKENS=['{','}','(',')','[',']','=>','::','//','0','1','λ','∑','∂','∇','→','&&','<>','#','$','%','=','+','*','~',';','fn','if','∞','⊕'];
+const CF_FRIO=[64,214,196],CF_CALIDO=[255,176,96],CF_LILA=[188,160,255],CF_VACIO='#03070a';
+const CF_AUREO=Math.PI*(3-Math.sqrt(5));
+function cfSem(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
+const cfC01=x=>x<0?0:x>1?1:x;
+/* ángulo del campo de flujo en (x,y) normalizados a [0,1] y tiempo t: suma de ondas, sin estado */
+function cfAngulo(x,y,t){
+ return (Math.sin(x*5.3+t*.21+Math.sin(y*3.1-t*.13)*1.7)+Math.cos(y*4.7-t*.17+Math.sin(x*2.3+t*.09)*1.9)+Math.sin((x+y)*3.1+t*.11)*.6)*1.35;
+}
+/* árbol binario de sintaxis en coordenadas unitarias: base en (0,0), crece hacia y>0.
+   Cada segmento lleva su profundidad d; hay 2^(prof+1)-1 en total. Determinista por semilla. */
+function cfArbol(semilla,prof){
+ const seg=[];
+ (function r(x,y,ang,len,d,id){
+  const x1=x+Math.sin(ang)*len,y1=y+Math.cos(ang)*len;
+  seg.push({x0:x,y0:y,x1,y1,d,id});
+  if(d>=prof)return;
+  const abre=.28+cfSem(semilla*31+id)*.42,enc=.7+cfSem(semilla*17+id*3)*.12;
+  r(x1,y1,Math.max(-1.25,Math.min(1.25,ang-abre*(.6+cfSem(id+semilla)*.8))),len*enc,d+1,id*2);
+  r(x1,y1,Math.max(-1.25,Math.min(1.25,ang+abre*(.6+cfSem(id*7+semilla)*.8))),len*enc,d+1,id*2+1);
+ })(0,0,(cfSem(semilla)-.5)*.3,.2,0,1);
+ return seg;
+}
+/* punto i de la espiral de filotaxis con radio máximo 1 para n puntos */
+function cfFilotaxis(i,n){
+ const r=Math.sqrt((i+.5)/n),a=i*CF_AUREO;
+ return {x:Math.cos(a)*r,y:Math.sin(a)*r,r,a};
+}
+/* cuánto de una rama se ve: crecimiento g en [0,1] repartido por profundidades */
+function cfCrece(g,d,prof){return cfC01(g*(prof+1.6)-d)}
+/*codefondo:fin*/
+const CF={activo:false,raf:0,ult:0,t:0,W:0,H:0,parts:[],arboles:[],espiral:[]};
+function cfPrepara(W,H){
+ CF.W=W;CF.H=H;
+ const n=Math.round(Math.max(60,Math.min(190,W*H/9000)));
+ CF.parts=Array.from({length:n},(_,i)=>({x:cfSem(i+1)*W,y:cfSem(i+500)*H,v:.6+cfSem(i+900)*.9,v0:0,ch:CF_TOKENS[i%CF_TOKENS.length],fs:9+Math.floor(cfSem(i+1300)*6),h:cfSem(i+1700)}));
+ CF.arboles=[0,1,2].map(k=>({seg:cfArbol(11+k*7,6),x:W*(.16+k*.34+(cfSem(k+40)-.5)*.1),esc:H*(.5+cfSem(k+60)*.18),fase:k*.31}));
+ CF.espiral=Array.from({length:260},(_,i)=>cfFilotaxis(i,260));
+}
+function dibujarCode(now){
+ if(!CF.activo)return;CF.raf=requestAnimationFrame(dibujarCode);
+ if(document.hidden||now-CF.ult<(RM?400:42))return;   // ~24 fps, y quieto si la pestaña no se ve
+ const dt=Math.min((now-CF.ult)/1000,.1);CF.ult=now;
+ const cv=$('ccv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+ let nuevo=false;
+ if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d);nuevo=true}
+ if(nuevo||CF.W!==W||CF.H!==H)cfPrepara(W,H);
+ const g=cv.getContext('2d');g.setTransform(d,0,0,d,0,0);
+ if(nuevo){g.fillStyle=CF_VACIO;g.fillRect(0,0,W,H)}
+ const ritmo=(RM?0:1)*(.7+.9*en.s/1.05);          // el estado de la tarea acelera el pulso
+ CF.t+=dt*ritmo;const t=CF.t,tint=cur.map(v=>Math.round(v));
+ // velo: así cada símbolo deja estela; en movimiento reducido se borra del todo
+ g.fillStyle=RM?CF_VACIO:'rgba(3,7,10,.17)';g.fillRect(0,0,W,H);
+ g.textAlign='center';g.textBaseline='middle';
+ const R=Math.min(W,H),sw=((t*.045)%1.35)*W-W*.1;          // haz de compilación, de izquierda a derecha
+ // 1) filotaxis: la idea
+ const cx=W*.5+Math.sin(t*.05)*W*.06,cy=H*.46,rad=R*.36,giro=t*.06;
+ for(let i=0;i<CF.espiral.length;i++){
+  const p=CF.espiral[i],a=p.a+giro*(1+p.r*.6),x=cx+Math.cos(a)*p.r*rad,y=cy+Math.sin(a)*p.r*rad*.82;
+  const onda=.5+.5*Math.sin(p.r*9-t*1.1+i*.02),near=Math.max(0,1-Math.abs(x-sw)/70);
+  const col=mezclaC(mezclaC(CF_FRIO,CF_LILA,p.r),tint,.3+.4*near);
+  g.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},${.1+.32*onda+.5*near})`;
+  g.font=`${Math.max(6,5+p.r*7+onda*3)}px ${FUENTE}`;g.fillText(near>.5?CF_TOKENS[i%CF_TOKENS.length]:'·',x,y);
+ }
+ // 2) árboles de sintaxis: crecen, se sostienen y se disuelven (ciclo de ~34 s)
+ for(const A of CF.arboles){
+  const c=((t/34+A.fase)%1),gr=c<.55?cfC01(c/.55):1,fade=c>.82?1-(c-.82)/.18:1;if(fade<=0.01)continue;
+  const col=mezclaC(CF_CALIDO,tint,.35);
+  for(const s of A.seg){
+   const k=cfCrece(gr,s.d,6);if(k<=0)continue;
+   const sway=Math.sin(t*.5+s.d*.7+A.fase*9)*.012*s.d,x0=A.x+(s.x0+sway)*A.esc,y0=H-s.y0*A.esc,x1=A.x+(s.x0+(s.x1-s.x0)*k+sway)*A.esc,y1=H-(s.y0+(s.y1-s.y0)*k)*A.esc;
+   const luz=Math.max(0,1-Math.abs(x1-sw)/60);
+   g.strokeStyle=`rgba(${col[0]},${col[1]},${col[2]},${(.1+.3*(1-s.d/7)+.5*luz)*fade})`;g.lineWidth=Math.max(.5,2.2-s.d*.3);
+   g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke();
+   if(k>=1&&s.d>=4){g.fillStyle=`rgba(255,226,190,${(.35+.6*luz)*fade})`;g.font=`${9+luz*5}px ${FUENTE}`;g.fillText(luz>.3?'◆':'○',x1,y1)}
+  }
+ }
+ // 3) símbolos que derivan por el campo de flujo
+ for(const p of CF.parts){
+  const nx=p.x/W,ny=p.y/H,a=cfAngulo(nx,ny,t),v=p.v*(RM?0:1)*R*.0022*(1+en.c);
+  p.x+=Math.cos(a)*v*22*dt*8;p.y+=Math.sin(a)*v*22*dt*8;
+  if(p.x<-20)p.x=W+10;else if(p.x>W+20)p.x=-10;if(p.y<-20)p.y=H+10;else if(p.y>H+20)p.y=-10;
+  const near=Math.max(0,1-Math.abs(p.x-sw)/50),col=mezclaC(mezclaC(CF_FRIO,CF_CALIDO,(Math.sin(a)+1)/2),tint,.25+.5*near);
+  g.fillStyle=`rgba(${col[0]},${col[1]},${col[2]},${.28+.6*near})`;g.font=`${p.fs+near*4}px ${FUENTE}`;
+  if(near>.2){g.shadowColor=`rgba(${col[0]},${col[1]},${col[2]},.9)`;g.shadowBlur=10*near}
+  g.fillText(p.ch,p.x,p.y);g.shadowBlur=0;
+ }
+ // el haz: una línea fina, casi imperceptible, que va «compilando»
+ const hz=g.createLinearGradient(sw-40,0,sw+2,0);hz.addColorStop(0,'rgba(0,0,0,0)');hz.addColorStop(1,`rgba(${tint[0]},${tint[1]},${tint[2]},.1)`);
+ g.fillStyle=hz;g.fillRect(sw-40,0,42,H);
+}
+function codeFondo(on){
+ const cv=$('ccv');cv.classList.toggle('on',on);
+ if(on&&!CF.activo){CF.activo=true;CF.ult=0;CF.W=0;CF.raf=requestAnimationFrame(dibujarCode)}
+ else if(!on&&CF.activo){CF.activo=false;cancelAnimationFrame(CF.raf)}
+}
 function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e){}}
 function cambiarModoWeave(){WV.modo=WV.modo==='modulo'?'nucleo':'modulo';guardarModo();show()}
 function accionWeave(k){
