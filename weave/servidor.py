@@ -51,6 +51,7 @@ from weave import registro as _registro
 from weave import reinicio as _reinicio
 from weave import tareas as _tareas
 from weave import visor as _visor
+from weave import workshop as _workshop
 
 ESFUERZOS = ["none", "low", "medium", "high", "max"]
 MAX_DIFF = 300_000
@@ -586,6 +587,27 @@ class Manejador(BaseHTTPRequestHandler):
         self._json(200, {"ok": True, "como": como})
         self._apagar_luego()
 
+    # ---------- workshop: la tienda de módulos y skills (GitHub) ----------
+    workshop_cache = _workshop.CACHE
+    workshop_hermes = None   # None: la carpeta de Hermes de este equipo
+    workshop_repo = None     # None: el de weave/version.py
+
+    def api_workshop(self, con, url, _):
+        """El catálogo y qué está instalado. ?refrescar=1 vuelve a preguntar a GitHub ya."""
+        refrescar = parse_qs(url.query).get("refrescar", ["0"])[0] in ("1", "true")
+        return self._json(200, _workshop.catalogo(repo=self.workshop_repo, cache=self.workshop_cache, ruta_modulos=self.modulos.ruta,
+                                                  hermes=self.workshop_hermes, refrescar=refrescar))
+
+    def api_workshop_instalar(self, con, url, datos):
+        tipo, art = str((datos or {}).get("tipo") or ""), str((datos or {}).get("id") or "")
+        try:
+            if tipo == "modulo":
+                self._asegurar_modulos(con)   # el proyecto de módulos, dado de alta si hacía falta
+            r = _workshop.instalar(tipo, art, self.workshop_cache, self.modulos, self.workshop_hermes)
+        except (_workshop.ErrorWorkshop, _modulos.ErrorModulo, _ramas.ErrorGit) as e:
+            raise ErrorUsuario(str(e))
+        return self._json(200, dict(r, ok=True))
+
     # ---------- actualizaciones (GitHub) ----------
     def api_actualizacion(self, con, url, _):
         """Versión propia y última publicada. No espera a la red salvo con ?forzar=1."""
@@ -844,6 +866,8 @@ RUTAS = [
     ("POST", r"/api/paquete", "api_paquete"),
     ("POST", r"/api/reiniciar", "api_reiniciar"),
     ("GET", r"/api/actualizacion", "api_actualizacion"),
+    ("GET", r"/api/workshop", "api_workshop"),
+    ("POST", r"/api/workshop/instalar", "api_workshop_instalar"),
     ("POST", r"/api/actualizar", "api_actualizar"),
     ("GET", r"/api/weave", "api_weave"),
     ("POST", r"/api/weave/nucleo", "api_weave_nucleo"),

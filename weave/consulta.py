@@ -184,6 +184,34 @@ def cmd_reiniciar(puerto):
         return 0
 
 
+def cmd_workshop(accion, tipo, que):
+    from weave import github, modulos, ramas, workshop
+    try:
+        if accion == "lista":
+            c = workshop.catalogo(refrescar=True)
+            if c["error"]:
+                print(f"Aviso: {c['error']}")
+            for titulo, clave in (("Módulos", "modulos"), ("Skills", "skills")):
+                print(f"{titulo}:")
+                for x in c[clave]:
+                    estado = "al día" if x["al_dia"] else "instalado, hay otra versión" if x["instalado"] else "sin instalar"
+                    print(f"  {x['id']:28} {x.get('version') or '':8} {estado}")
+                if not c[clave]:
+                    print("  (nada)")
+            return 0
+        if not tipo or not que:
+            print("Di qué publicar: weave workshop publicar modulo ID  |  weave workshop publicar skill CARPETA")
+            return 2
+        origen = Path(que) if tipo == "skill" else modulos.Modulos().ruta / que
+        r = workshop.publicar(tipo, origen)
+        print(f"Publicado {tipo} {r['id']} en {workshop._version.WORKSHOP}" + ("" if r["cambio"] else " (ya estaba igual)") +
+              f" · catálogo: {len(r['catalogo']['modulos'])} módulo(s), {len(r['catalogo']['skills'])} skill(s)")
+        return 0
+    except (workshop.ErrorWorkshop, github.ErrorGitHub, ramas.ErrorGit) as e:
+        print(f"Error: {e}")
+        return 1
+
+
 def cmd_version():
     from weave import actualizar
     e = actualizar.estado(forzar=True)
@@ -326,6 +354,10 @@ def main(argv=None):
     rn = sub.add_parser("reiniciar", help="reinicia el cliente (carga el código nuevo); nunca con tareas trabajando")
     rn.add_argument("--puerto", type=int, default=8765)
     sub.add_parser("version", help="la versión de esta copia y la última publicada en GitHub")
+    ws = sub.add_parser("workshop", help="la tienda de módulos y skills: lista | publicar modulo ID | publicar skill CARPETA")
+    ws.add_argument("accion", choices=["lista", "publicar"])
+    ws.add_argument("tipo", nargs="?", choices=["modulo", "skill"])
+    ws.add_argument("que", nargs="?", help="id del módulo (en tu proyecto de módulos) o carpeta de la skill")
     ac = sub.add_parser("actualizar", help="trae la última versión de GitHub y reinicia; nunca con tareas trabajando")
     ac.add_argument("--puerto", type=int, default=8765)
     ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
@@ -344,6 +376,8 @@ def main(argv=None):
         return cmd_reiniciar(a.puerto)
     if a.cmd == "version":
         return cmd_version()
+    if a.cmd == "workshop":
+        return cmd_workshop(a.accion, a.tipo, a.que)
     if a.cmd == "actualizar":
         return cmd_actualizar(a.puerto)
     aviso = aviso_precios(_precios.leer())
