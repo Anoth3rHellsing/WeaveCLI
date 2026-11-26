@@ -39,6 +39,9 @@ def carpeta_de_sesion(session_id, state_db=None):
         con.close()
     if not fila:
         return None
+    from weave import chat as _chat  # un chat de solo texto manda sobre el repo que lo contenga (data/ está dentro del de Weave)
+    if _chat.es_carpeta_de_chat(fila[1]):
+        return fila[1]
     return fila[0] or fila[1] or None
 
 

@@ -10,6 +10,10 @@ Tiene que ser rápida: Hermes corta los hooks pre_tool_call a los 30 s.
 
 import re
 
+from weave import chat as _chat
+
+MENSAJE_CHAT = ("Bloqueado por Weave: esto es un chat de solo texto y no tiene herramientas. "
+                "Responde con lo que sabes; si hace falta tocar archivos, dile al usuario que use la pestaña CODE.")
 _PROHIBIDOS = [
     (r"\bgit\b[^\n;&|]*\bpush\b", "git push: nada sale del equipo desde una rama de tarea"),
     (r"\bgit\b[^\n;&|]*\b(merge|rebase|cherry-pick|pull)\b", "fusionar o traer ramas lo hace el usuario con su visto bueno"),
@@ -40,6 +44,8 @@ def es_rama_de_tarea(carpeta):
 
 def revisar(tool_name, args, carpeta_sesion):
     """Directiva de bloqueo para Hermes, o None."""
+    if _chat.es_carpeta_de_chat(carpeta_sesion):  # chat de solo texto: ninguna herramienta
+        return {"action": "block", "message": MENSAJE_CHAT}
     if not es_rama_de_tarea(carpeta_sesion):
         return None
     clave = HERRAMIENTAS_CON_COMANDO.get(tool_name)

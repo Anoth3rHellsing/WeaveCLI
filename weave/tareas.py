@@ -64,7 +64,10 @@ NUEVAS = {
     "sesiones_previas": "TEXT",  # JSON: sesiones de Hermes anteriores (antes de escalar), para el coste
     "relevo": "INTEGER DEFAULT 0",  # 1: la próxima vuelta abre sesión nueva con el resumen de lo hecho
     "archivada": "TEXT",  # ISO UTC del momento en que se archivó; NULL: en la lista normal
+    "tipo": "TEXT",  # 'chat': conversación de solo texto, sin rama; NULL: tarea normal (code o upgrade)
 }
+
+SECCIONES = ("chat", "code", "upgrades")
 
 ABIERTAS = ("preparando", "trabajando")
 CERRADAS = ("fusionada", "descartada")
@@ -138,17 +141,25 @@ def titulo_de(texto, largo=70):
     return linea if len(linea) <= largo else linea[:largo - 1].rstrip() + "…"
 
 
-def crear(con, proyecto_id, texto, eleccion, sensible=False):
+def crear(con, proyecto_id, texto, eleccion, sensible=False, tipo=None):
     """`eleccion`: dict con clase, motivo, proveedor, modelo, esfuerzo, origen."""
     t = ahora()
     with con:
         cur = con.execute(
             "INSERT INTO tareas (proyecto_id, creada, actualizada, titulo, texto, clase, motivo, proveedor, "
-            "modelo, esfuerzo, eleccion, sensible, estado) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'preparando')",
+            "modelo, esfuerzo, eleccion, sensible, estado, tipo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'preparando', ?)",
             (proyecto_id, t, t, titulo_de(texto), texto, eleccion.get("clase"), eleccion.get("motivo"),
              eleccion["proveedor"], eleccion["modelo"], eleccion["esfuerzo"], eleccion.get("origen", "weave"),
-             int(bool(sensible))))
+             int(bool(sensible)), tipo))
     return cur.lastrowid
+
+
+def seccion_de(t, ids_upgrades=()):
+    """En qué pestaña del cliente vive la tarea: chat (solo texto), upgrades (proyectos de la
+    automejora: núcleo y módulos) o code (todo lo demás)."""
+    if t["tipo"] == "chat":
+        return "chat"
+    return "upgrades" if t["proyecto_id"] in set(ids_upgrades) else "code"
 
 
 def tarea(con, tarea_id):
@@ -157,11 +168,24 @@ def tarea(con, tarea_id):
         "FROM tareas t JOIN proyectos p ON p.id = t.proyecto_id WHERE t.id = ?", (tarea_id,)).fetchone()
 
 
-def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None):
+def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None, seccion=None, ids_upgrades=()):
     """Tareas más recientes primero. `archivadas` elige una lista u otra; `q` busca cada palabra en el
-    título y en el nombre del proyecto."""
+    título y en el nombre del proyecto. `seccion` (chat, code o upgrades) deja solo las de esa pestaña;
+    `ids_upgrades` son los proyectos de la automejora."""
     donde = ["t.archivada IS NOT NULL" if archivadas else "t.archivada IS NULL"]
     args = []
+    if seccion not in (None, "") and seccion not in SECCIONES:
+        raise ValueError(f"Sección desconocida: {seccion}.")
+    if seccion == "chat":
+        donde.append("t.tipo = 'chat'")
+    elif seccion in ("code", "upgrades"):
+        donde.append("COALESCE(t.tipo, '') != 'chat'")
+        if ids_upgrades:  # sin proyectos de automejora, todo lo que no es chat es code
+            marcas = ", ".join("?" for _ in ids_upgrades)
+            donde.append(f"t.proyecto_id {'IN' if seccion == 'upgrades' else 'NOT IN'} ({marcas})")
+            args += [int(i) for i in ids_upgrades]
+        elif seccion == "upgrades":
+            donde.append("0")
     if proyecto_id:
         donde.append("t.proyecto_id = ?")
         args.append(int(proyecto_id))
@@ -171,7 +195,7 @@ def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None):
         args += [like, like]
     return con.execute(
         "SELECT t.id, t.titulo, t.estado, t.clase, t.modelo, t.esfuerzo, t.eleccion, t.creada, t.actualizada, "
-        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, t.proyecto_id, t.archivada, p.nombre AS proyecto "
+        "t.sesion_id, t.sesiones_previas, t.tests_ok, t.vueltas, t.proyecto_id, t.archivada, t.tipo, p.nombre AS proyecto "
         "FROM tareas t JOIN proyectos p ON p.id = t.proyecto_id WHERE " + " AND ".join(donde) +
         " ORDER BY " + ("t.archivada DESC, " if archivadas else "") + "t.id DESC LIMIT ?", (*args, limite)).fetchall()
 

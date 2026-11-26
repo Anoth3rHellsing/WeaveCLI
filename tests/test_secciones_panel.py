@@ -1,0 +1,101 @@
+"""Secciones del panel (chat, code, upgrades): lógica pura con node y conexión con el HTML."""
+
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HTML = Path(__file__).resolve().parent.parent / "weave" / "vista" / "panel.html"
+NODE = shutil.which("node")
+
+
+def _texto():
+    return HTML.read_text(encoding="utf-8")
+
+
+def _bloque():
+    t = _texto()
+    return t[t.index("/*secciones:ini*/"):t.index("/*secciones:fin*/")]
+
+
+def _node(js):
+    with tempfile.TemporaryDirectory() as d:
+        ruta = Path(d) / "t.js"
+        ruta.write_text(js, encoding="utf-8")
+        return subprocess.run([NODE, str(ruta)], capture_output=True, text=True, timeout=30)
+
+
+class TestConexion(unittest.TestCase):
+    def test_tres_secciones_en_la_barra_y_ninguna_opcion_weave_en_el_selector(self):
+        t = _texto()
+        for s in ("chat", "code", "upgrades"):
+            self.assertIn(f'<button data-s="{s}">', t)
+        self.assertNotIn('<option value="weave">', t)
+        self.assertNotIn("setModo", t)
+        self.assertNotIn("weave-modo-", t)  # la vista de una tarea ya no se guarda aparte: sale de su sección
+
+    def test_arranca_en_chat_y_en_una_tarea_nueva(self):
+        t = _texto()
+        self.assertIn("sec:'chat'", t)
+        boot = t[t.index("async function boot()"):]
+        self.assertIn("ruta('');show();await recargarTareas()", boot)
+        self.assertNotIn("await seguirHash()", boot)  # no reabre la última tarea por el hash
+
+    def test_cada_pestana_abre_tarea_nueva(self):
+        t = _texto()
+        self.assertIn("const irSeccion=s=>nueva(s);", t)
+        self.assertIn("irSeccion(b.dataset.s)", t)
+        nueva = t[t.index("function nueva(sec)"):].split("\n", 1)[0]
+        self.assertIn("S.act=null;S.t=null", nueva)
+
+    def test_el_chat_se_crea_como_tipo_chat_sin_enrutar(self):
+        t = _texto()
+        i = t.index("if(!tt&&S.sec==='chat')")
+        trozo = t[i:t.index("const weave=!tt&&esWeave()")]
+        self.assertIn("tipo:'chat'", trozo)
+        self.assertNotIn("/api/enrutar", trozo)
+
+    def test_las_listas_piden_su_seccion(self):
+        t = _texto()
+        self.assertNotIn("api('GET','/api/tareas')", t)
+        self.assertIn("qs=new URLSearchParams({seccion:S.sec})", t)
+
+
+@unittest.skipUnless(NODE, "node no está instalado")
+class TestLogica(unittest.TestCase):
+    def test_el_script_del_panel_compila(self):
+        t = _texto()
+        js = re.search(r"<script>(.*)</script>", t, re.S).group(1)
+        with tempfile.TemporaryDirectory() as d:
+            ruta = Path(d) / "panel.js"
+            ruta.write_text(js, encoding="utf-8")
+            r = subprocess.run([NODE, "--check", str(ruta)], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def _correr(self, estado, cuerpo):
+        r = _node(f"const S={json.dumps(estado)};\n{_bloque()}\n{cuerpo}\n")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_modo_sale_de_la_seccion_de_la_tarea(self):
+        m = "console.log(JSON.stringify(modo()))"
+        self.assertEqual(self._correr({"sec": "chat", "t": None}, m), "chat")
+        self.assertEqual(self._correr({"sec": "code", "t": None}, m), "code")
+        self.assertEqual(self._correr({"sec": "upgrades", "t": None}, m), "code")
+        self.assertEqual(self._correr({"sec": "code", "t": {"seccion": "chat"}}, m), "chat")
+        self.assertEqual(self._correr({"sec": "chat", "t": {"seccion": "upgrades"}}, m), "code")
+
+    def test_url_de_tareas_lleva_la_seccion(self):
+        r = self._correr({"sec": "upgrades"}, "console.log(JSON.stringify([urlTareas(),urlTareas({q:'a b'})]))")
+        self.assertEqual(r, ["/api/tareas?seccion=upgrades", "/api/tareas?seccion=upgrades&q=a+b"])
+
+    def test_ciclo_de_secciones(self):
+        r = self._correr({}, "console.log(JSON.stringify(['chat','code','upgrades'].map(siguienteSec)))")
+        self.assertEqual(r, ["code", "upgrades", "chat"])
+
+
+if __name__ == "__main__":
+    unittest.main()

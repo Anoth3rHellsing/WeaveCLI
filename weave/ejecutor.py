@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from weave import cortar as _cortar
+from weave import chat as _chat
 from weave import enrutado as _enrutado
 from weave import precios as _precios
 from weave import proyecto as _proyecto
@@ -243,15 +244,19 @@ class Ejecutor:
             raise ValueError(AVISO_VIVA)
 
     # ----- API -----
-    def nueva(self, proyecto_id, texto, manual=None, esperar=False):
+    def nueva(self, proyecto_id, texto, manual=None, esperar=False, tipo=None):
         con = self._con()
         try:
             p = _tareas.proyecto(con, proyecto_id)
             if p is None:
                 raise ValueError("No existe ese proyecto.")
             _, sensible = _proyecto.describir(p["ruta"])
-            eleccion = elegir_modelo(texto, sensible, manual=manual)
-            tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible)
+            if tipo == _chat.TIPO:
+                eleccion = _chat.eleccion(sensible, manual=manual)
+            else:
+                tipo = None
+                eleccion = elegir_modelo(texto, sensible, manual=manual)
+            tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible, tipo=tipo)
             _tareas.evento(con, tid, "usuario", texto)
             _tareas.evento(con, tid, "sistema", texto_eleccion(eleccion))
         finally:
@@ -402,16 +407,26 @@ class Ejecutor:
 
     def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None):
         t = _tareas.tarea(con, tarea_id)
-        if not t["worktree"]:
+        chat = t["tipo"] == _chat.TIPO; cwd = None
+        if chat:  # sin rama ni carpeta de trabajo: la carpeta del chat, donde el plugin bloquea las herramientas
+            cwd = str(_chat.preparar(self.ruta_db))
+        elif not t["worktree"]:
             _tareas.actualizar(con, tarea_id, estado="preparando")
             ruta, rama, base = _ramas.crear(t["proyecto_ruta"], tarea_id)
             _tareas.actualizar(con, tarea_id, worktree=str(ruta), rama=rama, base=base)
             _tareas.evento(con, tarea_id, "sistema", f"Rama {rama} desde {base}, en {ruta}")
             t = _tareas.tarea(con, tarea_id)
+        if not chat:
+            cwd = t["worktree"]
         primera = not (t["vueltas"] or 0)
         relevo = bool(t["relevo"]) and not primera
         prompt = texto
-        if relevo:
+        if chat:
+            if relevo:
+                prompt = _chat.NOTA + _chat.texto_relevo(_tareas.eventos(con, tarea_id), texto)
+            elif primera:
+                prompt = _chat.NOTA + texto
+        elif relevo:
             prompt = nota_rama(t["rama"], t["base"], t["proyecto"]) + texto_relevo(con, t, texto)
         elif primera:
             prompt = nota_rama(t["rama"], t["base"], t["proyecto"]) + texto
@@ -423,7 +438,7 @@ class Ejecutor:
             archivo = f.name
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
         try:
-            proc = subprocess.Popen(comando(t, archivo, self.hermes, imagen), cwd=t["worktree"], stdout=subprocess.PIPE,
+            proc = subprocess.Popen(comando(t, archivo, self.hermes, imagen), cwd=cwd, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                                     encoding="utf-8", errors="replace", bufsize=1, env=entorno)
             with self.cerrojo:
@@ -446,7 +461,7 @@ class Ejecutor:
         desconectada = bool(resultado and resultado.get("desconexion"))
         if parada or desconectada:  # el cliente ya no está, pero la vuelta puede seguir en el gateway
             self._cortar_en_hermes(con, tarea_id, "usuario" if parada else "desconexion")
-        h, fallo_guardar = self._guardar_rama(con, t, (resultado or {}).get("texto"))
+        h, fallo_guardar = (None, None) if chat else self._guardar_rama(con, t, (resultado or {}).get("texto"))
         if parada:
             estado, error = "parada", "Parada por el usuario."
         elif desconectada:
@@ -463,7 +478,7 @@ class Ejecutor:
         _tareas.actualizar(con, tarea_id, estado=estado, error=error, ultimo_commit=h or t["ultimo_commit"])
         if error:
             _tareas.evento(con, tarea_id, "error", error)
-        elif estado == "lista":
+        elif estado == "lista" and not chat:
             self._tests_tras_vuelta(con, tarea_id, automatica)
 
     def _cortar_en_hermes(self, con, tarea_id, motivo):

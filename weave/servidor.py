@@ -37,6 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
+from weave import chat as _chat
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
 from weave import modulos as _modulos
@@ -144,10 +145,11 @@ def _purgar_si_toca(con, cada=3600):
     return _tareas.purgar_archivadas(con)
 
 
-def _tarea_json(con, t, ej):
+def _tarea_json(con, t, ej, ids_upgrades=()):
     if t["estado"] in _tareas.ABIERTAS:
         t = _rescatar(con, _tareas.tarea(con, t["id"]), ej)
     d = dict(t)
+    d["seccion"] = _tareas.seccion_de(t, ids_upgrades)
     ses = _tareas.sesiones(t)
     d.update(_tareas.coste(con, ses))
     d["trabajando"] = ej.trabajando(t["id"])
@@ -311,7 +313,9 @@ class Manejador(BaseHTTPRequestHandler):
 
     # ---------- proyectos ----------
     def api_proyectos(self, con, url, _):
-        return self._json(200, [_proyecto_json(p) for p in _tareas.proyectos(con)])
+        # el proyecto interno del chat no sale entre los del usuario
+        return self._json(200, [_proyecto_json(p) for p in _tareas.proyectos(con)
+                                if not _chat.es_carpeta_de_chat(p["ruta"])])
 
     def api_proyecto_alta(self, con, url, datos):
         """Alta automática: crea la carpeta si se pide, git init, identidad,
@@ -393,17 +397,22 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json(200, dict(e, sensible=sensible))
 
     def api_tareas(self, con, url, _):
-        """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra.
+        """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra;
+        ?seccion=chat|code|upgrades deja solo las de esa pestaña.
         Con búsqueda o filtro el tope sube, para llegar a las tareas viejas."""
         qs = parse_qs(url.query)
         q = qs.get("q", [""])[0].strip()
         pid = qs.get("proyecto", [""])[0]
+        seccion = qs.get("seccion", [""])[0]
+        if seccion and seccion not in _tareas.SECCIONES:
+            raise ErrorUsuario(f"Sección desconocida: {seccion}.")
         archivadas = qs.get("archivadas", ["0"])[0] in ("1", "true")
         if not archivadas:
             _purgar_si_toca(con)
-        filas = _tareas.lista(con, 400 if (q or pid or archivadas) else 100, archivadas, q,
-                              int(pid) if pid.isdigit() else None)
-        return self._json(200, [_tarea_json(con, t, self.ejecutor) for t in filas])
+        ids = self._ids_upgrades(con)
+        filas = _tareas.lista(con, 400 if (q or pid or archivadas or seccion) else 100, archivadas, q,
+                              int(pid) if pid.isdigit() else None, seccion or None, ids)
+        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids) for t in filas])
 
     def api_archivar(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
@@ -420,8 +429,16 @@ class Manejador(BaseHTTPRequestHandler):
         texto = str(datos.get("texto") or "").strip()
         if not texto:
             raise ErrorUsuario("Escribe qué hay que hacer.")
-        self._proyecto_o_404(con, datos.get("proyecto_id"))
         manual = datos.get("manual") or None
+        if datos.get("tipo") == _chat.TIPO:  # chat de solo texto; sin proyecto, el interno del chat
+            pid = datos.get("proyecto_id") or self._asegurar_chat(con)["id"]
+            self._proyecto_o_404(con, pid)
+            try:
+                tid = self.ejecutor.nueva(int(pid), texto, manual=manual, tipo=_chat.TIPO)
+            except ValueError as e:
+                raise ErrorUsuario(str(e))
+            return self._json(200, {"id": tid})
+        self._proyecto_o_404(con, datos.get("proyecto_id"))
         tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual)
         return self._json(200, {"id": tid})
 
@@ -433,7 +450,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_tarea(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
-        d = _tarea_json(con, t, self.ejecutor)
+        d = _tarea_json(con, t, self.ejecutor, self._ids_upgrades(con))
         d["diff_mas"] = d["diff_menos"] = 0
         if t["rama"] and t["estado"] not in _tareas.CERRADAS:
             d["diff_mas"], d["diff_menos"] = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
@@ -582,6 +599,15 @@ class Manejador(BaseHTTPRequestHandler):
                 pass
         return None
 
+    def _ids_upgrades(self, con):
+        """Los proyectos de la automejora (núcleo y módulos): sus tareas viven en la pestaña UPGRADES."""
+        return [p["id"] for p in (self._proyecto_nucleo(con), self._proyecto_modulos(con)) if p]
+
+    def _asegurar_chat(self, con):
+        """El proyecto interno del chat (una carpeta con marca junto a la base), dado de alta si falta."""
+        carpeta = _chat.preparar(self.ruta_db)
+        return _tareas.alta_proyecto(con, str(carpeta))
+
     def api_weave(self, con, url, _):
         n, m = self._proyecto_nucleo(con), self._proyecto_modulos(con)
         return self._json(200, {"raiz": str(self.raiz_weave), "nucleo": n["id"] if n else None,
@@ -695,7 +721,7 @@ class Manejador(BaseHTTPRequestHandler):
     # ---------- visor de webs ----------
     def api_visor_origenes(self, con, url, _):
         proyectos = [{"origen": f"p{p['id']}", "nombre": p["nombre"]} for p in _tareas.proyectos(con)
-                     if Path(p["ruta"]).is_dir()]
+                     if Path(p["ruta"]).is_dir() and not _chat.es_carpeta_de_chat(p["ruta"])]
         filas = con.execute("SELECT t.id, t.titulo, t.estado, t.worktree, p.nombre AS proyecto FROM tareas t "
                             "JOIN proyectos p ON p.id = t.proyecto_id ORDER BY t.id DESC LIMIT 60").fetchall()
         tareas = [{"origen": f"t{t['id']}", "titulo": t["titulo"], "proyecto": t["proyecto"], "estado": t["estado"]}
@@ -937,7 +963,7 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
             _tareas.actualizar(con, t["id"], estado="parada", error="El servidor se reinició mientras trabajaba.")
             _tareas.evento(con, t["id"], "error", "El servidor se reinició mientras trabajaba.")
         for p in _tareas.proyectos(con):  # restos de ramas que no se pudieron borrar antes
-            if Path(p["ruta"]).is_dir():
+            if Path(p["ruta"]).is_dir() and not _chat.es_carpeta_de_chat(p["ruta"]):
                 borradas, fallidas = _ramas.barrer(p["ruta"])
                 for x in borradas:
                     print(f"Limpiada: {x}")
