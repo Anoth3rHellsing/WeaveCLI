@@ -6,8 +6,8 @@
 #   bash instalar/macos/instalar.sh --simular  muestra lo que haría, sin tocar nada
 #   bash instalar/macos/instalar.sh --preparar-repos   si la carpeta no es un repo git (copia de un paquete), lo crea sin preguntar
 #
-# Qué hace: comprueba git y Python >= 3.12, instala Hermes Agent si falta (con su
-# instalador oficial, preguntando antes), enlaza el plugin de Weave en Hermes, deja el
+# Qué hace: comprueba git, instala Hermes Agent si falta (con su instalador oficial,
+# preguntando antes), busca Python >= 3.12 (si no hay, usa el que trae Hermes), enlaza el plugin de Weave en Hermes, deja el
 # gateway de Hermes arrancando al iniciar sesión, crea el comando `weave`, un
 # «Weave.command» en el Escritorio para abrir el cliente con doble clic y, si quieres,
 # un agente de inicio de sesión que arranca el cliente solo.
@@ -76,25 +76,6 @@ elif [ "$SO" = Darwin ]; then
 else falla "Instala git con el gestor de paquetes de tu sistema."
 fi
 
-# ---------------------------------------------------------------- python
-paso "Python >= 3.12"
-PY=""
-for c in python3.14 python3.13 python3.12 python3 python; do
-  if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; then
-    PY="$(command -v "$c")"; break
-  fi
-done
-if [ -z "$PY" ]; then
-  aviso "No encuentro Python 3.12 o más nuevo (el que trae macOS suele ser 3.9)."
-  if command -v brew >/dev/null 2>&1 && preguntar "¿Instalarlo con Homebrew (brew install python@3.12)?"; then
-    hacer brew install python@3.12
-    PY="$(brew --prefix)/bin/python3.12"
-  else
-    falla "Instala Python 3.12+ (https://www.python.org/downloads/ o brew install python@3.12) y repite."
-  fi
-fi
-ok "$PY ($("$PY" --version 2>&1 || echo 'se instalará'))"
-
 # ---------------------------------------------------------------- hermes
 paso "Hermes Agent"
 HERMES="$(command -v hermes 2>/dev/null || true)"
@@ -111,8 +92,53 @@ if [ -z "$HERMES" ]; then
 fi
 ok "Hermes en $HERMES"
 
+# ---------------------------------------------------------------- python
+paso "Python >= 3.12"
+PYTHON_PKG="3.14.10"   # instalador oficial de python.org para macOS (comprobado que existe el 26-11-2026)
+vale_py() { command -v "$1" >/dev/null 2>&1 && "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null; }
+buscar_py() {  # el del sistema, el de Homebrew o el de python.org
+  for c in python3.14 python3.13 python3.12 python3 python /opt/homebrew/bin/python3 /usr/local/bin/python3 \
+           /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
+    if vale_py "$c"; then command -v "$c"; return 0; fi
+  done
+  return 1
+}
+PY=""
+# Solo para probar el instalador: con --simular, WEAVE_SIN_PYTHON=1 hace como si el equipo no tuviera Python.
+if [ "$SIMULAR" = 1 ] && [ -n "${WEAVE_SIN_PYTHON:-}" ]; then :; else PY="$(buscar_py || true)"; fi
+if [ -z "$PY" ]; then
+  # Un Mac recién estrenado no trae Python 3.12, pero Hermes trae el suyo: sirve, y no hay que instalar nada más.
+  for c in "$HERMES_HOME"/tools/python-*/bin/python3 "$HERMES_HOME"/tools/python-*/python/bin/python3; do
+    if vale_py "$c"; then PY="$c"; break; fi
+  done
+  if [ -n "$PY" ]; then
+    aviso "No hay Python 3.12+ en el sistema: uso el que trae Hermes. Si Hermes lo actualiza y Weave deja de abrir, repite este instalador."
+  fi
+fi
+if [ -z "$PY" ]; then
+  aviso "No encuentro Python 3.12 o más nuevo (el que trae macOS suele ser 3.9)."
+  if command -v brew >/dev/null 2>&1 && preguntar "¿Instalarlo con Homebrew (brew install python@3.12)?"; then
+    hacer brew install python@3.12
+    PY="$(brew --prefix)/bin/python3.12"
+  elif [ "$SO" = Darwin ] && preguntar "¿Descargo el instalador oficial de Python $PYTHON_PKG (python.org) y lo abro?"; then
+    PKG="$HOME/Downloads/python-$PYTHON_PKG-macos11.pkg"
+    hacer mkdir -p "$HOME/Downloads"
+    hacer curl -fL --progress-bar -o "$PKG" "https://www.python.org/ftp/python/$PYTHON_PKG/python-$PYTHON_PKG-macos11.pkg"
+    hacer open "$PKG"
+    if [ "$SIMULAR" = 1 ]; then PY="python3"
+    else
+      if [ -t 0 ]; then printf '    Sigue el instalador de Python y, cuando termine, pulsa Intro '; read -r _; fi
+      PY="$(buscar_py || true)"
+      [ -n "$PY" ] || falla "Python todavía no aparece. Termina su instalador y repite este."
+    fi
+  else
+    falla "Instala Python 3.12+ (https://www.python.org/downloads/ o brew install python@3.12) y repite."
+  fi
+fi
+ok "$PY ($("$PY" --version 2>&1 || echo 'se instalará'))"
+
 # ---------------------------------------------------------------- tests
-paso "Tests de Weave"
+paso "Tests de Weave (tardan unos minutos)"
 if [ "$SIMULAR" = 1 ]; then printf '    [simular] %s -m unittest discover -s tests -t .\n' "$PY"
 elif (cd "$WEAVE_DIR" && "$PY" -m unittest discover -s tests -t . >/tmp/weave-tests.log 2>&1); then
   ok "en verde ($(grep -E '^Ran ' /tmp/weave-tests.log || echo 'ok'))"

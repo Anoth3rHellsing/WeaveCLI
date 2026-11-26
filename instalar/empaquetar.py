@@ -77,11 +77,14 @@ def git(repo, *args):
 
 
 def versionados(repo):
-    """{ruta relativa: bytes} del último commit, como los dejaría git al sacar una copia
-    (con sus finales de línea). Lo ignorado, lo no versionado (data/, .env, cachés) y los
-    cambios sin commit no existen para esta función."""
+    """{ruta relativa: bytes} del último commit. Lo ignorado, lo no versionado (data/, .env,
+    cachés) y los cambios sin commit no existen para esta función.
+    Los finales de línea no dependen del equipo que empaqueta: todo sale con LF salvo lo que
+    .gitattributes manda con CRLF (.ps1, .cmd y el LÉEME). Empaquetado en Windows con
+    autocrlf, todo saldría con CRLF, también en el Mac de quien lo recibe."""
     archivos = {}
-    with tarfile.open(fileobj=io.BytesIO(git(repo, "archive", "--format=tar", "HEAD"))) as tar:
+    orden = ("-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=tar", "HEAD")
+    with tarfile.open(fileobj=io.BytesIO(git(repo, *orden))) as tar:
         for m in tar:
             if m.isfile():
                 archivos[m.name] = tar.extractfile(m).read()

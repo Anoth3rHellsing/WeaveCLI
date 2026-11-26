@@ -119,6 +119,17 @@ class TestContenido(Base):
         # (git saca la copia con los finales de línea de este equipo)
         self.assertEqual(z["Weave/weave/nucleo.py"].replace(b"\r\n", b"\n"), b"VERSION = 1\n")
 
+    def test_los_finales_de_linea_no_dependen_de_quien_empaqueta(self):
+        # Empaquetado en Windows (git con autocrlf), el código tiene que llegar con LF a un Mac;
+        # solo lo que .gitattributes manda con CRLF lo lleva.
+        w = self.repo("Weave", dict(WEAVE_FALSO, **{".gitattributes": "*.cmd text eol=crlf\n*.sh text eol=lf\n",
+                                                   "instalar/macos/instalar.sh": "#!/bin/bash\necho hola\n"}))
+        subprocess.run(["git", "-C", str(w), "config", "core.autocrlf", "true"], check=True)
+        _, z = self.armar(w)
+        self.assertEqual(z["Weave/weave/nucleo.py"], b"VERSION = 1\n")
+        self.assertEqual(z["Weave/instalar/macos/instalar.sh"], b"#!/bin/bash\necho hola\n")
+        self.assertEqual(z["INSTALAR.cmd"], b"@echo off\r\n")
+
     def test_con_modulos(self):
         w = self.repo("Weave", WEAVE_FALSO)
         m = self.repo("Weave-modulos", {".weave-modulos": "x\n", "README.md": "contrato\n",

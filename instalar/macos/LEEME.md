@@ -1,16 +1,22 @@
 # Instalar Weave en macOS
 
-1. **Copia la carpeta de Weave al Mac.** Todavía no hay un repositorio remoto:
-   sirve una memoria USB, AirDrop o la nube. También puedes clonarlo si lo
-   subes a un remoto tuyo. Por ejemplo, a `~/Weave`.
-2. En Terminal:
+1. **Lleva Weave al Mac.** Lo más fácil es el paquete: en el equipo donde ya
+   lo tienes, `python instalar/empaquetar.py` deja un ZIP en `dist/`. Pásalo
+   por AirDrop, una memoria USB o la nube y descomprímelo (doble clic).
+2. En Terminal (si lo descomprimiste en Descargas):
 
    ```bash
-   bash ~/Weave/instalar/macos/instalar.sh
+   bash ~/Downloads/Weave-paquete/instalar-mac.sh
    ```
 
-   Antes de instalar algo (Python o Hermes), pregunta. `--si` contesta que sí
-   a todo y `--simular` enseña lo que haría sin tocar nada.
+   Copia Weave a `~/Weave` y los módulos a `~/Weave-modulos`, y llama al
+   instalador de siempre. Antes de instalar algo (Hermes o Python), pregunta.
+   `--si` contesta que sí a todo, `--simular` enseña lo que haría sin tocar
+   nada y `--destino DIR` elige otra carpeta. Al final abre `~/.hermes/.env`
+   en TextEdit para que pongas tus claves.
+
+   Si ya tienes la carpeta de Weave en el Mac (copiada o clonada), salta el
+   paquete: `bash ~/Weave/instalar/macos/instalar.sh`.
 3. Pon tus claves en `~/.hermes/.env` (`ANTHROPIC_API_KEY=…`, y
    `DEEPSEEK_API_KEY=…` si usas DeepSeek).
 4. Abre Weave: doble clic en **Weave.command** en el Escritorio, o `weave app`.
@@ -21,8 +27,10 @@
 
 | Qué | Dónde |
 |---|---|
-| Comprueba git (Command Line Tools) y Python ≥ 3.12 | si falta Python, ofrece `brew install python@3.12` |
+| Comprueba git | si falta, macOS ofrece sus Command Line Tools |
 | Hermes Agent, si no está | con su instalador oficial, preguntando antes |
+| Python ≥ 3.12 | el del sistema; si no hay, el que trae Hermes; si tampoco, ofrece Homebrew o el instalador de python.org |
+| Gateway de Hermes al iniciar sesión | `hermes gateway install --start-on-login` |
 | Plugin de Weave (enlace, no copia) | `~/.hermes/plugins/weave-registro` |
 | Comando `weave` | `~/.local/bin/weave` |
 | Atajo de doble clic | `~/Desktop/Weave.command` |
@@ -43,7 +51,13 @@ proyectos ni la base de datos.
 
 ## Probado y sin probar
 
-- Probado en Windows con `--simular` (Git Bash). Los tests de Weave cubren que
-  las rutas ya no dependan de Windows.
+- Probado en Windows con `--simular` (Git Bash), también el instalador del
+  paquete y los casos sin Python. Los tests de Weave cubren que las rutas ya
+  no dependan de Windows y que los `.sh` del paquete salgan con LF y
+  ejecutables.
+- Un Mac recién estrenado no trae Python 3.12 (el suyo suele ser 3.9). El
+  instalador usa entonces el que Hermes trae para sí mismo, en
+  `~/.hermes/tools/python-*`. Esa ruta está vista en Windows; en macOS es una
+  suposición. Si no está ahí, ofrece Homebrew o el instalador de python.org.
 - **Sin probar en un Mac de verdad.** Si algo falla, el instalador dice en qué
   paso; manda esa salida.

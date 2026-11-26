@@ -306,6 +306,21 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   - Tests: `tests/test_empaquetar.py` (arma el paquete del árbol de trabajo y
     corre su instalador con `-Simular`). **Sin probar:** una instalación de
     verdad en un equipo limpio (Hermes recién instalado, su primer arranque).
+- **El mismo paquete sirve en macOS** (26-11-2026): lleva `instalar-mac.sh`,
+  que copia a `~/Weave` y `~/Weave-modulos`, llama a
+  `instalar/macos/instalar.sh --preparar-repos` y abre `~/.hermes/.env` en
+  TextEdit. El instalador de macOS deja además el gateway arrancando al
+  iniciar sesión y el atajo lo arranca antes de abrir la ventana.
+  - Un Mac limpio no trae Python 3.12. Hermes se instala ahora antes de
+    buscar Python, y si el sistema no tiene uno vale el que Hermes trae en
+    `~/.hermes/tools/python-*` (visto en Windows; en macOS, suposición). Si
+    no, Homebrew o el instalador oficial de python.org (3.14.10, comprobado
+    que existe).
+  - El paquete se hacía con `git archive` en Windows y todo salía con CRLF.
+    Ahora sale con LF salvo `.ps1`, `.cmd` y el LÉEME, y los `.sh` van
+    marcados como ejecutables dentro del ZIP.
+  - **Sin probar en un Mac de verdad.** Todo lo de macOS está probado en
+    simulación desde Git Bash.
 
 ### 25-11-2026, la tarea 8: candado de git, vuelta huérfana y parada de verdad
 
