@@ -125,24 +125,28 @@ class TestChatAPI(unittest.TestCase):
         shutil.rmtree(cls.dir, ignore_errors=True)
 
     def pedir(self, metodo, ruta, cuerpo=None):
+        # plazo holgado: el alta de un proyecto encadena varias órdenes de git, y con la máquina
+        # cargada (Weave corre estos tests mientras otras ramas trabajan) pasan de 20 s
         h = {"Content-Type": "application/json", "X-Weave": "1"} if metodo == "POST" else {}
         req = urllib.request.Request(self.url + ruta, method=metodo, headers=h,
                                      data=json.dumps(cuerpo or {}).encode() if metodo == "POST" else None)
         try:
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=120) as r:
                 return r.status, json.loads(r.read() or b"null")
         except urllib.error.HTTPError as e:
             cuerpo = e.read()
             e.close()
             return e.code, json.loads(cuerpo)
 
-    def esperar(self, tid):
-        for _ in range(200):
+    def esperar(self, tid, limite=120):
+        fin = time.monotonic() + limite
+        while True:
             st, t = self.pedir("GET", f"/api/tareas/{tid}")
             if t["estado"] in ("lista", "error", "parada") and not t["trabajando"]:
                 return t
+            if time.monotonic() > fin:
+                self.fail(f"la tarea {tid} no terminó: {t}")
             time.sleep(.1)
-        self.fail(f"la tarea {tid} no terminó: {t}")
 
     def nuevo_chat(self, texto="hola", **extra):
         st, r = self.pedir("POST", "/api/tareas", dict({"tipo": "chat", "texto": texto}, **extra))
@@ -206,7 +210,7 @@ class TestChatAPI(unittest.TestCase):
             self.pedir("POST", f"/api/proyectos/{p['id']}/sensible", {"sensible": False})
 
     def test_el_proyecto_del_chat_no_sale_entre_los_del_usuario(self):
-        self.nuevo_chat("hola")
+        self.esperar(self.nuevo_chat("hola"))  # sin dejar vueltas sueltas para el test siguiente
         st, ps = self.pedir("GET", "/api/proyectos")
         self.assertNotIn(chat.NOMBRE_CARPETA, [p["nombre"] for p in ps])
         st, o = self.pedir("GET", "/api/visor/origenes")
