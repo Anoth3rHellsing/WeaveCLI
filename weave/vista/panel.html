@@ -939,6 +939,12 @@ const PIDE_ESCALAR=/\b(escal\w*|p[aá]sa\w*|cambi\w*|usa|sube\w*)\b[^.?!\n]{0,40
    Lo que pide por window.weave llega aquí por postMessage y se decide aquí: solo lectura de la
    API, sus datos y SU backend (que el servidor solo corre si el usuario lo aprobó). */
 const MOD={est:null,act:null,previas:[],frames:new Map(),cons:new Map(),firmas:{},verCons:true,avisados:new Set(),tabs:''};
+/*ocultos:ini*/
+const OCULTOS=(()=>{try{const v=JSON.parse(localStorage.getItem('weave-mod-ocultos')||'[]');return new Set(Array.isArray(v)?v.filter(x=>typeof x==='string'):[])}catch(e){return new Set()}})();
+function guardarOcultos(){try{localStorage.setItem('weave-mod-ocultos',JSON.stringify([...OCULTOS]))}catch(e){}}
+/* un módulo oculto sigue en la barra mientras está abierto, para no perder la pestaña bajo los pies */
+const visibleEnBarra=(m,act)=>!OCULTOS.has(m.id)||act==='m:'+m.id;
+/*ocultos:fin*/
 const corigen=()=>MOD.est&&MOD.est.puerto_contenido?`${location.protocol}//${location.hostname}:${MOD.est.puerto_contenido}`:null;
 const esDeModulos=t=>!!(t&&MOD.est&&MOD.est.proyecto_id&&t.proyecto_id===MOD.est.proyecto_id);
 function partesKey(k){const p=String(k||'').split(':');return p[0]==='mt'?{tid:+p[1],id:p[2]}:{tid:null,id:p[1]}}
@@ -954,21 +960,32 @@ async function cargarModulos(forzar){
  if(!antes||antes.firma!==est.firma||forzar){renderTabs();if(S.vista==='modulo')renderModulo()}
 }
 function renderTabs(){
- const el=$('tabs');const mods=MOD.est?.modulos||[];
+ const el=$('tabs');const todos=MOD.est?.modulos||[],act=S.vista==='modulo'?MOD.act:null,mods=todos.filter(m=>visibleEnBarra(m,act)),nOc=todos.length-mods.length;
  const b=(k,txt,on,extra='')=>`<button data-tab="${esc(k)}"${on?' class="on"':''}>${txt}${extra}</button>`;
  let h=b('sesion','◆ sesión',S.vista==='sesion')+b('visor','⌖ visor',S.vista==='visor');
  if(mods.length||MOD.previas.length)h+='<span class="sep">│</span>';
  h+=mods.map(m=>b('m:'+m.id,`${esc(m.icono)} ${esc(m.nombre)}`,S.vista==='modulo'&&MOD.act==='m:'+m.id,m.error?' <span class="aviso">!</span>':m.backend_estado==='pendiente'?' <span class="aviso">⚿</span>':'')).join('');
  h+=MOD.previas.map(p=>b(p.key,`◌ ${esc(p.id)} <span class="dim">rama #${p.tid}</span>`,S.vista==='modulo'&&MOD.act===p.key,`<span class="x" data-cerrar="${esc(p.key)}" title="cerrar">×</span>`)).join('');
- h+='<span class="sep">│</span>'+b('nuevo','+ módulo',false)+b('modulos','≡ módulos',S.vista==='modulos');
+ h+='<span class="sep">│</span>'+b('nuevo','+ módulo',false)+(todos.length?b('mostrar','◫ mostrar/ocultar',false,nOc?` <span class="dim">${nOc} oculto${nOc>1?'s':''}</span>`:''):'')+b('modulos','≡ módulos',S.vista==='modulos');
  if(MOD.tabs!==h){MOD.tabs=h;el.innerHTML=h}
 }
 $('tabs').addEventListener('click',e=>{
  const x=e.target.closest('[data-cerrar]');if(x){e.stopPropagation();cerrarPrevia(x.dataset.cerrar);return}
  const b=e.target.closest('button[data-tab]');if(!b)return;const k=b.dataset.tab;
  if(k==='sesion'){S.act?abrir(S.act):nueva()}else if(k==='visor')abrirVisor();else if(k==='nuevo')nuevoModulo();
- else if(k==='modulos')otraVista('modulos');else abrirModulo(k);
+ else if(k==='mostrar')elegirModulos();else if(k==='modulos')otraVista('modulos');else abrirModulo(k);
 });
+async function elegirModulos(){
+ const mods=MOD.est?.modulos||[];if(!mods.length)return toast('todavía no hay módulos que mostrar u ocultar',4000);
+ const html=`<div class="campo" style="display:grid;gap:6px;margin-top:8px"><div class="dim">marca los que quieres ver como pestaña. los demás siguen disponibles en [≡ módulos].</div>${mods.map(m=>`<label><input type="checkbox" data-om="${esc(m.id)}"${OCULTOS.has(m.id)?'':' checked'}> ${esc(m.icono)} ${esc(m.nombre)}</label>`).join('')}<div><button data-oa="1">[todos]</button> <button data-oa="0">[ninguno]</button></div></div>`;
+ const p=modal('MÓDULOS :: qué pestañas se ven',html,[['enter','aplicar'],['esc','cancelar']]);
+ $$('#mc [data-oa]').forEach(b=>b.onclick=()=>$$('#mc [data-om]').forEach(c=>c.checked=b.dataset.oa==='1'));
+ const marcas=new Map();
+ const r=await p.then(r=>{$$('#mc [data-om]').forEach(c=>marcas.set(c.dataset.om,c.checked));return r});
+ if(r!=='enter')return;
+ for(const m of mods){marcas.get(m.id)===false?OCULTOS.add(m.id):OCULTOS.delete(m.id)}
+ guardarOcultos();renderTabs();if(S.vista==='modulos')vistaModulos();
+}
 function srcDe(k){const {tid,id}=partesKey(k),o=corigen();return o?(tid?`${o}/mt/${tid}/${id}/`:`${o}/m/${id}/`):null}
 function asegurarFrame(k){
  if(MOD.frames.has(k)||!corigen())return;
