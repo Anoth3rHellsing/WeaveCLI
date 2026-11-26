@@ -49,6 +49,7 @@ from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import registro as _registro
 from weave import reinicio as _reinicio
+from weave import salud as _salud
 from weave import tareas as _tareas
 from weave import visor as _visor
 from weave import workshop as _workshop
@@ -183,7 +184,9 @@ class Manejador(BaseHTTPRequestHandler):
     dir_capturas = DIR_CAPTURAS
     ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
     modulos = _modulos.Modulos()
-    raiz_weave = _panel.RAIZ  # el propio repo de Weave: el proyecto «núcleo» de la automejora
+    # El propio repo de Weave: el proyecto «núcleo» de la automejora. En una copia de rescate
+    # (guardian.py), el núcleo es la instalación rota que hay que reparar, no la copia.
+    raiz_weave = Path(os.environ.get("WEAVE_REPARAR") or _panel.RAIZ)
     puerto_contenido = None  # el segundo origen (módulos y visor); None si no arrancó
     navegador = None  # para las capturas; None: se busca Edge o Chrome
 
@@ -643,6 +646,60 @@ class Manejador(BaseHTTPRequestHandler):
         self._json(200, {"ok": True, "como": como})
         self._apagar_luego()
 
+    # ---------- salud: modo seguro, post mortem y reparación ----------
+    def _nucleo(self, con):
+        """El proyecto del núcleo (la instalación, o la que se repara), dado de alta si faltaba."""
+        p = self._proyecto_nucleo(con)
+        if p is None:
+            if not (Path(self.raiz_weave) / ".git").exists():
+                raise ErrorUsuario("La carpeta de Weave no es un repositorio git: no hay rama donde repararla.")
+            p = _tareas.alta_proyecto(con, str(Path(self.raiz_weave).resolve()), COMANDO_TESTS_NUCLEO)
+        return p
+
+    def api_salud(self, con, url, _):
+        return self._json(200, _salud.estado(self.modulos))
+
+    def api_salud_reparar(self, con, url, _):
+        """Abre la sesión que repara una instalación que no arranca. Trabaja en una rama, sin borrar nada."""
+        e = _salud.estado()
+        if e["modo"] == "normal" and not e["rescate"]:
+            raise ErrorUsuario("Weave arrancó con normalidad: no hay nada que reparar.")
+        p = self._nucleo(con)
+        abierta = con.execute("SELECT id FROM tareas WHERE proyecto_id = ? AND titulo LIKE 'Reparación de Weave%' "
+                              "AND estado NOT IN ('fusionada', 'descartada') ORDER BY id DESC", (p["id"],)).fetchone()
+        if abierta:   # una sola reparación a la vez: recargar la página no lanza otra
+            return self._json(200, {"id": abierta["id"], "nueva": False})
+        tid = self.ejecutor.nueva(p["id"], _salud.texto_reparacion(self.raiz_weave))
+        return self._json(200, {"id": tid, "nueva": True})
+
+    def api_salud_descongelar(self, con, url, datos):
+        mid = (datos or {}).get("id")
+        return self._json(200, {"congelados": _salud.descongelar(self.modulos.datos, str(mid) if mid else None)})
+
+    def api_salud_apartar(self, con, url, _):
+        """Lo pide el usuario: los cambios sin commit de la instalación van a un post mortem y vuelve a su último commit."""
+        try:
+            z = _salud.apartar_cambios_sueltos(self.raiz_weave)
+        except _ramas.ErrorGit as e:
+            raise ErrorUsuario(str(e))
+        return self._json(200, {"zip": z})
+
+    def api_postmortem_tarea(self, con, url, datos):
+        """Abre una sesión que analiza un post mortem y vuelve a implementar lo apartado."""
+        try:
+            texto = _salud.texto_postmortem(str((datos or {}).get("nombre") or ""))
+        except (ValueError, OSError, KeyError) as e:
+            raise ErrorUsuario(str(e))
+        nombre = str(datos.get("nombre"))
+        p = self._asegurar_modulos(con) if "-modulo-" in nombre else self._nucleo(con)
+        return self._json(200, {"id": self.ejecutor.nueva(p["id"], texto)})
+
+    def api_postmortem_restaurar(self, con, url, datos):
+        try:
+            return self._json(200, _salud.restaurar(str((datos or {}).get("nombre") or "")))
+        except (ValueError, OSError, KeyError) as e:
+            raise ErrorUsuario(str(e))
+
     # ---------- workshop: la tienda de módulos y skills (GitHub) ----------
     workshop_cache = _workshop.CACHE
     workshop_hermes = None   # None: la carpeta de Hermes de este equipo
@@ -924,6 +981,12 @@ RUTAS = [
     ("POST", r"/api/paquete", "api_paquete"),
     ("POST", r"/api/reiniciar", "api_reiniciar"),
     ("GET", r"/api/actualizacion", "api_actualizacion"),
+    ("GET", r"/api/salud", "api_salud"),
+    ("POST", r"/api/salud/reparar", "api_salud_reparar"),
+    ("POST", r"/api/salud/descongelar", "api_salud_descongelar"),
+    ("POST", r"/api/salud/apartar-cambios", "api_salud_apartar"),
+    ("POST", r"/api/salud/postmortem/tarea", "api_postmortem_tarea"),
+    ("POST", r"/api/salud/postmortem/restaurar", "api_postmortem_restaurar"),
     ("GET", r"/api/workshop", "api_workshop"),
     ("POST", r"/api/workshop/instalar", "api_workshop_instalar"),
     ("POST", r"/api/actualizar", "api_actualizar"),
@@ -1059,6 +1122,8 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         return 3
     Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
+    for mid, que in _salud.al_arrancar(Manejador.modulos):   # ¿el cliente anterior murió dentro de un módulo?
+        print(f"Módulo {mid}: {que}")
     try:  # una conexión siempre abierta: sin ella, abrir la base tarda a veces segundos (ver registro.ancla)
         _registro.ancla(Manejador.ruta_db)
     except Exception as e:

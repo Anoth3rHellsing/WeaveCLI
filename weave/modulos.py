@@ -29,6 +29,7 @@ import uuid
 from pathlib import Path
 
 from weave import ramas as _ramas
+from weave import salud as _salud
 
 RAIZ = Path(__file__).resolve().parent.parent
 RUTA_DEFECTO = Path(os.environ.get("WEAVE_MODULOS") or (RAIZ.parent / "Weave-modulos"))
@@ -300,6 +301,7 @@ class Modulos:
             item = {"id": d.name, "firma": firma_carpeta(d), "error": error}
             item.update(m or {"nombre": d.name, "descripcion": "", "icono": "◇", "backend": False})
             item["backend_estado"] = self.estado_backend(d.name, base) if item["backend"] else "no"
+            item["congelado"] = _salud.congelado(self.datos, d.name) if item["backend"] else None
             out.append(item)
         return out
 
@@ -375,6 +377,13 @@ class Modulos:
         h = hash_archivo(b)
         if h not in self._aprobados().get(mid, []):
             raise PermissionError(f"El backend de «{mid}» espera tu aprobación (cada cambio se vuelve a aprobar).")
+        motivo = _salud.congelado(self.datos, mid)
+        if motivo:
+            raise PermissionError(f"«{mid}» está congelado y su backend no corre. {motivo}")
+        with _salud.EnUso(self.datos, mid):   # si el proceso muere aquí dentro, al volver se sabe qué módulo fue
+            return self._correr_backend(mid, peticion, b, h)
+
+    def _correr_backend(self, mid, peticion, b, h):
         clave = str(b.resolve())
         with self._cerrojo:
             guardado = self._cache.get(clave)
