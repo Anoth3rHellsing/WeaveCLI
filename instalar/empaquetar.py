@@ -98,7 +98,7 @@ def sin_guardar(repo):
 
 def quitar_notas(archivos):
     limpio = {k: v for k, v in archivos.items() if not any(k == n or k.startswith(n) for n in NOTAS)}
-    limpio["PLAN.md"] = PLAN_PAQUETE.replace("\n", "\r\n").encode("utf-8")
+    limpio["PLAN.md"] = PLAN_PAQUETE.encode("utf-8")   # con LF, como el resto del paquete
     return limpio
 
 
