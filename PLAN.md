@@ -510,6 +510,38 @@ Pendiente:
   esas rutas; fuera se leen bien). Sus tests se saltan diciendo por qué; la
   verificación se hizo con una tarea programada, fuera de la app.
 
+### 25-11-2026, tres secciones: CHAT, CODE y UPGRADES (tarea 15)
+
+- [x] **Chat de solo texto** (`weave/chat.py`), la sección con la que arranca la app:
+  - sin rama, worktree ni tests;
+  - modelo barato: `deepseek-flash` · none, o `claude-haiku-5-5` · low si el
+    proyecto es sensible; se puede escalar con `/escalar` (relevo con la
+    conversación);
+  - el proyecto es libre (uno interno, `data/weave-chat`, que no sale en la
+    lista de proyectos) o se elige uno, para respetar la marca `sensible`.
+- [x] **Sin herramientas de verdad:** la sesión se crea con
+  `-t todo --ignore-rules`. Hermes congela esas banderas en el gateway y las
+  mantiene al retomar, así que solo van al crear la sesión. El plugin además
+  bloquea cualquier herramienta en la carpeta del chat. Medido con DeepSeek
+  Flash: unos 3.000 tokens por mensaje, frente a 11.000–15.000 de una tarea
+  con herramientas.
+- [x] **CODE** son las tareas en ramas de siempre. **UPGRADES** hereda el menú de
+  la automejora (módulo, núcleo, módulos y visor). Sus proyectos (núcleo y
+  módulos) ya no salen en el selector de CODE.
+- [x] Cada sección tiene su historial (`GET /api/tareas?seccion=chat|code|upgrades`).
+  Las tareas viejas se reparten por proyecto: núcleo y módulos a UPGRADES, el resto a
+  CODE.
+- [x] Al abrir la app y al cambiar de pestaña se abre una tarea nueva, nunca la
+  última (tampoco por el `#` de la URL).
+- Probado en un servidor aparte con un chat real de DeepSeek Flash: dos mensajes
+  en la misma sesión, el arranque, el cambio de pestaña y los selectores.
+- **Pendiente:** `AGENTS.md` todavía menciona «◆ weave» como entrada a la
+  automejora. Ahora la entrada es la pestaña UPGRADES. Hay que corregirlo a mano:
+  el agente no tiene permiso para editar ese archivo.
+- **Recargar:** el cambio toca el servidor (`.py`), así que hace falta
+  `weave reiniciar` tras el merge. El plugin (`barrera.py`, `proyecto.py`)
+  necesita además `hermes gateway restart`.
+
 ## Fase 2 — Una semana en modo sombra
 
 Objetivo: tener una línea base antes de cambiar nada.
