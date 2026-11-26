@@ -1008,3 +1008,47 @@ cliente y tener una tienda de módulos y skills.
   es más lento que en `C:`. Por eso la tienda no espera a la red al abrirse.
 - **Sin probar:** actualizar de verdad un cliente desde GitHub (solo con
   repos locales en los tests), oír la música, y todo esto en macOS.
+
+### 26-11-2026, guardián de arranque: modo seguro, rescate y post mortem
+
+Pedido del usuario: que una actualización (de un módulo o del núcleo) no pueda
+dejar la app sin arrancar, y que lo dañado se aparte en vez de borrarse.
+
+- **`guardian.py`** (raíz del repo, sin importar nada de `weave/`, solo
+  librería estándar): arranca el cliente y espera a que conteste por HTTP.
+  Cuando contesta, apunta ese commit como el último que funcionó
+  (`data/guardian.json`). Si no arranca, por orden:
+  1. módulos congelados (`WEAVE_MODULOS_CONGELADOS=todos`);
+  2. si SQLite dice que `data/weave.db` está dañada, la mueve a un post
+     mortem y prueba otra vez;
+  3. copia de rescate en `~/.weave/rescate/<commit o versión>`: el último
+     commit que funcionó (`git archive`, sin red) o la última versión de
+     GitHub. Su `data/` es un enlace a la de siempre (unión de carpetas en
+     Windows) y arranca con `WEAVE_REPARAR=<instalación rota>`.
+  También congela los módulos si el cliente se cae 3 veces en 10 minutos.
+  Nunca toca los cambios sin commit por su cuenta: en un equipo de desarrollo
+  eso sería llevarse el trabajo a medias.
+- **Qué módulo fue** (`weave/salud.py`): cada llamada a un backend deja una
+  marca mientras dura. Si el cliente muere con una puesta, a la segunda vez el
+  módulo vuelve a su versión anterior (cada instalación es un commit del
+  proyecto de módulos) y la que fallaba queda en un post mortem. Sin versión
+  anterior, o con cambios a medias del usuario en esa carpeta, se congela.
+- **Post mortem**: ZIP en `data/postmortem/` con lo apartado y un manifiesto
+  (qué era, por qué, la traza y cómo devolverlo). El original solo se quita
+  si el ZIP se lee entero. Desde `[7] salud` se analiza con una sesión, que
+  lo vuelve a implementar en una rama, o se devuelve a su sitio sin pisar.
+- **Reparación**: en modo rescate el panel abre sola, a los 20 s y con tiempo
+  para cancelar, una tarea sobre la instalación rota con el diagnóstico
+  dentro (motivo, traza, commits desde el último bueno, cambios sueltos).
+  Trabaja en una rama, con tests y con el merge del usuario. Al reiniciar, el
+  guardián prueba otra vez la instalación de verdad.
+- Lanzadores de Windows y macOS, `weave reiniciar` y `weave app` arrancan
+  por el guardián. Tests: `tests/test_guardian.py` (un Weave de mentira que
+  se rompe de seis formas) y `tests/test_salud.py`.
+- Ensayado con el Weave real: una copia clonada, rota con un commit con error
+  de sintaxis, arrancó desde la copia de rescate con sus datos y apuntando a
+  la instalación rota.
+- **Sin probar:** la sesión de reparación con un modelo de verdad, un módulo
+  real que mate el proceso, un backend que se queda colgado sin matar al
+  cliente (no se detecta) y todo esto en macOS (el enlace de `data/` ahí es
+  un enlace simbólico).
