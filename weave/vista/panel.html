@@ -235,11 +235,11 @@ select option{background:#120c1e}
 <div class="vig"></div><div class="scan"></div>
 <div class="app" id="app">
 
-<aside class="pnl sb" data-t="TAREAS">
+<aside class="pnl sb" id="sbpnl" data-t="CHATS">
 <pre class="frm"></pre>
 <div class="in">
 <div class="sbh"><b>weave</b><button id="sbx" aria-label="Cerrar la lista de tareas">[x]</button></div>
-<button class="si" id="newb">[+] nueva tarea</button>
+<button class="si" id="newb">[+] nuevo chat</button>
 <div class="sbf"><div class="sbq"><span class="lupa" aria-hidden="true">/</span><input id="sbq" type="search" autocomplete="off" spellcheck="false" placeholder="buscar… (f)" aria-label="Buscar tareas por título o proyecto"><button id="sbar" aria-pressed="false" title="Ver las archivadas (se borran solas a los 60 días)">[a] archivo</button></div><select id="sbp" aria-label="Filtrar por proyecto"></select></div>
 <div id="sl"></div>
 <div class="nav2"><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="!">[!] bugs</button></div>
@@ -251,7 +251,7 @@ select option{background:#120c1e}
 <button id="sbt" aria-label="Mostrar u ocultar la lista de tareas">[=]</button>
 <span class="ttl" id="ttl">nueva tarea</span>
 <label class="sr" for="proy">Proyecto</label><select id="proy" title="Proyecto de la tarea nueva"></select>
-<span class="seg" role="group" aria-label="Vista"><button data-m="code">CODE</button><button data-m="chat">CHAT</button></span>
+<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button></span>
 <span class="sp"></span>
 <span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
 <span class="tk">tokens <b id="tk">0</b></span>
@@ -264,9 +264,9 @@ select option{background:#120c1e}
 <section class="v" id="home">
 <div class="hero">
 <pre id="logo" aria-label="Weave"></pre>
-<div class="sub">orquestador multimodelo :: claude + deepseek</div>
+<div class="sub" id="hsub">chat de solo texto :: modelo de bajo coste</div>
 </div>
-<section class="pnl pend" data-t="PENDIENTE :: debrief">
+<section class="pnl pend" id="pendp" data-t="PENDIENTE :: debrief">
 <pre class="frm"></pre>
 <div class="in" id="pd"></div>
 </section>
@@ -337,7 +337,7 @@ select option{background:#120c1e}
 <span class="a">&gt;</span>
 <input id="q" autocomplete="off" spellcheck="false" aria-label="Prompt: describe una tarea o escribe al agente">
 <div class="hints">
-<button data-h="b">[b] tareas</button><button data-h="m">[m] code/chat</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="w">[w] visor</button><button data-h="o">[o] módulos</button><button data-h="!">[!] bugs</button>
+<button data-h="b">[b] tareas</button><button data-h="m">[m] sección</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="w">[w] visor</button><button data-h="o">[o] módulos</button><button data-h="!">[!] bugs</button>
 </div>
 </div>
 </section>
@@ -365,9 +365,12 @@ const DEEPP=[46,16,92];
 const EN={idle:{s:.28,a:.7,c:0},claude:{s:1.05,a:1,c:.16},deepseek:{s:1.05,a:1,c:.16},decision:{s:2.7,a:1.4,c:.75},ok:{s:.7,a:.92,c:.05}};
 const SEA={idle:'calma',claude:'normal',deepseek:'normal',decision:'tormenta',ok:'suave'};
 const LBL={idle:'EN ESPERA',claude:'CLAUDE PROGRAMANDO',deepseek:'DEEPSEEK PROGRAMANDO',decision:'REQUIERE DECISION',ok:'LISTA PARA REVISAR'};
+const LBL_CHAT={claude:'CLAUDE RESPONDE',deepseek:'DEEPSEEK RESPONDE',ok:'LISTO'};  // un chat no programa ni se revisa
 const abierta=e=>e==='preparando'||e==='trabajando';
 const cerrada=e=>e==='fusionada'||e==='descartada';
-function etiqueta(t,st){return st==='ok'&&soloMensaje(t,S.evs)?'ESPERA TU RESPUESTA':LBL[st]}
+/* un chat no programa ni se revisa: sus etiquetas mandan (un chat acabado sin rama también
+   sería «solo mensaje», pero ahí lo natural es LISTO, no ESPERA TU RESPUESTA) */
+function etiqueta(t,st){if(t&&t.tipo==='chat'&&LBL_CHAT[st])return LBL_CHAT[st];return st==='ok'&&soloMensaje(t,S.evs)?'ESPERA TU RESPUESTA':LBL[st]}
 function estV(t){if(!t)return'idle';if(t.trabajando||abierta(t.estado))return t.proveedor==='deepseek'?'deepseek':'claude';if(t.estado==='lista')return'ok';if(t.estado==='error'||t.estado==='parada')return'decision';return'idle'}
 function deepOf(c){return c.map((v,i)=>v+(DEEPP[i]-v)*.68|0)}
 const HOVER=[120,200,255];
@@ -384,10 +387,16 @@ let toastT=null;
 function toast(t,ms=3600){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),ms)}
 
 /* ---------- estado de la app ---------- */
-const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',archivo:null,archivoT:0,diff:null,verDiff:false,resumen:null,excluidos:new Set(['weave-pruebas'])};
-const modoDe=id=>{try{return localStorage.getItem('weave-modo-'+id)||'code'}catch(e){return'code'}};
-let modoNueva='code';
-function modo(){return S.act?modoDe(S.act):modoNueva}
+const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',archivo:null,archivoT:0,diff:null,verDiff:false,resumen:null,excluidos:new Set(['weave-pruebas']),sec:'chat'};
+/* Tres secciones, cada una con su historial: chat (solo texto, modelo barato), code (tareas en ramas) y
+   upgrades (mejoras de weave: núcleo y módulos). La app arranca en chat y cada pestaña abre una tarea nueva,
+   nunca la última. La vista de una tarea sale de su sección: chat → transcripción; el resto → editor. */
+/*secciones:ini*/
+const SECS=[['chat','CHAT','chats','nuevo chat'],['code','CODE','tareas','nueva tarea'],['upgrades','UPGRADES','mejoras','nueva mejora']];
+const urlTareas=(extra)=>'/api/tareas?'+new URLSearchParams(Object.assign({seccion:S.sec},extra||{}));
+function modo(){return(S.t?S.t.seccion:S.sec)==='chat'?'chat':'code'}
+const siguienteSec=s=>SECS[(SECS.findIndex(x=>x[0]===s)+1)%SECS.length][0];
+/*secciones:fin*/
 let wstate='idle',wcol=[...C.idle],cur=[...C.idle],cur2=deepOf(C.idle),en={s:.28,a:.7,c:0},phase=0;
 
 /* ---------- océano ASCII ---------- */
@@ -513,7 +522,7 @@ const DIAS_ARCH=60;
 const filtrando=()=>!!(SBF.q||SBF.p||SBF.arch);
 async function cargarSb(){
  if(!filtrando()){SBF.res=null;renderSb();return}
- const n=++SBF.seq,qs=new URLSearchParams();
+ const n=++SBF.seq,qs=new URLSearchParams({seccion:S.sec});
  if(SBF.q)qs.set('q',SBF.q);if(SBF.p)qs.set('proyecto',SBF.p);if(SBF.arch)qs.set('archivadas','1');
  try{const r=await api('GET','/api/tareas?'+qs);if(n===SBF.seq){SBF.res=r;renderSb()}}catch(e){if(n===SBF.seq)toast('⚠ no se pudo buscar: '+e.message,4000)}
 }
@@ -535,7 +544,7 @@ function renderSb(){
   const nueva=!SBF.vistos.has(t.id);SBF.vistos.add(t.id);
   const ab=t.trabajando||abierta(t.estado);
   const cola=arch?`archivada ${ago(t.archivada)} · <span class="borra">se borra en ${Math.max(0,DIAS_ARCH-diasArch(t))}d</span>`:`${esc(t.modelo.replace('claude-','').replace('deepseek-','ds-'))} · ${ago(t.actualizada)}`;
-  return `<div class="sw${nueva?' nueva':''}${arch?' arch':''}" style="--i:${Math.min(n++,12)}" data-sw="${t.id}"><button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)&&!arch?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.proyecto)} · ${cola}</span></button>`+
+  return `<div class="sw${nueva?' nueva':''}${arch?' arch':''}" style="--i:${Math.min(n++,12)}" data-sw="${t.id}"><button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)&&!arch?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.tipo==='chat'&&t.proyecto==='weave-chat'?'libre':t.proyecto)} · ${cola}</span></button>`+
    (arch?`<button class="sa" data-ar="${t.id}" data-des="1" title="sacar del archivo" aria-label="Desarchivar la tarea ${t.id}">[r]</button>`:ab?'':`<button class="sa" data-ar="${t.id}" title="archivar (se borra a los ${DIAS_ARCH} días)" aria-label="Archivar la tarea ${t.id}">[a]</button>`)+`</div>`};
  const grp=txt=>`<div class="grp${entra?' nueva':''}">${txt}</div>`;
  let h='';
@@ -554,7 +563,7 @@ async function archivarTarea(id,desarchivar){
  try{await api('POST',`/api/tareas/${id}/archivar`,{archivar:!desarchivar})}catch(e){toast('⚠ '+e.message,5000);return}
  if(w&&!RM){w.classList.remove('nueva');w.classList.add('sale');await sleep(280)}
  toast(desarchivar?'sacada del archivo':`archivada · se borra sola a los ${DIAS_ARCH} días`,3500);
- S.tareas=await api('GET','/api/tareas');await cargarSb();
+ S.tareas=await api('GET',urlTareas());await cargarSb();
 }
 const MR=' ._-~=^';
 function miniWaves(){
@@ -744,7 +753,7 @@ async function vistaProyectos(){
   try{const p=await api('POST','/api/proyectos',{ruta:$('p-ruta').value,comando_tests:$('p-tests').value,crear:$('p-crear').checked});
    $('toast').classList.remove('on');
    await modal('PROYECTO :: '+p.nombre,`<div style="white-space:pre-wrap;margin-top:8px">${p.pasos.length?esc(p.pasos.map(x=>'· '+x).join('\n')):'ya estaba listo: no hizo falta tocar nada.'}\n\nrama actual: ${esc(p.rama_actual||'?')}\ntests: ${esc(p.comando_tests||'sin comando (ponlo abajo si quieres)')}</div>`,[['enter','listo']]);
-   await cargarProyectos();$('proy').value=p.id;try{localStorage.setItem('weave-proy',p.id)}catch(e){}vistaProyectos()}
+   await cargarProyectos();PROY.code=String(p.id);$('proy').dataset.f='';renderProy();try{localStorage.setItem('weave-proy',p.id)}catch(e){}vistaProyectos()}
   catch(e){toast('⚠ '+e.message,9000)}finally{b.disabled=false}};
  $('p-ruta').addEventListener('keydown',e=>{if(e.key==='Enter')$('p-alta').click()});
  $('p-expl').onclick=()=>explorar($('p-ruta').value.trim());
@@ -828,7 +837,10 @@ let vkey='';
 function show(){
  const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion',propia=S.vista==='modulo'||S.vista==='visor';
  const wv=home&&esWeave();
- const k=S.vista+(S.act||'h')+modo()+(MOD.act||'')+(wv?'w':'');
+ const k=S.vista+(S.act||'h')+modo()+S.sec+(MOD.act||'')+(wv?'w':'');
+ $('hsub').textContent=S.sec==='chat'?'chat de solo texto :: modelo de bajo coste':'orquestador multimodelo :: claude + deepseek';
+ $('pendp').style.display=S.sec==='chat'?'none':'';
+ renderSec();
  $('home').classList.toggle('show',home&&!wv);
  $('weavev').classList.toggle('show',wv);
  if(wv)entrarWeave();else if(WV.activo)salirWeave();
@@ -838,16 +850,16 @@ function show(){
  $('modv').classList.toggle('show',S.vista==='modulo');
  $('visorv').classList.toggle('show',S.vista==='visor');
  if(k!==vkey){vkey=k;requestAnimationFrame(()=>pnls.forEach(frame))}
- $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.m===modo()));
+ $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.s===S.sec));
  const md=S.vista==='modulo'?modInfo(MOD.act):null;
- $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:wv?'automejora':'nueva tarea';
+ $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:wv?'automejora':S.sec==='chat'?'nuevo chat':'nueva tarea';
  renderTabs();
  if(S.vista==='modulo')renderModulo();
  if(S.vista==='visor'){renderConsola('vcons','visor');requestAnimationFrame(ajustarVisor)}
  const tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
- $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':wv?(WV.modo==='modulo'?'describe el módulo que quieres: empieza la entrevista · [tab] núcleo':'describe la mejora del núcleo de weave · [tab] módulo'):!S.act?(S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
+ $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':wv?(WV.modo==='modulo'?'describe el módulo que quieres: empieza la entrevista · [tab] núcleo':'describe la mejora del núcleo de weave · [tab] módulo'):!S.act?(S.sec==='chat'?'pregunta lo que quieras (solo texto, modelo barato)':S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
  applyState();renderSb();
- if(home&&!wv)renderPend();
+ if(home&&!wv&&S.sec!=='chat')renderPend();
  if(wv)renderWeaveMenu();
  renderEd();renderLog();renderInfo();drawDec();renderTr();
  retitle($('chp'),'CHAT :: '+(tt?tt.titulo:''));
@@ -875,34 +887,61 @@ async function abrir(id){
  ruta('#/tarea/'+id);
  S.vista='sesion';S.act=id;S.t=null;S.evs=[];S.ult=0;S.archivo=null;S.archivoRuta=null;S.verDiff=false;S.verMsg=false;S.diff=null;S.decOculta=false;
  if(matchMedia('(max-width:900px)').matches)sb(false);
+ const ya=[...S.tareas,...(S.sbv||[])].find(z=>z.id===id);if(ya&&ya.seccion&&ya.seccion!==S.sec)cambiaSec(ya.seccion);
  show();await refrescar(true);
 }
-function nueva(){ruta('');S.vista='sesion';S.act=null;S.t=null;S.evs=[];$('proy').value='weave';show();$('q').focus()}
-async function otraVista(v){ruta('#/'+v);S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+/* cada sección tiene su historial; cambiar de sección nunca abre la última tarea: abre una nueva */
+function cambiaSec(s){S.sec=s;S.tareas=S.tareas.filter(t=>t.seccion===s);SBF.vistos.clear();SBF.res=null;recargarTareas()}
+async function recargarTareas(){const s=S.sec;try{const r=await api('GET',urlTareas());if(s!==S.sec)return;S.tareas=r;if(filtrando())await cargarSb();else renderSb()}catch(e){}}
+function nueva(sec){ruta('');if(sec&&sec!==S.sec)cambiaSec(sec);S.vista='sesion';S.act=null;S.t=null;S.evs=[];show();$('q').focus()}
+const irSeccion=s=>nueva(s);
+async function entrarSec(s){if(S.sec!==s){cambiaSec(s)}}
+const PROY={chat:'',code:''};  // el proyecto elegido en cada sección (chat: '' = libre)
+
+function renderSec(){
+ const [,,lista,nuevo]=SECS.find(x=>x[0]===S.sec);
+ retitle($('sbpnl'),lista.toUpperCase());$('newb').textContent='[+] '+nuevo;
+ renderProy();
+}
+function renderProy(){
+ const sel=$('proy');sel.style.display=S.sec==='upgrades'?'none':'';
+ const propios=new Set([S.weave?.nucleo,S.weave?.modulos].filter(Boolean));
+ const ps=S.proyectos.filter(p=>!propios.has(p.id));
+ const firma=S.sec+'|'+ps.map(p=>p.id+p.nombre+p.sensible).join('|');
+ if(sel.dataset.f===firma)return;
+ sel.dataset.f=firma;
+ sel.title=S.sec==='chat'?'Proyecto del chat (opcional): solo sirve para respetar la marca sensible y el gasto':'Proyecto de la tarea nueva';
+ const op=p=>`<option value="${p.id}">${esc(p.nombre)}${p.sensible?' (sensible)':''}</option>`;
+ sel.innerHTML=(S.sec==='chat'?'<option value="">libre · sin proyecto</option>':'')+ps.map(op).join('');
+ const prev=String(PROY[S.sec]||'');
+ sel.value=[...sel.options].some(o=>o.value===prev)?prev:(sel.options[0]?sel.options[0].value:'');
+ if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
+}
+$('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
+async function otraVista(v){ruta('#/'+v);if(v==='modulos')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
-/* «weave» va siempre primero y elegido por defecto: es la entrada a la automejora (núcleo y
-   módulos). El repo de Weave y el de módulos no salen sueltos: se llega a ellos desde ahí. */
+/* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
+/* (los proyectos de chat y de code se pintan en renderProy) */
 async function cargarProyectos(){
  const [ps,w]=await Promise.all([api('GET','/api/proyectos'),api('GET','/api/weave').catch(()=>null)]);
- S.proyectos=ps;if(w)S.weave=w;
- const propios=new Set([S.weave?.nucleo,S.weave?.modulos].filter(Boolean));
- const sel=$('proy'),prev=sel.value||'weave';
- sel.innerHTML='<option value="weave">◆ weave · automejora</option>'+S.proyectos.filter(p=>!propios.has(p.id)).map(p=>`<option value="${p.id}">${esc(p.nombre)}${p.sensible?' (sensible)':''}</option>`).join('');
- sel.value=[...sel.options].some(o=>o.value===String(prev))?String(prev):'weave';
+ S.proyectos=ps;if(w)S.weave=w;renderProy();
+
+
+
 }
-$('proy').addEventListener('change',()=>{if(!esWeave())show()});  // weave tiene su propio oyente (con arranque)
+
 let firma='';
 async function refrescar(forzar){
  try{
-  S.tareas=await api('GET','/api/tareas');if(filtrando())await cargarSb();
+  S.tareas=await api('GET',urlTareas());if(filtrando())await cargarSb();
   if(S.act){
    const [tt,evs]=await Promise.all([api('GET',`/api/tareas/${S.act}`),api('GET',`/api/tareas/${S.act}/eventos?desde=${S.ult}`)]);
    const cambio=forzar||evs.length||JSON.stringify([tt.estado,tt.trabajando,tt.coste_usd,tt.tests_ok,tt.diff_mas,tt.diff_menos])!==firma;
    firma=JSON.stringify([tt.estado,tt.trabajando,tt.coste_usd,tt.tests_ok,tt.diff_mas,tt.diff_menos]);
-   S.t=tt;for(const e of evs){S.evs.push(e);S.ult=e.id}
+   S.t=tt;if(tt.seccion&&tt.seccion!==S.sec)cambiaSec(tt.seccion);for(const e of evs){S.evs.push(e);S.ult=e.id}
    if(cambio){await cargarArchivo(forzar);if(S.verDiff)await cargarDiff();show()}else{renderSb();applyState()}
-  }else{renderSb();if(S.vista==='sesion'){if(esWeave())renderWeaveMenu();else renderPend()}}
+  }else{renderSb();if(S.vista==='sesion'){if(esWeave())renderWeaveMenu();else if(S.sec!=='chat')renderPend()}}
  }catch(e){toast('⚠ sin conexión con el servidor de weave: '+e.message,5000)}
 }
 async function cargarDiff(){if(S.act&&S.t&&S.t.rama&&!cerrada(S.t.estado))S.diff=await api('GET',`/api/tareas/${S.act}/diff`)}
@@ -918,10 +957,11 @@ async function accion(k){
  const tt=S.t;if(!tt||ocupado)return;
  if(k==='esc'){S.decOculta=true;drawDec();return}
  if(k==='e'){return dialogoEscalar()}
+ if(tt.tipo==='chat'&&k!=='p')return;  // un chat de solo texto no tiene rama, tests, cambios ni merge
  if(k==='w'){return vistaPrevia(tt)}
- if(k==='l'){   /* leer entero el último mensaje del agente, o volver al archivo */
-  if(tt.trabajando||abierta(tt.estado)||!mensajeFinal(S.evs))return toast('no hay un mensaje final del agente que leer');
-  S.verMsg=!S.verMsg;S.verDiff=false;S.decOculta=true;if(modo()!=='code')setModo('code');show();return}
+ if(k==='l'){   /* leer entero el último mensaje del agente, o volver al archivo (la vista code; un chat ya lo enseña entero) */
+  if(tt.trabajando||abierta(tt.estado)||!mensajeFinal(S.evs)||modo()!=='code')return toast('no hay un mensaje final del agente que leer');
+  S.verMsg=!S.verMsg;S.verDiff=false;S.decOculta=true;show();return}
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
@@ -931,7 +971,7 @@ async function accion(k){
    const r=await api('POST',`/api/tareas/${tt.id}/guardar`);
    toast((r.commit?`guardado: commit ${r.commit}`:'no había nada sin guardar')+' · tests '+(r.tests_ok===1?'en verde':r.tests_ok===0?'en rojo: mira la salida':'sin correr'),8000);
    S.decOculta=false;await refrescar(true)}
-  else if(k==='v'){S.verDiff=!S.verDiff;S.verMsg=false;if(S.verDiff){await cargarDiff()}S.decOculta=true;if(modo()!=='code')setModo('code');show()}
+  else if(k==='v'){S.verDiff=!S.verDiff;S.verMsg=false;if(S.verDiff){await cargarDiff()}S.decOculta=true;show()}
   else if(k==='t'){if(!tt.rama)return;toast('corriendo tests…',60000);const r=await api('POST',`/api/tareas/${tt.id}/tests`);toast(r.ok?'tests en verde':'tests en rojo: mira la salida',6000);await refrescar(true)}
   else if(k==='m'){
    if(!tt.rama)return;
@@ -1198,7 +1238,7 @@ const V=(()=>{const d={origen:'',ruta:'',tam:'escritorio',auto:true};try{return 
 let VOR=null;
 function guardarV(){try{localStorage.setItem('weave-visor',JSON.stringify({origen:V.origen,ruta:V.ruta,tam:V.tam,auto:V.auto}))}catch(e){}}
 async function abrirVisor(rutaNueva){
- ruta('#/visor');S.vista='visor';if(rutaNueva)V.ruta=rutaNueva;show();
+ ruta('#/visor');entrarSec('upgrades');S.vista='visor';if(rutaNueva)V.ruta=rutaNueva;show();
  try{VOR=await api('GET','/api/visor/origenes')}catch(e){toast('⚠ '+e.message,7000);return}
  const todos=[...VOR.proyectos,...VOR.tareas];
  if(!V.origen||!todos.some(o=>o.origen===V.origen)){
@@ -1274,7 +1314,7 @@ const W_PROF=[34,26,104],W_LUZ=[150,176,255],W_LOGO=[218,210,255],W_GLIFOS=['█
 const WV={activo:false,intro:false,completa:true,t0:0,raf:0,ult:0,escena:null,menu:'',
  modo:(()=>{try{return localStorage.getItem('weave-wv-modo')==='nucleo'?'nucleo':'modulo'}catch(e){return'modulo'}})(),
  sonido:(()=>{try{return localStorage.getItem('weave-sonido')!=='0'}catch(e){return true}})()};
-function esWeave(){return $('proy').value==='weave'}
+function esWeave(){return S.sec==='upgrades'}
 const c01=x=>x<0?0:x>1?1:x,suave=x=>1-Math.pow(1-c01(x),3),suave2=x=>{x=c01(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
 const tramo=(t,a,b)=>c01((t-a)/(b-a)),mezclaC=(a,b,k)=>a.map((v,i)=>Math.round(v+(b[i]-v)*k));
 function semilla(n){const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)}
@@ -1382,7 +1422,7 @@ function entrarWeave(){
 function salirWeave(){WV.activo=false;WV.intro=false;cancelAnimationFrame(WV.raf)}
 function saltarIntro(){if(!WV.intro)return;WV.intro=false;WV.t0=performance.now()-4800;$('wsalta').classList.add('no')}
 $('weavev').addEventListener('click',e=>{if(WV.intro&&!e.target.closest('.wmenu'))saltarIntro()});
-$('proy').addEventListener('change',()=>{if(esWeave()){WV.completa=true;salirWeave();show()}});
+
 function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e){}}
 function cambiarModoWeave(){WV.modo=WV.modo==='modulo'?'nucleo':'modulo';guardarModo();show()}
 function accionWeave(k){
@@ -1422,7 +1462,7 @@ async function reiniciarWeave(){
 }
 
 /* ---------- prompt ---------- */
-const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>setModo('code'),'/chat':()=>setModo('chat')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
 async function enviar(v){
  if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
  const tt=S.vista==='sesion'?S.t:null;
@@ -1436,7 +1476,11 @@ async function enviar(v){
     if(r==='s')return escalar(destino,null,v);
    }
    await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;S.verMsg=false;await refrescar(true);return}
-  const weave=!tt&&S.vista==='sesion'&&esWeave();
+  if(!tt&&S.sec==='chat'){  // chat: solo texto, sin rama; proyecto libre salvo que se elija uno
+   const sel=$('proy').value;
+   const r=await api('POST','/api/tareas',{tipo:'chat',texto:v,...(sel?{proyecto_id:+sel}:{})});
+   await abrir(r.id);return}
+  const weave=!tt&&esWeave();
   if(weave&&WV.modo==='modulo')return nuevoModulo(v);
   const pid=tt?tt.proyecto_id:weave?(await api('POST','/api/weave/nucleo',{})).id:+$('proy').value;
   if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
@@ -1444,16 +1488,15 @@ async function enviar(v){
   const e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v});
   toast(`weave elige ${e.modelo} · ${e.esfuerzo} (clase ${e.clase}${e.sensible?', proyecto sensible':''})`,5000);
   const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v});
-  try{localStorage.setItem('weave-modo-'+r.id,modo())}catch(e){}
   await abrir(r.id);
  }catch(e){toast('⚠ '+e.message,8000)}
 }
-function setModo(m){if(S.act){try{localStorage.setItem('weave-modo-'+S.act,m)}catch(e){}}else modoNueva=m;show();if(m==='code')cargarArchivo(true)}
+function cicloSec(){irSeccion(siguienteSec(S.sec))}
 function sb(open){$('app').classList.toggle('nosb',!open);try{localStorage.setItem('weave-sb',open?'1':'0')}catch(e){}}
 const sbOpen=()=>!$('app').classList.contains('nosb');
-function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')setModo(modo()==='code'?'chat':'code');else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos')}
-$('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('click',()=>sb(false));$('newb').addEventListener('click',nueva);
-$$('.seg button').forEach(b=>b.addEventListener('click',()=>setModo(b.dataset.m)));
+function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')cicloSec();else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos')}
+$('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('click',()=>sb(false));$('newb').addEventListener('click',()=>nueva());
+$$('.seg button').forEach(b=>b.addEventListener('click',()=>irSeccion(b.dataset.s)));
 $$('[data-h]').forEach(b=>b.addEventListener('click',()=>hk(b.dataset.h)));
 $('q').addEventListener('keydown',e=>{
  if(e.key==='Tab'&&S.vista==='sesion'&&!S.act&&esWeave()){e.preventDefault();cambiarModoWeave();return}
@@ -1505,7 +1548,7 @@ async function boot(){
  requestAnimationFrame(wave);setInterval(tickUi,150);setInterval(()=>{logoTick();miniWaves()},60);
  try{[,S.modelos]=await Promise.all([cargarProyectos(),api('GET','/api/modelos')])}catch(e){toast('⚠ '+e.message)}
  await cargarModulos().catch(()=>{});
- show();await seguirHash();
+ ruta('');show();await recargarTareas();  // siempre en un chat nuevo: la app no reabre la última tarea ni el último hash
  bucle();
  setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
  setInterval(()=>{if(!document.hidden&&S.vista==='visor'&&V.auto)vigilarVisor().catch(()=>{})},1000);

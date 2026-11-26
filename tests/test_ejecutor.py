@@ -52,6 +52,13 @@ class TestInterpretar(unittest.TestCase):
         self.assertEqual(c[:4], ["hermes", "chat", "--query-file", "p.md"])
         self.assertNotIn("--resume", c)
         self.assertIn("--resume", ejecutor.comando(dict(t, sesion_id="s1"), "p.md", ["py", "f"]))
+        self.assertNotIn("-t", c)  # una tarea de código lleva todas las herramientas
+        self.assertNotIn("-t", ejecutor.comando(dict(t, tipo=None), "p.md", "hermes"))
+        ch = ejecutor.comando(dict(t, tipo="chat"), "p.md", "hermes")
+        self.assertEqual(ch[-3:], ["-t", "todo", "--ignore-rules"])  # chat: sin herramientas ni reglas
+        ch = ejecutor.comando(dict(t, tipo="chat", sesion_id="s1"), "p.md", "hermes")
+        self.assertNotIn("-t", ch)  # al retomar no se repiten: el gateway ya las tiene congeladas
+        self.assertIn("--resume", ch)
 
 
 class TestEjecutor(unittest.TestCase):

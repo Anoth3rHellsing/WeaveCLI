@@ -45,7 +45,7 @@ class TestAPI(unittest.TestCase):
         req = urllib.request.Request(self.url + ruta, method=metodo, headers=h,
                                      data=json.dumps(cuerpo or {}).encode() if metodo == "POST" else None)
         try:
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=120) as r:  # el alta encadena varias órdenes de git
                 return r.status, json.loads(r.read() or b"null")
         except urllib.error.HTTPError as e:
             cuerpo = e.read()
