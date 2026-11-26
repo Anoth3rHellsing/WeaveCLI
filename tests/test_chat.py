@@ -177,6 +177,13 @@ class TestChatAPI(unittest.TestCase):
         t = self.esperar(tid)
         self.assertEqual((t["estado"], t["modelo"], t["vueltas"]), ("lista", "claude-haiku-5-5", 3))
         self.assertIsNone(t["worktree"])
+        # sin herramientas ni reglas al crear cada sesión (también la de la escalada); al retomar, nada
+        lineas = (self.dir / "data" / chat.NOMBRE_CARPETA / "banderas.txt").read_text(encoding="utf-8").split()
+        llamadas = [lineas[i:i + 3] for i in range(0, len(lineas), 3)]
+        self.assertIn(["nueva", "todo", "True"], llamadas)
+        self.assertIn(["resume", "None", "False"], llamadas)
+        for ll in llamadas:
+            self.assertIn(ll, (["nueva", "todo", "True"], ["resume", "None", "False"]))
 
     def test_chat_con_proyecto_sensible_va_a_claude(self):
         st, p = self.pedir("POST", "/api/proyectos", {"ruta": str(self.repo)})

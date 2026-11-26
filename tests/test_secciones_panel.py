@@ -63,6 +63,15 @@ class TestConexion(unittest.TestCase):
         self.assertNotIn("api('GET','/api/tareas')", t)
         self.assertIn("qs=new URLSearchParams({seccion:S.sec})", t)
 
+    def test_un_chat_no_dice_programando_ni_revisar(self):
+        t = _texto()
+        lbl = re.search(r"const LBL_CHAT=(\{[^}]*\})", t).group(1)
+        self.assertNotIn("PROGRAMANDO", lbl)
+        self.assertNotIn("REVISAR", lbl)
+        for k in ("claude:", "deepseek:", "ok:"):
+            self.assertIn(k, lbl)
+        self.assertIn("S.t.tipo==='chat'?(LBL_CHAT[st]||LBL[st])", t)
+
 
 @unittest.skipUnless(NODE, "node no está instalado")
 class TestLogica(unittest.TestCase):

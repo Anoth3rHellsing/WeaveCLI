@@ -336,7 +336,7 @@ select option{background:#120c1e}
 <span class="a">&gt;</span>
 <input id="q" autocomplete="off" spellcheck="false" aria-label="Prompt: describe una tarea o escribe al agente">
 <div class="hints">
-<button data-h="b">[b] tareas</button><button data-h="m">[m] chat/code/upgrades</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="w">[w] visor</button><button data-h="o">[o] módulos</button><button data-h="!">[!] bugs</button>
+<button data-h="b">[b] tareas</button><button data-h="m">[m] sección</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="w">[w] visor</button><button data-h="o">[o] módulos</button><button data-h="!">[!] bugs</button>
 </div>
 </div>
 </section>
@@ -364,6 +364,7 @@ const DEEPP=[46,16,92];
 const EN={idle:{s:.28,a:.7,c:0},claude:{s:1.05,a:1,c:.16},deepseek:{s:1.05,a:1,c:.16},decision:{s:2.7,a:1.4,c:.75},ok:{s:.7,a:.92,c:.05}};
 const SEA={idle:'calma',claude:'normal',deepseek:'normal',decision:'tormenta',ok:'suave'};
 const LBL={idle:'EN ESPERA',claude:'CLAUDE PROGRAMANDO',deepseek:'DEEPSEEK PROGRAMANDO',decision:'REQUIERE DECISION',ok:'LISTA PARA REVISAR'};
+const LBL_CHAT={claude:'CLAUDE RESPONDE',deepseek:'DEEPSEEK RESPONDE',ok:'LISTO'};  // un chat no programa ni se revisa
 const abierta=e=>e==='preparando'||e==='trabajando';
 const cerrada=e=>e==='fusionada'||e==='descartada';
 function estV(t){if(!t)return'idle';if(t.trabajando||abierta(t.estado))return t.proveedor==='deepseek'?'deepseek':'claude';if(t.estado==='lista')return'ok';if(t.estado==='error'||t.estado==='parada')return'decision';return'idle'}
@@ -810,7 +811,7 @@ function show(){
  if(S.vista==='modulo')renderModulo();
  if(S.vista==='visor'){renderConsola('vcons','visor');requestAnimationFrame(ajustarVisor)}
  const tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
- $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':wv?(WV.modo==='modulo'?'describe el módulo que quieres: empieza la entrevista · [tab] núcleo':'describe la mejora del núcleo de weave · [tab] módulo'):!S.act?(S.sec==='chat'?'pregunta lo que quieras: chat de solo texto, sin herramientas':S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
+ $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':wv?(WV.modo==='modulo'?'describe el módulo que quieres: empieza la entrevista · [tab] núcleo':'describe la mejora del núcleo de weave · [tab] módulo'):!S.act?(S.sec==='chat'?'pregunta lo que quieras (solo texto, modelo barato)':S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
  applyState();renderSb();
  if(home&&!wv&&S.sec!=='chat')renderPend();
  if(wv)renderWeaveMenu();
@@ -820,7 +821,7 @@ function show(){
 function applyState(){
  const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const enWeave=S.vista==='sesion'&&!S.act&&esWeave();
  const c=enWeave?WCOL:st==='idle'?MODEC[modo()]:C[st];wcol=c;
- $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?(S.t&&S.t.tipo==='chat'&&st==='lista'?'LISTO':LBL[st]):S.vista.toUpperCase();
+ $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?(S.t&&S.t.tipo==='chat'?(LBL_CHAT[st]||LBL[st]):LBL[st]):S.vista.toUpperCase();
  const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${MODEC[modo()].join(',')})`);
  const tt=S.t;$('tk').textContent=num(tt?tt.tokens:0);$('co').textContent=tt?usd(tt.coste_usd):'$0.000';
 }

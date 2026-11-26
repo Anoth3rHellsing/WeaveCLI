@@ -166,6 +166,8 @@ def comando(tarea, archivo_prompt, hermes=HERMES, imagen=None):
            "-m", tarea["modelo"], "--reasoning", tarea["esfuerzo"], "--format", "stream-json"]
     if tarea["sesion_id"]:
         cmd += ["--resume", tarea["sesion_id"]]
+    elif _chat.es_chat(tarea):  # al crear la sesión: el gateway la congela y la mantiene al retomar
+        cmd += _chat.BANDERAS
     if imagen:  # p. ej. una captura del visor de webs
         cmd += ["--image", str(imagen)]
     return cmd

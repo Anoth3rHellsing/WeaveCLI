@@ -1,8 +1,11 @@
 """Chat de solo texto: conversar con un modelo barato, sin herramientas, ramas ni tests.
 
 Un chat es una tarea de tipo `chat`. Corre Hermes en una carpeta propia (`data/weave-chat`,
-marcada con `.weave-chat`) y el plugin bloquea allí todas las herramientas (ver barrera.py):
-`-t` no sirve, porque la vuelta corre dentro del gateway y no lo respeta.
+marcada con `.weave-chat`) y al crear la sesión con `-t todo --ignore-rules` (`BANDERAS`): sin
+terminal, archivos ni web, y sin AGENTS.md ni reglas. El prefijo baja de unos 12.000 tokens a unos
+1.000 por mensaje (medido en las entrevistas de módulos, que usan las mismas banderas). El gateway
+congela esas banderas al crear la sesión y las mantiene al retomarla. Por si acaso, el plugin
+bloquea además en esa carpeta cualquier herramienta (ver barrera.py).
 
 Modelo por defecto: el más barato de la escalera. Un proyecto sensible nunca va a DeepSeek.
 """
@@ -21,6 +24,8 @@ MODELO = "deepseek-flash"
 ESFUERZO = "none"
 MODELO_SENSIBLE = "claude-haiku-5-5"
 ESFUERZO_SENSIBLE = "low"
+# Solo la herramienta de lista de pendientes (inofensiva) y sin reglas del proyecto: no hay toolset vacío.
+BANDERAS = ["-t", "todo", "--ignore-rules"]
 
 # Sin palabras clave del clasificador (enrutado.md): el texto del usuario va al final.
 NOTA = ("[Weave] Esto es un chat de solo texto: no tienes herramientas ni carpeta de trabajo. "
@@ -43,6 +48,14 @@ def preparar(ruta_db=None):
         marca.write_text("Chat de solo texto de Weave: el plugin bloquea aquí todas las herramientas.\n",
                          encoding="utf-8")
     return c
+
+
+def es_chat(tarea):
+    """True si la tarea (fila o dict) es un chat de solo texto."""
+    try:
+        return tarea["tipo"] == TIPO
+    except (KeyError, IndexError):
+        return False
 
 
 def es_carpeta_de_chat(ruta):

@@ -48,6 +48,8 @@ if texto.startswith("[entrevista de Weave]"):
     sys.exit(0)
 if a.image:
     Path("imagen_recibida.txt").write_text(a.image, encoding="utf-8")
+if Path(".weave-chat").exists():  # la carpeta del chat: se anotan las banderas de cada llamada
+    Path("banderas.txt").open("a", encoding="utf-8").write(f"{'resume' if a.resume else 'nueva'} {a.t} {a.ignore_rules}\n")
 
 # Como el Hermes real (v0.23.4): una sesión no se retoma con otro -m/--reasoning.
 import os
