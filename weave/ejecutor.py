@@ -168,9 +168,23 @@ def comando(tarea, archivo_prompt, hermes=HERMES, imagen=None):
         cmd += ["--resume", tarea["sesion_id"]]
     elif _chat.es_chat(tarea):  # al crear la sesión: el gateway la congela y la mantiene al retomar
         cmd += _chat.BANDERAS
+    else:
+        cmd += _skill_de_cine(tarea)
     if imagen:  # p. ej. una captura del visor de webs
         cmd += ["--image", str(imagen)]
     return cmd
+
+
+def _skill_de_cine(tarea):
+    """Una película (tarea de un proyecto de películas) arranca su sesión con la skill cargada, una
+    sola vez: cargarla además con /skill en el texto la mete dos veces y se paga dos veces."""
+    try:
+        from weave import cine as _cine   # aquí dentro: cine importa a entrevista, que importa este módulo
+        if _cine.es_cine(tarea["proyecto_ruta"]) and _cine.skill_lista():
+            return ["-s", _cine.SKILL]
+    except (KeyError, IndexError, TypeError, OSError):
+        pass
+    return []
 
 
 def interpretar(linea):

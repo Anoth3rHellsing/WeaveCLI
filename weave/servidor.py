@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from weave import actualizar as _actualizar
 from weave import chat as _chat
+from weave import cine as _cine
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
 from weave import github as _github
@@ -159,11 +160,11 @@ def _purgar_si_toca(con, cada=3600):
     return _tareas.purgar_archivadas(con)
 
 
-def _tarea_json(con, t, ej, ids_upgrades=()):
+def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=()):
     if t["estado"] in _tareas.ABIERTAS:
         t = _rescatar(con, _tareas.tarea(con, t["id"]), ej)
     d = dict(t)
-    d["seccion"] = _tareas.seccion_de(t, ids_upgrades)
+    d["seccion"] = _tareas.seccion_de(t, ids_upgrades, ids_cine)
     ses = _tareas.sesiones(t)
     d.update(_tareas.coste(con, ses))
     d["trabajando"] = ej.trabajando(t["id"])
@@ -471,10 +472,10 @@ class Manejador(BaseHTTPRequestHandler):
         archivadas = qs.get("archivadas", ["0"])[0] in ("1", "true")
         if not archivadas:
             _purgar_si_toca(con)
-        ids = self._ids_upgrades(con)
+        ids, cine = self._ids_upgrades(con), self._ids_cine(con)
         filas = _tareas.lista(con, 400 if (q or pid or archivadas or seccion) else 100, archivadas, q,
-                              int(pid) if pid.isdigit() else None, seccion or None, ids)
-        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids) for t in filas])
+                              int(pid) if pid.isdigit() else None, seccion or None, ids, cine)
+        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids, cine) for t in filas])
 
     def api_archivar(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
@@ -512,7 +513,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_tarea(self, con, url, _, tid):
         t = self._tarea_o_404(con, tid)
-        d = _tarea_json(con, t, self.ejecutor, self._ids_upgrades(con))
+        d = _tarea_json(con, t, self.ejecutor, self._ids_upgrades(con), self._ids_cine(con))
         d["diff_mas"] = d["diff_menos"] = 0
         if t["rama"] and t["estado"] not in _tareas.CERRADAS:
             d["diff_mas"], d["diff_menos"] = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
@@ -766,6 +767,103 @@ class Manejador(BaseHTTPRequestHandler):
                 pass
         return None
 
+    # ---------- cine: películas con la skill sumi-e-canvas-film ----------
+    ruta_cine = None      # None: la de weave/cine.py (Weave-peliculas, junto a Weave)
+    hermes_cine = None    # None: la carpeta de Hermes de este equipo (dónde mirar si está la skill)
+
+    def _ids_cine(self, con):
+        """Los proyectos de películas (carpetas con la marca .weave-cine): sus tareas viven en la pestaña CINE."""
+        return [p["id"] for p in _tareas.proyectos(con) if _cine.es_cine(p["ruta"])]
+
+    def _proyecto_cine(self, con, crear=False):
+        ruta = Path(self.ruta_cine or _cine.ruta_defecto())
+        for p in _tareas.proyectos(con):
+            if _cine.es_cine(p["ruta"]) and Path(p["ruta"]).resolve() == ruta.resolve():
+                return p
+        if not crear:
+            return None
+        try:
+            raiz, _ = _cine.preparar(ruta)
+        except (_cine.ErrorCine, _ramas.ErrorGit) as e:
+            raise ErrorUsuario(str(e))
+        return _tareas.alta_proyecto(con, str(raiz), "")
+
+    def _base_cine(self, con, clave):
+        """(carpeta, origen del visor) de un origen de películas: p<id> el proyecto, t<id> la rama de una tarea."""
+        if not _cine.CLAVE.match(str(clave or "")):
+            raise ErrorUsuario("Origen no válido.")
+        if clave[0] == "p":
+            p = self._proyecto_o_404(con, clave[1:])
+            if not _cine.es_cine(p["ruta"]):
+                raise ErrorUsuario("Ese proyecto no es de películas.")
+            return Path(p["ruta"])
+        t = self._tarea_o_404(con, clave[1:])
+        if not _cine.es_cine(t["proyecto_ruta"]):
+            raise ErrorUsuario("Esa tarea no es una película.")
+        return Path(t["worktree"]) if t["worktree"] and Path(t["worktree"]).is_dir() else Path(t["proyecto_ruta"])
+
+    def api_cine(self, con, url, _):
+        """El estado de la sección: el proyecto, si está la skill y la filmoteca (lo que hay en main)."""
+        p = self._proyecto_cine(con)
+        return self._json(200, {"proyecto": {"id": p["id"], "ruta": p["ruta"]} if p else None,
+                                "ruta_defecto": str(self.ruta_cine or _cine.ruta_defecto()),
+                                "skill": bool(_cine.skill_lista(self.hermes_cine)), "puerto_contenido": getattr(self, "puerto_contenido", None),
+                                "peliculas": _cine.peliculas(p["ruta"]) if p else [],
+                                "miniaturas": _cine.miniaturas(self.modulos.datos.parent, f"p{p['id']}") if p else []})
+
+    def api_cine_preparar(self, con, url, _):
+        p = self._proyecto_cine(con, crear=True)
+        return self._json(200, {"id": p["id"], "ruta": p["ruta"]})
+
+    def api_cine_nueva(self, con, url, datos):
+        """Una película nueva: el tiquete de producción se convierte en una tarea con su rama."""
+        p = self._proyecto_cine(con, crear=True)
+        try:
+            texto = _cine.texto_tarea((datos or {}).get("tiquete") or {}, con_skill=bool(_cine.skill_lista(self.hermes_cine)))
+        except _cine.ErrorCine as e:
+            raise ErrorUsuario(str(e))
+        tid = self.ejecutor.nueva(p["id"], texto, manual=(datos or {}).get("manual") or None)
+        return self._json(200, {"id": tid})
+
+    def api_cine_origen(self, con, url, _, clave):
+        """Lo que hay en la rama de una película (o en el proyecto): películas construidas, guiones y miniaturas."""
+        base = self._base_cine(con, clave)
+        return self._json(200, {"clave": clave, "peliculas": _cine.peliculas(base), "guiones": _cine.guiones(base),
+                                "miniaturas": _cine.miniaturas(self.modulos.datos.parent, clave)})
+
+    def api_cine_miniatura(self, con, url, datos, clave):
+        self._base_cine(con, clave)
+        try:
+            archivo = _cine.guardar_miniatura(self.modulos.datos.parent, clave, (datos or {}).get("nombre"), (datos or {}).get("imagen"))
+        except _cine.ErrorCine as e:
+            raise ErrorUsuario(str(e))
+        return self._json(200, {"archivo": archivo, "miniaturas": _cine.miniaturas(self.modulos.datos.parent, clave)})
+
+    def cine_imagen(self, con, url, _, clave, archivo):
+        try:
+            p = _cine.archivo_miniatura(self.modulos.datos.parent, clave, archivo)
+        except _cine.ErrorCine:
+            p = None
+        if p is None:
+            return self._json(404, {"error": "No existe esa miniatura."})
+        return self._enviar(200, p.read_bytes(), "image/png" if p.suffix == ".png" else "image/jpeg")
+
+    def api_cine_titulos(self, con, url, datos):
+        """Propuestas de título con un modelo barato (una llamada corta: gasta muy poco, pero gasta)."""
+        try:
+            hermes = self.ejecutor.hermes
+            return self._json(200, {"titulos": _cine.pedir_titulos((datos or {}).get("idea"), (datos or {}).get("cuantos") or 8, hermes=hermes)})
+        except _cine.ErrorCine as e:
+            raise ErrorUsuario(str(e))
+
+    def api_cine_importar(self, con, url, datos):
+        """Trae a la filmoteca una película terminada que está en otra carpeta del equipo."""
+        p = self._proyecto_cine(con, crear=True)
+        try:
+            return self._json(200, _cine.importar((datos or {}).get("ruta"), p["ruta"]))
+        except (_cine.ErrorCine, _ramas.ErrorGit) as e:
+            raise ErrorUsuario(str(e))
+
     def _ids_upgrades(self, con):
         """Los proyectos de la automejora (núcleo y módulos): sus tareas viven en la pestaña UPGRADES."""
         return [p["id"] for p in (self._proyecto_nucleo(con), self._proyecto_modulos(con)) if p]
@@ -982,6 +1080,14 @@ RUTAS = [
     ("POST", r"/api/reiniciar", "api_reiniciar"),
     ("GET", r"/api/actualizacion", "api_actualizacion"),
     ("GET", r"/api/salud", "api_salud"),
+    ("GET", r"/api/cine", "api_cine"),
+    ("POST", r"/api/cine/preparar", "api_cine_preparar"),
+    ("POST", r"/api/cine/nueva", "api_cine_nueva"),
+    ("POST", r"/api/cine/titulos", "api_cine_titulos"),
+    ("POST", r"/api/cine/importar", "api_cine_importar"),
+    ("GET", r"/api/cine/([pt]\d+)", "api_cine_origen"),
+    ("POST", r"/api/cine/([pt]\d+)/miniatura", "api_cine_miniatura"),
+    ("GET", r"/api/cine/([pt]\d+)/miniatura/([\w.-]+)", "cine_imagen"),
     ("POST", r"/api/salud/reparar", "api_salud_reparar"),
     ("POST", r"/api/salud/descongelar", "api_salud_descongelar"),
     ("POST", r"/api/salud/apartar-cambios", "api_salud_apartar"),

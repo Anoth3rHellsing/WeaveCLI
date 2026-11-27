@@ -67,7 +67,7 @@ NUEVAS = {
     "tipo": "TEXT",  # 'chat': conversación de solo texto, sin rama; NULL: tarea normal (code o upgrade)
 }
 
-SECCIONES = ("chat", "code", "upgrades")
+SECCIONES = ("chat", "code", "upgrades", "cine")
 
 ABIERTAS = ("preparando", "trabajando")
 CERRADAS = ("fusionada", "descartada")
@@ -154,11 +154,13 @@ def crear(con, proyecto_id, texto, eleccion, sensible=False, tipo=None):
     return cur.lastrowid
 
 
-def seccion_de(t, ids_upgrades=()):
+def seccion_de(t, ids_upgrades=(), ids_cine=()):
     """En qué pestaña del cliente vive la tarea: chat (solo texto), upgrades (proyectos de la
-    automejora: núcleo y módulos) o code (todo lo demás)."""
+    automejora: núcleo y módulos), cine (proyectos de películas) o code (todo lo demás)."""
     if t["tipo"] == "chat":
         return "chat"
+    if t["proyecto_id"] in set(ids_cine):
+        return "cine"
     return "upgrades" if t["proyecto_id"] in set(ids_upgrades) else "code"
 
 
@@ -168,7 +170,7 @@ def tarea(con, tarea_id):
         "FROM tareas t JOIN proyectos p ON p.id = t.proyecto_id WHERE t.id = ?", (tarea_id,)).fetchone()
 
 
-def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None, seccion=None, ids_upgrades=()):
+def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None, seccion=None, ids_upgrades=(), ids_cine=()):
     """Tareas más recientes primero. `archivadas` elige una lista u otra; `q` busca cada palabra en el
     título y en el nombre del proyecto. `seccion` (chat, code o upgrades) deja solo las de esa pestaña;
     `ids_upgrades` son los proyectos de la automejora."""
@@ -178,8 +180,18 @@ def lista(con, limite=100, archivadas=False, q=None, proyecto_id=None, seccion=N
         raise ValueError(f"Sección desconocida: {seccion}.")
     if seccion == "chat":
         donde.append("t.tipo = 'chat'")
+    elif seccion == "cine":
+        donde.append("COALESCE(t.tipo, '') != 'chat'")
+        if ids_cine:
+            donde.append(f"t.proyecto_id IN ({', '.join('?' for _ in ids_cine)})")
+            args += [int(i) for i in ids_cine]
+        else:
+            donde.append("0")
     elif seccion in ("code", "upgrades"):
         donde.append("COALESCE(t.tipo, '') != 'chat'")
+        if ids_cine:  # las películas tienen su pestaña: ni en code ni en upgrades
+            donde.append(f"t.proyecto_id NOT IN ({', '.join('?' for _ in ids_cine)})")
+            args += [int(i) for i in ids_cine]
         if ids_upgrades:  # sin proyectos de automejora, todo lo que no es chat es code
             marcas = ", ".join("?" for _ in ids_upgrades)
             donde.append(f"t.proyecto_id {'IN' if seccion == 'upgrades' else 'NOT IN'} ({marcas})")

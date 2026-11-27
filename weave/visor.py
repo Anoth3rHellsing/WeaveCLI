@@ -28,6 +28,19 @@ window.weave={api:ruta=>pedir('api',{ruta}),datos:{leer:()=>pedir('datos-leer',{
 const txt=a=>{if(typeof a==='string')return a;if(a instanceof Error)return a.stack||String(a);try{return JSON.stringify(a)}catch(e){return String(a)}};
 const env=(nivel,args)=>{try{P.postMessage({weave:1,tipo:'consola',nivel,texto:args.map(txt).join(' ').slice(0,4000),url:location.pathname},'*')}catch(e){}};
 for(const k of ['log','info','warn','error','debug']){const o=console[k];console[k]=(...a)=>{env(k,a);o.apply(console,a)}}
+/* Película (sumi-e-canvas-film): el panel pregunta por su ficha, salta a un segundo y pide el fotograma. */
+const peli=()=>{let F=null;try{F=typeof FILM!=='undefined'?FILM:null}catch(e){}const cv=document.getElementById('cv')||document.querySelector('canvas');
+ return {F,cv,seek:typeof __seek==='function'?__seek:null}};
+addEventListener('message',async e=>{if(e.source!==P)return;const d=e.data;if(!d||d.weave!==2||!d.orden)return;
+ const {F,cv,seek}=peli(),resp=x=>P.postMessage(Object.assign({weave:2,id:d.id,orden:d.orden},x),'*');
+ try{
+  if(d.orden==='ficha'){let caps=[];try{caps=(F&&F.CHAPTERS||[]).map(c=>[+c[0]||0,String(c[1]||'')]).slice(0,200)}catch(x){}
+   return resp({ok:true,titulo:document.title,dur:F&&+F.DUR||0,capitulos:caps,prueba:!!seek,ancho:cv?cv.width:0,alto:cv?cv.height:0})}
+  if(d.orden==='saltar'||d.orden==='fotograma'){if(!seek)return resp({ok:false,error:'esta película no está en modo revisión'});
+   await seek(+d.t||0);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   if(d.orden==='saltar')return resp({ok:true,t:+d.t||0});
+   return resp({ok:true,t:+d.t||0,imagen:cv.toDataURL('image/jpeg',.92),ancho:cv.width,alto:cv.height})}
+ }catch(x){resp({ok:false,error:String(x&&x.message||x)})}});
 addEventListener('error',e=>{const t=e.target;if(t&&t!==window&&(t.src||t.href)){env('error',['no carga '+(t.src||t.href)]);return}
  env('error',[`${e.message} (${(e.filename||'').split('/').pop()}:${e.lineno}:${e.colno})`])},true);
 addEventListener('unhandledrejection',e=>env('error',['promesa rechazada: '+txt(e.reason)]));
