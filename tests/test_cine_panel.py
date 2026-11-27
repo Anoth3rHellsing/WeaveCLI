@@ -24,6 +24,8 @@ class TestConexion(unittest.TestCase):
                       "cinePedir('fotograma',{t:CN.t}", "cinePedir('saltar',{t})", "cinePedir('ficha'",
                       "e.source!==f.contentWindow",                                    # solo se escucha a la película en pantalla
                       '<button data-a="cine">[◉] ver la película</button>',
+                      "cineAbrir('t'+tt.id,null,null)",                               # la miniatura lleva el título de la película, no el de la tarea
+                      "const est=S.vista==='cine'&&CN.ver;",                          # el botón CINE vuelve a la sala aunque hubiera un estudio abierto
                       "gasta bastante más saldo que una tarea normal"):
             with self.subTest(trozo=trozo):
                 self.assertIn(trozo, t)

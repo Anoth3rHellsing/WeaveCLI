@@ -1026,7 +1026,7 @@ async function accion(k){
  if(k==='e'){return dialogoEscalar()}
  if(tt.tipo==='chat'&&k!=='p')return;  // un chat de solo texto no tiene rama, tests, cambios ni merge
  if(k==='w'){return vistaPrevia(tt)}
- if(k==='cine'){return cineAbrir('t'+tt.id,null,tt.titulo)}
+ if(k==='cine'){return cineAbrir('t'+tt.id,null,null)}   // el título lo pone la película, no la tarea
  if(k==='l'){   /* leer entero el último mensaje del agente, o volver al archivo (la vista code; un chat ya lo enseña entero) */
   if(tt.trabajando||abierta(tt.estado)||!mensajeFinal(S.evs)||modo()!=='code')return toast('no hay un mensaje final del agente que leer');
   S.verMsg=!S.verMsg;S.verDiff=false;S.decOculta=true;show();return}
@@ -1680,9 +1680,10 @@ function cinePedir(orden,extra,ms=20000){return new Promise((ok,ko)=>{const f=$(
 async function cineCargar(){try{CN.e=await api('GET','/api/cine')}catch(e){CN.e={proyecto:null,peliculas:[],skill:false,error:e.message}}return CN.e}
 function cineSalir(){if(CN.dibujado){CN.dibujado='';const c=$('cinc');if(c)c.innerHTML=''}}   // al salir, la película deja de sonar
 async function renderCine(){
- const clave=CN.ver?`ver:${CN.ver.clave}:${CN.ver.ruta}:${CN.modo}`:'sala';
+ const est=S.vista==='cine'&&CN.ver;   // el estudio solo desde su vista: el botón CINE y «nueva película» van siempre a la sala
+ const clave=est?`ver:${CN.ver.clave}:${CN.ver.ruta}:${CN.modo}`:'sala';
  if(CN.dibujado===clave)return;CN.dibujado=clave;
- if(CN.ver)return renderEstudio();
+ if(est)return renderEstudio();
  const c=$('cinc');c.innerHTML='<h1>C I N E</h1><div class="sub">abriendo la sala…</div>';
  const e=await cineCargar();if(CN.dibujado!=='sala')return;
  const obra=S.tareas.filter(t=>t.seccion==='cine'&&!cerrada(t.estado)),org=corigen(),pc=e.proyecto?'p'+e.proyecto.id:null;
