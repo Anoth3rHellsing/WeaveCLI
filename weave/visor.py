@@ -37,7 +37,8 @@ addEventListener('message',async e=>{if(e.source!==P)return;const d=e.data;if(!d
   if(d.orden==='ficha'){let caps=[];try{caps=(F&&F.CHAPTERS||[]).map(c=>[+c[0]||0,String(c[1]||'')]).slice(0,200)}catch(x){}
    return resp({ok:true,titulo:document.title,dur:F&&+F.DUR||0,capitulos:caps,prueba:!!seek,ancho:cv?cv.width:0,alto:cv?cv.height:0})}
   if(d.orden==='saltar'||d.orden==='fotograma'){if(!seek)return resp({ok:false,error:'esta película no está en modo revisión'});
-   await seek(+d.t||0);await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   /* dos cuadros para que el lienzo esté pintado; con la ventana en segundo plano el navegador no da cuadros: un temporizador de respaldo */
+   await seek(+d.t||0);await new Promise(r=>{let hecho=0;const fin=()=>{if(!hecho){hecho=1;r()}};requestAnimationFrame(()=>requestAnimationFrame(fin));setTimeout(fin,300)});
    if(d.orden==='saltar')return resp({ok:true,t:+d.t||0});
    return resp({ok:true,t:+d.t||0,imagen:cv.toDataURL('image/jpeg',.92),ancho:cv.width,alto:cv.height})}
  }catch(x){resp({ok:false,error:String(x&&x.message||x)})}});

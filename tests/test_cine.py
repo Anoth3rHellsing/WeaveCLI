@@ -250,6 +250,28 @@ globalThis.window=window;window.window=window;
         self.assertEqual((foto["id"], foto["t"], foto["imagen"], foto["ancho"]), (2, 12.5, "data:image/jpeg;base64,AAAA", 1920))
         self.assertEqual((salto["id"], salto["ok"]), (3, True))
         self.assertEqual(d["saltos"], [12.5, 40])
+        self.assertIn("setTimeout(fin,300)", visor.PUENTE)     # con la ventana en segundo plano no hay cuadros: contesta igual
+
+    @unittest.skipUnless(NODE, "node no está instalado")
+    def test_el_puente_contesta_aunque_el_navegador_no_de_cuadros(self):
+        js = """
+const enviados=[];const P={postMessage:m=>enviados.push(m)};const oyentes={};const window={parent:P};
+const addEventListener=(t,f)=>{(oyentes[t]=oyentes[t]||[]).push(f)};
+const location={pathname:'/x'},console={log(){},info(){},warn(){},error(){},debug(){}};
+const requestAnimationFrame=f=>{};                                  // ventana en segundo plano: nunca llama
+const document={title:'x',getElementById:()=>({width:8,height:8,toDataURL:()=>'data:image/jpeg;base64,AAAA'}),querySelector:()=>null};
+const FILM={DUR:9,CHAPTERS:[]};const __seek=t=>{};
+%s
+(async()=>{for(const f of oyentes.message)await f({source:P,data:{weave:2,id:1,orden:'fotograma',t:3}});
+ process.stdout.write(JSON.stringify(enviados.filter(m=>m.weave===2)))})();
+""" % visor.PUENTE.replace("if(window.weave)return;", "").replace("if(!P||P===window)return;", "").replace("const P=window.parent;", "")
+        with tempfile.TemporaryDirectory() as d:
+            ruta = Path(d) / "p.js"
+            ruta.write_text(js, encoding="utf-8")
+            r = subprocess.run([NODE, str(ruta)], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (foto,) = json.loads(r.stdout)
+        self.assertEqual((foto["ok"], foto["imagen"]), (True, "data:image/jpeg;base64,AAAA"))
 
 
 class TestAPI(Base):
