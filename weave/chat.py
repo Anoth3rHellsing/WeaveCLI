@@ -10,6 +10,7 @@ bloquea además en esa carpeta cualquier herramienta (ver barrera.py).
 Modelo por defecto: el más barato de la escalera. Un proyecto sensible nunca va a DeepSeek.
 """
 
+import subprocess
 from pathlib import Path
 
 from weave import enrutado as _enrutado
@@ -47,6 +48,14 @@ def preparar(ruta_db=None):
     if not marca.exists():
         marca.write_text("Chat de solo texto de Weave: el plugin bloquea aquí todas las herramientas.\n",
                          encoding="utf-8")
+    # Un repo propio y vacío. La carpeta vive en data/, dentro del repo de Weave: sin esto, el `git status`
+    # que Hermes lanza al abrir cada sesión corre sobre el repo de Weave y, si lo corta a medias, deja un
+    # index.lock huérfano que impide guardar, fusionar y actualizar (pasó el 26-11-2026).
+    if not (c / ".git").exists():
+        try:
+            subprocess.run(["git", "init", "-q", str(c)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
     return c
 
 

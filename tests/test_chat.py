@@ -239,5 +239,20 @@ class TestChatAPI(unittest.TestCase):
         self.assertEqual(st, 400)
 
 
+class TestCarpetaDelChat(unittest.TestCase):
+    def test_es_un_repo_propio_para_que_hermes_no_toque_el_de_weave(self):
+        import subprocess
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        subprocess.run(["git", "init", "-q", str(d)], check=True)          # como data/, que vive dentro del repo de Weave
+        (d / "data").mkdir()
+        c = chat.preparar(d / "data" / "weave.db")
+        self.assertTrue((c / ".git").exists())
+        raiz = subprocess.run(["git", "-C", str(c), "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip()
+        self.assertEqual(Path(raiz).resolve(), c.resolve())                 # su git es el suyo, no el de fuera
+        self.assertTrue(chat.es_carpeta_de_chat(c))
+        chat.preparar(d / "data" / "weave.db")                              # repetir no rompe nada
+
+
 if __name__ == "__main__":
     unittest.main()
