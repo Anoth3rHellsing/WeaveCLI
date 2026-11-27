@@ -75,7 +75,8 @@ class TestTiquete(Base):
 
     def test_el_encargo_dice_donde_dejar_la_pelicula_y_no_dispara_el_enrutado(self):
         t = cine.texto_tarea({"titulo": "La Cerilla Roja", "modo": "control", "logline": "arde"})
-        self.assertTrue(t.startswith("Película nueva con la skill sumi-e-canvas-film, en modo control."))
+        self.assertTrue(t.startswith("Película «La Cerilla Roja», con la skill sumi-e-canvas-film en modo control."))   # así se titula la tarea
+        self.assertTrue(cine.texto_tarea({"logline": "una cerilla que no quiere apagarse nunca"}).startswith("Película «una cerilla que no quiere apagarse nunca»"))
         self.assertIn("la-cerilla-roja/dist/la-cerilla-roja.html", t)
         self.assertIn("# TIQUETE · La Cerilla Roja", t)
         self.assertNotIn("/sumi-e-canvas-film", t)                       # la skill va con -s: cargarla dos veces se paga dos veces

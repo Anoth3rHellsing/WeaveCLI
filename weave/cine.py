@@ -173,8 +173,10 @@ def texto_tarea(t, con_skill=True):
     if not (t["titulo"] or t["logline"]):
         raise ErrorCine("El tiquete necesita al menos un título o la idea de la película.")
     carpeta = carpeta_de(t["titulo"] or t["logline"][:40])
-    return ((f"Película nueva con la skill {SKILL}, en modo {t['modo']}.\n\n" if con_skill else
-             f"Película nueva. La skill {SKILL} no está instalada en Hermes: dilo al empezar y pide que se instale desde el Workshop de Weave antes de construir nada.\n\n")
+    # La primera línea es el título de la tarea en la lista: que sea el de la película.
+    nombre = t["titulo"] or _txt(t["logline"], 50)
+    return ((f"Película «{nombre}», con la skill {SKILL} en modo {t['modo']}.\n\n" if con_skill else
+             f"Película «{nombre}». La skill {SKILL} no está instalada en Hermes: dilo al empezar y pide que se instale desde el Workshop de Weave antes de construir nada.\n\n")
             + texto_tiquete(t) + "\n\n"
             f"[Weave] Trabajas en el proyecto de películas, en la rama de esta tarea. Deja todo en la carpeta `{carpeta}/`: "
             f"`src/`, `build.py`, `GUION.md` y la película construida en `{carpeta}/dist/{carpeta}.html` (se versiona: Weave la enseña desde la rama). "
