@@ -1062,3 +1062,41 @@ dejar la app sin arrancar, y que lo dañado se aparte en vez de borrarse.
   de sonido que ya existían (arranque de UPGRADES y música de la tienda).
 - No hay API nueva: usa `/api/actualizacion?forzar=1` y `/api/actualizar`.
   Tests: `tests/test_ajustes_panel.py` (node).
+
+### 26-11-2026, CINE: la cuarta sección, para la skill sumi-e-canvas-film
+
+Pedido del usuario: un sitio propio para hacer películas, con su chat y sus
+ramas, vista previa, guion, títulos y miniaturas, y un fondo distinto.
+
+- No es un módulo de `Weave-modulos`: un módulo vive aislado y no puede
+  lanzar tareas. Es una sección del cliente, como CHAT, CODE y UPGRADES.
+- **Proyecto de películas** (`weave/cine.py`): una carpeta con la marca
+  `.weave-cine` (por defecto `Weave-peliculas`, junto a Weave; se crea con la
+  primera película). Sus tareas viven en la sección `cine` y no salen en CODE.
+- **Tiquete de producción**: el formulario del cliente lleva los campos del
+  tiquete de la skill (modo control/auto/asistido, idea, sagrado, no quiero,
+  personajes, lugares, bloques) y se convierte en el bloque `# TIQUETE` con su
+  mismo formato. La sesión de Hermes arranca con `-s sumi-e-canvas-film`, una
+  sola vez; el encargo no usa `/sumi-e-canvas-film` para no cargarla dos veces.
+- **Estudio**: la película de la rama (o de la filmoteca) en pantalla, servida
+  por el visor (`/v/t<id>/…`). El puente que Weave inyecta contesta la ficha
+  (`FILM.DUR`, `FILM.CHAPTERS`), salta a un segundo y devuelve el fotograma
+  (`__seek` y el lienzo, en el modo `?t=` de la skill). Con eso hay capítulos,
+  barra de tiempos y **miniaturas** compuestas en el cliente (1280×720 o
+  720×1280, con el título en tres estilos), guardadas en `data/cine/`.
+  **Títulos**: una llamada corta a un modelo barato.
+- **Filmoteca**: las películas que hay en `main` del proyecto y las que se
+  traen de fuera (`peliculas/*.html`, con su commit).
+- **Fondo propio**: papel oscuro, aguadas de tinta, un sol de almagre, una
+  pincelada que cruza, los bordes de un rollo con perforaciones, cuenta atrás
+  3-2-1 al entrar y código de tiempo. Respeta «reducir movimiento».
+- Probado con «Vive y deja arder» (3,2 MB): entra en la filmoteca, carga en
+  el estudio, salen sus 19 capítulos y su duración (12:10), salta al capítulo
+  y saca la miniatura con título.
+- De paso: `data/weave-chat` estaba dentro del repo de Weave y el `git status`
+  de Hermes dejó un `index.lock` huérfano en `main` (16:17). La carpeta del
+  chat es ahora su propio repo vacío.
+- **Sin probar:** una película nueva hecha de principio a fin por un agente
+  desde el tiquete (es una tarea larga y cara), los títulos con el modelo
+  real, una película vertical y todo en macOS. En `E:` crear el proyecto y
+  traer la película tardó más de dos minutos (el disco).

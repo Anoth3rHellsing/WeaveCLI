@@ -126,8 +126,8 @@ class TestLogica(unittest.TestCase):
         self.assertEqual(r, ["/api/tareas?seccion=upgrades", "/api/tareas?seccion=upgrades&q=a+b"])
 
     def test_ciclo_de_secciones(self):
-        r = self._correr({}, "console.log(JSON.stringify(['chat','code','upgrades'].map(siguienteSec)))")
-        self.assertEqual(r, ["code", "upgrades", "chat"])
+        r = self._correr({}, "console.log(JSON.stringify(['chat','code','upgrades','cine'].map(siguienteSec)))")
+        self.assertEqual(r, ["code", "upgrades", "cine", "chat"])     # cuatro secciones: la cuarta es cine
 
 
 if __name__ == "__main__":

@@ -121,6 +121,7 @@ def _proyecto_json(p):
         d["rama_actual"] = _ramas.rama_actual(ruta) if d["existe"] else None
     except _ramas.ErrorGit:
         d["rama_actual"] = None
+    d["cine"] = d["existe"] and _cine.es_cine(ruta)   # un proyecto de películas: sus tareas viven en la sección CINE
     d["github"] = d["remoto"] = None
     d["con_remoto"] = False
     if d["existe"] and d["rama_actual"]:

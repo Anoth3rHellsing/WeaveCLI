@@ -333,6 +333,7 @@ class TestAPI(Base):
         self.assertEqual((st, r["ruta"]), (200, "peliculas/vive.html"))
         st, c = self.pedir("GET", "/api/cine")
         self.assertEqual(([p["titulo"] for p in c["peliculas"]], Path(c["proyecto"]["ruta"]).name), (["La cerilla"], "Weave-peliculas"))
+        self.assertEqual([p["cine"] for p in self.pedir("GET", "/api/proyectos")[1]], [True])     # el panel lo saca de los selectores de CODE y CHAT
         self.assertEqual(self.pedir("POST", "/api/cine/importar", {"ruta": str(self.tmp / "no.html")})[0], 400)
 
 

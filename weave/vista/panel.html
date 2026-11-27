@@ -155,6 +155,38 @@ select option{background:#120c1e}
 .view{position:relative;min-height:0}
 #ccv{position:absolute;inset:0;width:100%;height:100%;display:none;background:#03070a}
 #ccv.on{display:block}
+#kcv{position:absolute;inset:0;width:100%;height:100%;display:none;background:#0a0605}
+#kcv.on{display:block}
+#cinev{overflow:auto;scrollbar-width:thin}
+.cin{position:relative;white-space:normal;width:100%;max-width:150ch;margin:0 auto;padding:calc(var(--lh)*1.2) 6ch 4rem;overflow-wrap:anywhere}
+#cinev{display:none}#cinev.show{display:block}
+.cin h1{font:inherit;font-size:1.55em;letter-spacing:.34em;color:#ffd9c2;margin:0;font-weight:600}
+.cin h2{font:inherit;color:#ff9a78;margin:22px 0 6px;letter-spacing:.12em}
+.cin .sub{color:#b08d7c;letter-spacing:.08em;margin-top:4px}
+.cin button{color:#ffd9c2}.cin button:hover,.cin button:focus-visible{background:rgba(255,122,89,.16)}
+.cin .acc{display:flex;flex-wrap:wrap;gap:1ch;margin:14px 0 4px}
+.cin .acc button{border:1px solid #6b3323;padding:2px 1.5ch}.cin .acc button.pri{background:rgba(255,122,89,.14);border-color:#ff7a59}
+.cin .rollo{display:grid;grid-template-columns:repeat(auto-fill,minmax(34ch,1fr));gap:14px 2ch;margin-top:8px}
+.cin .fot{border:1px solid #4a261b;background:rgba(18,9,7,.82);display:grid;gap:4px;padding:0 0 8px;cursor:pointer;text-align:left;white-space:normal}
+.cin .fot:hover,.cin .fot:focus-visible{border-color:#ff7a59;background:rgba(40,16,10,.9)}
+.cin .fot .img{aspect-ratio:16/9;background:#150b08 center/cover no-repeat;display:grid;place-items:center;color:#6b3323;font-size:2em;border-bottom:1px solid #4a261b}
+.cin .fot b{color:#ffe6d8;padding:0 1.5ch}.cin .fot span{color:#b08d7c;padding:0 1.5ch;overflow-wrap:anywhere}
+.cin .obra button{display:block;width:100%;text-align:left;padding:3px 1ch;border-left:2px solid #6b3323;margin:3px 0}
+.cin .est{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(34ch,1fr);gap:2ch;margin-top:10px}
+@media(max-width:1100px){.cin .est{grid-template-columns:1fr}.cin{padding-left:2ch;padding-right:2ch}}
+.cin .pant{position:relative;background:#000;border:1px solid #6b3323;aspect-ratio:16/9}.cin .pant.vert{aspect-ratio:9/16;max-height:72vh;margin:0 auto}
+.cin .pant iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.cin .trans{display:flex;flex-wrap:wrap;gap:1ch;align-items:center;margin:8px 0}.cin .trans input[type=range]{flex:1;min-width:20ch;accent-color:#ff7a59}
+.cin .caps{display:flex;flex-wrap:wrap;gap:4px 1ch}.cin .caps button{border:1px solid #4a261b;padding:0 1ch}
+.cin .lat{border:1px solid #4a261b;background:rgba(18,9,7,.86);padding:8px 1.5ch;min-height:20ch;max-height:78vh;overflow:auto;scrollbar-width:thin}
+.cin .pes{display:flex;gap:1ch;border-bottom:1px solid #4a261b;margin-bottom:8px}.cin .pes button.on{color:#ff7a59;border-bottom:2px solid #ff7a59}
+.cin .gui{white-space:pre-wrap;overflow-wrap:anywhere}.cin .gui pre{white-space:pre;overflow-x:auto}
+.cin .minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(20ch,1fr));gap:8px}.cin .minis a{display:block;border:1px solid #4a261b}
+.cin .minis img{display:block;width:100%}.cin .minis span{display:block;color:#b08d7c;overflow-wrap:anywhere;padding:0 .5ch}
+.cin textarea,.cin input[type=text]{width:100%;background:rgba(0,0,0,.45);color:#ffe6d8;border:1px solid #4a261b;font:inherit;padding:2px 1ch}
+.cin .tits button{display:block;text-align:left;width:100%;padding:2px 1ch;border-left:2px solid #6b3323;margin:2px 0}
+.tiq{display:grid;grid-template-columns:1fr 1fr;gap:6px 2ch;margin-top:6px;white-space:normal}.tiq label{display:grid;gap:2px}.tiq .ancho{grid-column:1/-1}
+.tiq span{color:var(--dim)}.tiq textarea{min-height:4.2em}
 .v{position:absolute;inset:0;display:none}
 .v.show{display:grid;animation:vin .45s cubic-bezier(.2,.7,.2,1)}
 @keyframes vin{from{opacity:0;transform:translateY(10px)}}
@@ -265,7 +297,7 @@ select option{background:#120c1e}
 <button id="sbt" aria-label="Mostrar u ocultar la lista de tareas">[=]</button>
 <span class="ttl" id="ttl">nueva tarea</span>
 <label class="sr" for="proy">Proyecto</label><select id="proy" title="Proyecto de la tarea nueva"></select>
-<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button></span>
+<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button><button data-s="cine">CINE</button></span>
 <span class="sp"></span>
 <button class="sos" id="sos" hidden></button><button class="upd" id="upd" hidden></button><span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
 <span class="tk">tokens <b id="tk">0</b></span>
@@ -276,6 +308,7 @@ select option{background:#120c1e}
 
 <div class="view">
 <canvas id="ccv" aria-hidden="true"></canvas>
+<canvas id="kcv" aria-hidden="true"></canvas>
 <section class="v" id="home">
 <div class="hero">
 <pre id="logo" aria-label="Weave"></pre>
@@ -296,6 +329,7 @@ select option{background:#120c1e}
 </section>
 </section>
 
+<section class="v" id="cinev" aria-label="Cine: películas"><div class="cin" id="cinc"></div></section>
 <section class="v" id="codev">
 <div class="mid">
 <section class="pnl" id="edp" data-t="EDITOR">
@@ -407,7 +441,7 @@ const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',arch
    upgrades (mejoras de weave: núcleo y módulos). La app arranca en chat y cada pestaña abre una tarea nueva,
    nunca la última. La vista de una tarea sale de su sección: chat → transcripción; el resto → editor. */
 /*secciones:ini*/
-const SECS=[['chat','CHAT','chats','nuevo chat'],['code','CODE','tareas','nueva tarea'],['upgrades','UPGRADES','mejoras','nueva mejora']];
+const SECS=[['chat','CHAT','chats','nuevo chat'],['code','CODE','tareas','nueva tarea'],['upgrades','UPGRADES','mejoras','nueva mejora'],['cine','CINE','películas','nueva película']];
 const urlTareas=(extra)=>'/api/tareas?'+new URLSearchParams(Object.assign({seccion:S.sec},extra||{}));
 function modo(){return(S.t?S.t.seccion:S.sec)==='chat'?'chat':'code'}
 const siguienteSec=s=>SECS[(SECS.findIndex(x=>x[0]===s)+1)%SECS.length][0];
@@ -714,7 +748,7 @@ function renderInfo(){
  const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
  const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
-  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
+  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+(tt.seccion==='cine'?`<button data-a="cine">[◉] ver la película</button>`:'')+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
 }
 $('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
 /* una vuelta que terminó en error o parada puede tener trabajo sin guardar en su carpeta:
@@ -860,13 +894,17 @@ async function enviarBugs(){
 function enVista(m){return S.vista==='sesion'&&S.act&&modo()===m}
 let vkey='';
 function show(){
- const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion',propia=S.vista==='modulo'||S.vista==='visor';
+ const home=S.vista==='sesion'&&!S.act,otra=S.vista!=='sesion',propia=S.vista==='modulo'||S.vista==='visor'||S.vista==='cine';
  const wv=home&&esWeave();
- const k=S.vista+(S.act||'h')+modo()+S.sec+(MOD.act||'')+(wv?'w':'');
+ const cn=(home&&S.sec==='cine')||S.vista==='cine';   // la sala de cine: su inicio (filmoteca) y el estudio de una película
+ const k=S.vista+(S.act||'h')+modo()+S.sec+(MOD.act||'')+(wv?'w':'')+(cn?'k':'');
  $('hsub').textContent=S.sec==='chat'?'chat de solo texto :: modelo de bajo coste':'orquestador multimodelo :: claude + deepseek';
  $('pendp').style.display=S.sec==='chat'?'none':'';
  renderSec();
- $('home').classList.toggle('show',home&&!wv);
+ $('home').classList.toggle('show',home&&!wv&&!cn);
+ $('cinev').classList.toggle('show',cn);
+ cineFondo(cn||(S.vista==='sesion'&&S.sec==='cine'));if(cn)renderCine();else cineSalir();
+ if(S.sec==='cine')requestAnimationFrame(()=>{if(S.sec==='cine')codeFondo(false)});   // en la sala manda su fondo, no el de CODE
  $('weavev').classList.toggle('show',wv);
  if(wv)entrarWeave();else if(WV.activo)salirWeave();
  $('codev').classList.toggle('show',!home&&!otra&&modo()==='code');
@@ -878,7 +916,7 @@ function show(){
  if(k!==vkey){vkey=k;requestAnimationFrame(()=>pnls.forEach(frame))}
  $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.s===S.sec));
  const md=S.vista==='modulo'?modInfo(MOD.act):null;
- $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:wv?'automejora':S.sec==='chat'?'nuevo chat':'nueva tarea';
+ $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:wv?'automejora':S.sec==='cine'?'cine':S.sec==='chat'?'nuevo chat':'nueva tarea';
  renderTabs();
  if(S.vista==='modulo')renderModulo();
  if(S.vista==='visor'){renderConsola('vcons','visor');requestAnimationFrame(ajustarVisor)}
@@ -892,7 +930,7 @@ function show(){
 }
 function applyState(){
  const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const enWeave=S.vista==='sesion'&&!S.act&&esWeave();
- const c=enWeave?WCOL:st==='idle'?MODEC[modo()]:C[st];wcol=c;
+ const c=enWeave?WCOL:st==='idle'?(S.sec==='cine'?KCOL:MODEC[modo()]):C[st];wcol=c;
  $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?etiqueta(S.t,st):S.vista.toUpperCase();
  const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${MODEC[modo()].join(',')})`);
  const tt=S.t;$('tk').textContent=num(tt?tt.tokens:0);$('co').textContent=tt?usd(tt.coste_usd):'$0.000';
@@ -933,9 +971,9 @@ function renderSec(){
  renderProy();
 }
 function renderProy(){
- const sel=$('proy');sel.style.display=S.sec==='upgrades'?'none':'';
+ const sel=$('proy');sel.style.display=S.sec==='upgrades'||S.sec==='cine'?'none':'';
  const propios=new Set([S.weave?.nucleo,S.weave?.modulos].filter(Boolean));
- const ps=S.proyectos.filter(p=>!propios.has(p.id));
+ const ps=S.proyectos.filter(p=>!propios.has(p.id)&&!p.cine);   // las películas se piden desde CINE
  const firma=S.sec+'|'+ps.map(p=>p.id+p.nombre+p.sensible).join('|');
  if(sel.dataset.f===firma)return;
  sel.dataset.f=firma;
@@ -988,6 +1026,7 @@ async function accion(k){
  if(k==='e'){return dialogoEscalar()}
  if(tt.tipo==='chat'&&k!=='p')return;  // un chat de solo texto no tiene rama, tests, cambios ni merge
  if(k==='w'){return vistaPrevia(tt)}
+ if(k==='cine'){return cineAbrir('t'+tt.id,null,tt.titulo)}
  if(k==='l'){   /* leer entero el último mensaje del agente, o volver al archivo (la vista code; un chat ya lo enseña entero) */
   if(tt.trabajando||abierta(tt.estado)||!mensajeFinal(S.evs)||modo()!=='code')return toast('no hay un mensaje final del agente que leer');
   S.verMsg=!S.verMsg;S.verDiff=false;S.decOculta=true;show();return}
@@ -1613,6 +1652,237 @@ se trae esa versión y se fusiona en main. si esta copia tiene mejoras propias, 
  toast('weave no volvió en minuto y medio: ábrelo con el acceso «Weave» o `weave panel`',12000);
 }
 
+/* ---------- cine: películas con la skill sumi-e-canvas-film ---------- */
+const KCOL=[255,122,89];   // almagre
+/*cine:ini*/
+/* 75.4 → «1:15»; 3725 → «1:02:05» */
+function cineTiempo(seg){const s=Math.max(0,Math.round(+seg||0)),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${r}`:`${m}:${r}`}
+/* La dirección de una película servida por Weave. Con `t`, en modo revisión (parada en ese segundo). */
+function cineUrl(origen,clave,ruta,t){return `${origen}/v/${clave}/${String(ruta).split('/').map(encodeURIComponent).join('/')}`+(t==null?'':`?t=${(+t||0).toFixed(2)}`)}
+/* Recorte para llenar un marco W×H con una imagen w×h sin deformarla: [sx,sy,sw,sh] sobre la imagen. */
+function cineEncaje(w,h,W,H){const r=W/H;let sw=w,sh=w/r;if(sh>h){sh=h;sw=h*r}return[(w-sw)/2,(h-sh)/2,sw,sh]}
+/* Parte un título en líneas de como mucho `max` caracteres, sin cortar palabras. */
+function cineLineas(titulo,max){const out=[];let l='';for(const p of String(titulo||'').trim().split(/\s+/).filter(Boolean)){if(l&&(l+' '+p).length>max){out.push(l);l=p}else l=l?l+' '+p:p}if(l)out.push(l);return out.slice(0,4)}
+/* Texto del formulario → fichas del tiquete. «Nombre: lo demás» por línea; los bloques, «0:00-0:30 | qué se ve | qué se oye». */
+function cineFichas(texto,tipo){
+ return String(texto||'').split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{
+  if(tipo==='bloques'){const [rango,ve,oye,camara]=l.split('|').map(x=>x.trim());const m=(rango||'').match(/^(\d{1,2}:\d{2})\s*[-–—a]\s*(\d{1,2}:\d{2})\s*(.*)$/);
+   return m?{desde:m[1],hasta:m[2],titulo:m[3]||'',ve:ve||'',oye:oye||'',camara:camara||''}:{titulo:rango||'',ve:ve||'',oye:oye||'',camara:camara||''}}
+  const i=l.indexOf(':'),nombre=i>0?l.slice(0,i).trim():l,resto=i>0?l.slice(i+1).trim():'';
+  return tipo==='lugares'?{nombre,como:resto}:{nombre,quien:resto}})}
+/*cine:fin*/
+const CN={e:null,ver:null,o:null,pes:'guion',modo:'ver',ficha:null,t:0,titulos:[],titulo:'',estilo:'tinta',pend:new Map(),n:0,dibujado:''};
+addEventListener('message',e=>{const d=e.data;if(!d||d.weave!==2||!CN.pend.has(d.id))return;const f=$('kframe');if(!f||e.source!==f.contentWindow)return;const ok=CN.pend.get(d.id);CN.pend.delete(d.id);ok(d)});
+/* Una orden a la película que está en pantalla (ficha, saltar o fotograma). Contesta el puente que Weave le inyecta. */
+function cinePedir(orden,extra,ms=20000){return new Promise((ok,ko)=>{const f=$('kframe');if(!f||!f.contentWindow)return ko(new Error('no hay película en pantalla'));
+ const id=++CN.n;CN.pend.set(id,d=>d.ok?ok(d):ko(new Error(d.error||'la película no contestó')));f.contentWindow.postMessage(Object.assign({weave:2,id,orden},extra||{}),'*');
+ setTimeout(()=>{if(CN.pend.has(id)){CN.pend.delete(id);ko(new Error('la película no contestó'))}},ms)})}
+async function cineCargar(){try{CN.e=await api('GET','/api/cine')}catch(e){CN.e={proyecto:null,peliculas:[],skill:false,error:e.message}}return CN.e}
+function cineSalir(){if(CN.dibujado){CN.dibujado='';const c=$('cinc');if(c)c.innerHTML=''}}   // al salir, la película deja de sonar
+async function renderCine(){
+ const clave=CN.ver?`ver:${CN.ver.clave}:${CN.ver.ruta}:${CN.modo}`:'sala';
+ if(CN.dibujado===clave)return;CN.dibujado=clave;
+ if(CN.ver)return renderEstudio();
+ const c=$('cinc');c.innerHTML='<h1>C I N E</h1><div class="sub">abriendo la sala…</div>';
+ const e=await cineCargar();if(CN.dibujado!=='sala')return;
+ const obra=S.tareas.filter(t=>t.seccion==='cine'&&!cerrada(t.estado)),org=corigen(),pc=e.proyecto?'p'+e.proyecto.id:null;
+ const mini=Object.fromEntries((e.miniaturas||[]).map(m=>[m.archivo.replace(/-\d{6}(-\d+)?\.(jpg|png)$/,''),m.archivo]));
+ c.innerHTML=`<h1>C I N E</h1><div class="sub">claude hollywood :: películas hechas solo con código</div>
+ ${e.error?`<div class="aviso">⚠ ${esc(e.error)}</div>`:''}
+ ${e.skill?'':'<div class="aviso" style="margin-top:10px">⚠ la skill sumi-e-canvas-film no está en hermes: sin ella el agente no sabe hacer películas. instálala desde <button id="k-ws">[k] workshop</button></div>'}
+ <div class="acc"><button class="pri" id="k-nueva">[ + nueva película ]</button><button id="k-imp">[ traer una película terminada (.html) ]</button></div>
+ <div class="dim">cada película es una tarea con su rama: el agente escribe el guion, la programa y la deja lista para verla aquí. escribe abajo la idea en una frase y pulsa enter, o abre el tiquete entero.</div>
+ ${obra.length?`<h2>&gt; en rodaje</h2><div class="obra">${obra.map(t=>`<button data-kt="${t.id}">${mark(t)} #${t.id} ${esc(t.titulo)} <span class="dim">· ${esc(t.estado)}</span></button>`).join('')}</div>`:''}
+ <h2>&gt; filmoteca</h2>
+ <div class="rollo">${(e.peliculas||[]).map((p,i)=>{const m=mini[p.nombre];return `<button class="fot" data-kp="${i}"><div class="img"${m&&pc?` style="background-image:url('/api/cine/${pc}/miniatura/${esc(m)}')"`:''}>${m?'':'◉'}</div><b>${esc(p.titulo)}</b><span>${esc((p.descripcion||'').slice(0,150))}${(p.descripcion||'').length>150?'…':''}</span><span class="dim">${p.formato} · ${(p.bytes/1048576).toFixed(1)} MB</span></button>`}).join('')||'<div class="dim">todavía no hay ninguna. las películas fusionadas en main y las que traigas aparecen aquí.</div>'}</div>
+ ${e.proyecto?`<div class="dim" style="margin-top:14px;overflow-wrap:anywhere">proyecto: ${esc(e.proyecto.ruta)}</div>`:`<div class="dim" style="margin-top:14px">el proyecto de películas se crea solo con la primera: ${esc(e.ruta_defecto||'')}</div>`}`;
+ $('k-nueva').onclick=()=>cineTiquete({});
+ $('k-imp').onclick=cineImportar;
+ if($('k-ws'))$('k-ws').onclick=()=>otraVista('workshop');
+ $$('#cinc [data-kt]').forEach(b=>b.onclick=()=>abrir(+b.dataset.kt));
+ $$('#cinc [data-kp]').forEach(b=>b.onclick=()=>{const p=e.peliculas[+b.dataset.kp];cineAbrir(pc,p.ruta,p.titulo)});
+ if(!org)cargarModulos().catch(()=>{});
+}
+async function cineImportar(){
+ const r=await modal('TRAER UNA PELÍCULA',`<div style="white-space:pre-wrap;margin-top:6px">la ruta de un .html que ya sea una película terminada. se copia a la filmoteca (carpeta peliculas/ del proyecto), con su commit. el original no se toca.</div>
+ <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="k-ruta">archivo</label><input id="k-ruta" placeholder="C:\\Users\\tú\\Downloads\\mi-pelicula.html"></div>`,[['enter','traer'],['esc','cancelar']]);
+ if(r!=='enter')return;
+ try{const p=await api('POST','/api/cine/importar',{ruta:$('k-ruta').value});toast('en la filmoteca: '+p.titulo,6000);CN.dibujado='';await cargarProyectos().catch(()=>{});show()}catch(x){toast('⚠ '+x.message,12000)}
+}
+async function cineTiquete(pre){
+ const v=k=>esc(pre&&pre[k]||'');
+ const r=await modal('TIQUETE DE PRODUCCIÓN',`<div class="dim" style="white-space:normal;margin-top:4px">lo que no rellenes lo decide el agente y te lo enseña antes de construir. con título o idea ya vale.</div>
+ <div class="tiq">
+ <label><span>título</span><input id="tq-titulo" value="${v('titulo')}" placeholder="vive y deja arder"></label>
+ <label><span>duración (minutos)</span><input id="tq-duracion" value="${v('duracion')}" placeholder="3"></label>
+ <label class="ancho"><span>la idea, en una o dos frases</span><textarea id="tq-logline" placeholder="una cerilla que tiene miedo de apagarse vuelve al pueblo en nochebuena">${v('logline')}</textarea></label>
+ <label><span>sensación</span><input id="tq-tono" value="${v('tono')}" placeholder="melancólica, con un final que queda quieto"></label>
+ <label><span>universo</span><input id="tq-universo" value="${v('universo')}" placeholder="almagre, o uno nuevo"></label>
+ <label><span>estilo</span><select id="tq-estilo"><option value="escenarios">mapas 3d con personajes pixel</option><option value="acuarela">acuarela / sumi-e</option><option value="papel">papel recortado</option><option value="mixto">mixto</option></select></label>
+ <label><span>formato</span><select id="tq-formato"><option value="16:9">16:9 horizontal</option><option value="9:16">9:16 vertical (reels, shorts)</option></select></label>
+ <label class="ancho"><span>cómo trabaja el agente</span><select id="tq-modo"><option value="control">control: una ronda de preguntas y luego decide lo que falte, a la vista</option><option value="auto">auto: le bastan la idea y lo sagrado, y puede cambiar casi todo</option><option value="asistido">asistido: primero se conversa el plan; no construye hasta tu «dale»</option></select></label>
+ <label><span>sagrado: no se toca (uno por línea)</span><textarea id="tq-sagrado"></textarea></label>
+ <label><span>no quiero (uno por línea)</span><textarea id="tq-noquiero"></textarea></label>
+ <label><span>personajes («nombre: quién es y cómo se le reconoce»)</span><textarea id="tq-personajes"></textarea></label>
+ <label><span>lugares («nombre: cómo es y cuándo»)</span><textarea id="tq-lugares"></textarea></label>
+ <label class="ancho"><span>guion por bloques, si lo traes («0:00-0:30 título | qué se ve | qué se oye | cámara»)</span><textarea id="tq-bloques"></textarea></label>
+ <label class="ancho"><span>notas y referencias</span><textarea id="tq-notas"></textarea></label>
+ </div><div class="aviso" style="margin-top:8px;white-space:normal">una película es una tarea larga: gasta bastante más saldo que una tarea normal.</div>`,[['enter','rodar'],['esc','cancelar']]);
+ if(r!=='enter')return;
+ const g=id=>($('tq-'+id)?.value||'').trim(),lineas=id=>g(id).split('\n').map(x=>x.trim()).filter(Boolean);
+ const tiquete={titulo:g('titulo'),duracion:g('duracion'),logline:g('logline'),tono:g('tono'),universo:g('universo'),estilo:g('estilo'),formato:g('formato'),modo:g('modo'),
+  sagrado:lineas('sagrado'),noquiero:lineas('noquiero'),personajes:cineFichas(g('personajes'),'personajes'),lugares:cineFichas(g('lugares'),'lugares'),bloques:cineFichas(g('bloques'),'bloques'),notas:g('notas')};
+ if(!tiquete.titulo&&!tiquete.logline)return toast('pon al menos un título o la idea',6000);
+ toast('preparando el rodaje…',60000);
+ try{const d=await api('POST','/api/cine/nueva',{tiquete});await cargarProyectos().catch(()=>{});await refrescar(true).catch(()=>{});toast('película en marcha',4000);abrir(d.id)}catch(x){toast('⚠ '+x.message,12000)}
+}
+/* ----- el estudio: la película en pantalla, su guion, capítulos, miniaturas y títulos ----- */
+function cineAbrir(clave,archivo,titulo){if(!clave)return;CN.ver={clave,ruta:archivo||null,titulo:titulo||''};CN.o=null;CN.ficha=null;CN.t=0;CN.modo='ver';CN.pes='guion';CN.titulos=[];CN.titulo=titulo||'';CN.dibujado='';S.vista='cine';ruta('');show()}
+function cineCerrar(){CN.ver=null;CN.dibujado='';S.vista='sesion';S.act=null;S.t=null;if(S.sec!=='cine')cambiaSec('cine');show()}
+async function renderEstudio(){
+ const c=$('cinc'),ver=CN.ver,clave=CN.dibujado;
+ c.innerHTML=`<h1>C I N E</h1><div class="sub">abriendo ${esc(ver.titulo||'la película')}…</div>`;
+ try{CN.o=await api('GET','/api/cine/'+ver.clave)}catch(x){c.innerHTML=`<h1>C I N E</h1><div class="aviso">⚠ ${esc(x.message)}</div><div class="acc"><button id="k-volver">[ volver a la sala ]</button></div>`;$('k-volver').onclick=cineCerrar;return}
+ if(!corigen())await cargarModulos().catch(()=>{});
+ if(CN.dibujado!==clave)return;
+ const o=CN.o,ps=o.peliculas||[],p=ps.find(x=>x.ruta===ver.ruta)||ps[0]||null,org=corigen();
+ if(p&&!ver.ruta){ver.ruta=p.ruta;CN.dibujado=`ver:${ver.clave}:${ver.ruta}:${CN.modo}`}
+ if(p&&!CN.titulo)CN.titulo=p.titulo;
+ const vivo=CN.dibujado;   // lo que hay en pantalla: si cambia, lo pendiente de esta película ya no pinta
+ const rev=CN.modo==='revisar';
+ c.innerHTML=`<h1>C I N E</h1><div class="sub">${esc(p?p.titulo:ver.titulo||'película')} <span class="dim">· ${ver.clave[0]==='t'?'rama de la tarea #'+ver.clave.slice(1):'filmoteca'}</span></div>
+ <div class="acc"><button id="k-volver">[ ← sala ]</button>${ver.clave[0]==='t'?`<button id="k-chat">[ hablar con el agente ]</button>`:''}${ps.length>1?`<select id="k-cual">${ps.map(x=>`<option value="${esc(x.ruta)}"${p&&x.ruta===p.ruta?' selected':''}>${esc(x.titulo)} · ${esc(x.ruta)}</option>`).join('')}</select>`:''}
+ ${p?`<button id="k-ver"${rev?'':' class="pri"'}>[ ▶ ver ]</button><button id="k-rev"${rev?' class="pri"':''}${p.prueba?'':' disabled title="esta película no trae modo de revisión"'}>[ ◧ revisar por tiempos ]</button>`:''}</div>
+ <div class="est"><div>
+ ${p&&org?`<div class="pant${p.formato==='9:16'?' vert':''}"><iframe id="kframe" title="${esc(p.titulo)}" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-pointer-lock" src="${esc(cineUrl(org,ver.clave,p.ruta,rev?CN.t:null))}"></iframe></div>`
+   :`<div class="pant" style="display:grid;place-items:center"><div class="dim" style="padding:2ch;text-align:center">${p?'el servidor de contenido no está listo: recarga la ventana.':'todavía no hay ninguna película construida en esta rama.<br>cuando el agente la deje en dist/, aparece aquí.'}</div></div>`}
+ ${p?`<div class="trans">${rev?`<span id="k-t">${cineTiempo(CN.t)}</span><input type="range" id="k-barra" min="0" max="100" step="0.1" value="${CN.t}"><span id="k-dur" class="dim">…</span><button id="k-foto" class="pri">[ ◎ sacar miniatura de este fotograma ]</button>`:'<span class="dim">espacio: pausa · ← →: 5 s. para parar en un segundo exacto y sacar miniaturas, «revisar por tiempos».</span>'}</div>
+ <div class="caps" id="k-caps"></div>`:''}
+ </div><div class="lat"><div class="pes">${[['guion','guion'],['minis','miniaturas'],['titulos','títulos'],['ficha','ficha']].map(([k,t])=>`<button data-pes="${k}"${CN.pes===k?' class="on"':''}>${t}</button>`).join('')}</div><div id="k-lat"></div></div></div>`;
+ $('k-volver').onclick=cineCerrar;
+ if($('k-chat'))$('k-chat').onclick=()=>abrir(+ver.clave.slice(1));
+ if($('k-cual'))$('k-cual').onchange=ev=>{ver.ruta=ev.target.value;CN.ficha=null;CN.t=0;CN.dibujado='';show()};
+ if($('k-ver'))$('k-ver').onclick=()=>{CN.modo='ver';CN.dibujado='';show()};
+ if($('k-rev'))$('k-rev').onclick=()=>{CN.modo='revisar';CN.dibujado='';show()};
+ $$('#cinc [data-pes]').forEach(b=>b.onclick=()=>{CN.pes=b.dataset.pes;$$('#cinc [data-pes]').forEach(x=>x.classList.toggle('on',x===b));renderLateral(p)});
+ renderLateral(p);
+ const f=$('kframe');
+ if(f)f.addEventListener('load',async()=>{
+  for(let i=0;i<40&&CN.dibujado===vivo;i++){   // la película tarda en precalentar: se le pregunta hasta que contesta
+   try{const d=await cinePedir('ficha',null,3000);if(d.dur>0||d.capitulos.length){CN.ficha=d;break}}catch(x){}
+   await sleep(1500)}
+  if(CN.dibujado!==vivo||!CN.ficha)return;
+  const fi=CN.ficha;
+  if($('k-barra')){$('k-barra').max=fi.dur||100;$('k-dur').textContent=cineTiempo(fi.dur)}
+  $('k-caps').innerHTML=(fi.capitulos||[]).map(([t,n])=>`<button data-kc="${t}"${rev?'':' disabled'}>${cineTiempo(t)} ${esc(n)}</button>`).join('');
+  $$('#k-caps [data-kc]').forEach(b=>b.onclick=()=>cineSaltar(+b.dataset.kc));
+  if(CN.pes==='ficha')renderLateral(p);
+ });
+ if($('k-barra')){let cola=null;$('k-barra').oninput=ev=>{const t=+ev.target.value;$('k-t').textContent=cineTiempo(t);clearTimeout(cola);cola=setTimeout(()=>cineSaltar(t,true),120)}}
+ if($('k-foto'))$('k-foto').onclick=()=>cineMiniatura(p);
+}
+async function cineSaltar(t,deBarra){CN.t=t;if(!deBarra&&$('k-barra'))$('k-barra').value=t;if($('k-t'))$('k-t').textContent=cineTiempo(t);try{await cinePedir('saltar',{t})}catch(x){toast('⚠ '+x.message,6000)}}
+function renderLateral(p){
+ const el=$('k-lat'),o=CN.o||{},ver=CN.ver;if(!el)return;
+ if(CN.pes==='guion'){const g=(o.guiones||[]);el.innerHTML=g.length?g.map(x=>`<div class="dim">${esc(x.ruta)}</div><div class="gui">${md(x.texto)}</div>`).join('<hr style="border-color:#4a261b">'):'<div class="dim">sin GUION.md en esta carpeta. el agente lo escribe antes de programar: tabla de tiempos, escenas, diálogos y sonido.</div>'}
+ else if(CN.pes==='ficha'){const f=CN.ficha;el.innerHTML=p?`<div class="gui"><b>${esc(p.titulo)}</b>\n${esc(p.descripcion||'')}\n\n<span class="dim">archivo</span>  ${esc(p.ruta)}\n<span class="dim">formato</span>  ${p.formato}\n<span class="dim">peso</span>     ${(p.bytes/1048576).toFixed(2)} MB\n<span class="dim">duración</span> ${f?cineTiempo(f.dur):'…'}\n<span class="dim">lienzo</span>   ${f?f.ancho+'×'+f.alto:'…'}\n<span class="dim">capítulos</span> ${f?(f.capitulos||[]).length:'…'}</div>`:'<div class="dim">sin película todavía.</div>'}
+ else if(CN.pes==='titulos'){el.innerHTML=`<div class="dim">propuestas de título con un modelo barato. una llamada corta: gasta muy poco, pero gasta.</div>
+  <textarea id="k-idea" style="min-height:6em;margin-top:6px" placeholder="de qué va la película">${esc(CN.idea!=null?CN.idea:(p?.descripcion||''))}</textarea>
+  <div class="acc"><button id="k-pedir" class="pri">[ proponer títulos ]</button></div>
+  <div class="tits">${CN.titulos.map((t,i)=>`<button data-kti="${i}">${esc(t)}</button>`).join('')||''}</div>${CN.titulos.length?'<div class="dim">pulsa uno para usarlo en las miniaturas y copiarlo.</div>':''}`;
+  $('k-idea').oninput=ev=>{CN.idea=ev.target.value};
+  $('k-pedir').onclick=async()=>{const b=$('k-pedir');b.disabled=true;b.textContent='pensando títulos…';try{CN.titulos=(await api('POST','/api/cine/titulos',{idea:$('k-idea').value})).titulos}catch(x){toast('⚠ '+x.message,10000)}renderLateral(p)};
+  $$('#k-lat [data-kti]').forEach(b=>b.onclick=()=>{CN.titulo=CN.titulos[+b.dataset.kti];try{navigator.clipboard.writeText(CN.titulo)}catch(x){}toast('título para las miniaturas: '+CN.titulo,5000)})}
+ else{const ms=o.miniaturas||[];el.innerHTML=`<div class="dim">${CN.modo==='revisar'?'para la película en el fotograma que quieras y pulsa «sacar miniatura».':'entra en «revisar por tiempos» para parar en un fotograma y sacar miniaturas.'}</div>
+  <label style="display:grid;gap:2px;margin:6px 0"><span class="dim">título sobre la imagen</span><input type="text" id="k-tit" value="${esc(CN.titulo)}"></label>
+  <div class="acc">${[['tinta','tinta'],['almagre','almagre'],['limpia','sin texto']].map(([k,t])=>`<button data-ke="${k}"${CN.estilo===k?' class="pri"':''}>${t}</button>`).join('')}</div>
+  <div class="minis" style="margin-top:8px">${ms.map(m=>`<a href="/api/cine/${ver.clave}/miniatura/${esc(m.archivo)}" download="${esc(m.archivo)}" title="descargar"><img src="/api/cine/${ver.clave}/miniatura/${esc(m.archivo)}" alt=""><span>${esc(m.archivo)}</span></a>`).join('')||'<div class="dim">todavía no hay ninguna.</div>'}</div>`;
+  $('k-tit').oninput=ev=>{CN.titulo=ev.target.value};
+  $$('#k-lat [data-ke]').forEach(b=>b.onclick=()=>{CN.estilo=b.dataset.ke;renderLateral(p)})}
+}
+/* Compone la miniatura: el fotograma a 1280×720 (o 720×1280), con el título encima según el estilo. */
+function cineComponer(img,titulo,estilo,vertical){
+ const W=vertical?720:1280,H=vertical?1280:720,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+ const [sx,sy,sw,sh]=cineEncaje(img.naturalWidth,img.naturalHeight,W,H);g.drawImage(img,sx,sy,sw,sh,0,0,W,H);
+ const lineas=cineLineas(titulo,vertical?12:18);
+ if(estilo==='limpia'||!lineas.length)return cv.toDataURL('image/jpeg',.9);
+ const fs=Math.round((vertical?W*.14:H*.15)*(lineas.length>2?.8:1)),alto=fs*1.08;
+ if(estilo==='tinta'){
+  const gr=g.createLinearGradient(0,H*.42,0,H);gr.addColorStop(0,'rgba(6,3,2,0)');gr.addColorStop(.55,'rgba(6,3,2,.72)');gr.addColorStop(1,'rgba(6,3,2,.94)');g.fillStyle=gr;g.fillRect(0,H*.42,W,H*.58);
+  g.font=`700 ${fs}px Georgia,"Times New Roman",serif`;g.textBaseline='alphabetic';g.fillStyle='#fff4ea';g.shadowColor='rgba(0,0,0,.85)';g.shadowBlur=fs*.18;
+  lineas.forEach((l,i)=>g.fillText(l,W*.055,H-W*.055-(lineas.length-1-i)*alto));
+  g.shadowBlur=0;g.fillStyle='#ff7a59';g.fillRect(W*.055,H-W*.055-lineas.length*alto-fs*.05,fs*1.6,Math.max(4,fs*.07));
+ }else{   /* almagre: una banda roja a la izquierda con el título dentro */
+  const ancho=vertical?W:W*.44;g.fillStyle='rgba(196,58,32,.93)';if(vertical)g.fillRect(0,H*.66,W,H*.34);else g.fillRect(0,0,ancho,H);
+  g.fillStyle='rgba(20,6,3,.9)';if(vertical)g.fillRect(0,H*.66-6,W,6);else g.fillRect(ancho,0,6,H);
+  g.font=`700 ${fs}px "Arial Narrow",Impact,"Helvetica Neue",sans-serif`;g.fillStyle='#fff4ea';g.textBaseline='alphabetic';
+  const y0=vertical?H*.66+alto*1.15:H/2-(lineas.length-1)*alto/2+fs*.35;
+  lineas.forEach((l,i)=>g.fillText(l.toUpperCase(),W*.045,y0+i*alto,(vertical?W:ancho)-W*.07));
+ }
+ return cv.toDataURL('image/jpeg',.9);
+}
+async function cineMiniatura(p){
+ const b=$('k-foto');b.disabled=true;
+ try{
+  const d=await cinePedir('fotograma',{t:CN.t},30000),img=new Image();
+  await new Promise((ok,ko)=>{img.onload=ok;img.onerror=()=>ko(new Error('no pude leer el fotograma'));img.src=d.imagen});
+  const imagen=cineComponer(img,CN.titulo,CN.estilo,p.formato==='9:16');
+  CN.o.miniaturas=(await api('POST',`/api/cine/${CN.ver.clave}/miniatura`,{nombre:p.nombre,imagen})).miniaturas;
+  CN.pes='minis';$$('#cinc [data-pes]').forEach(x=>x.classList.toggle('on',x.dataset.pes==='minis'));renderLateral(p);toast('miniatura guardada (está también en la filmoteca)',5000);
+ }catch(x){toast('⚠ '+x.message,10000)}
+ b.disabled=false;
+}
+/* ----- el fondo de la sala: papel oscuro, aguadas de tinta, un sol de almagre y el borde de un rollo ----- */
+const KF={activo:false,raf:0,ult:0,t0:0,W:0,H:0,manchas:[],trazo:null,sem:1};
+function kfAzar(){KF.sem=(KF.sem*16807)%2147483647;return KF.sem/2147483647}
+function kfMancha(nueva){return {x:kfAzar(),y:.12+kfAzar()*.8,r:.1+kfAzar()*.2,vida:nueva?0:kfAzar(),dur:16+kfAzar()*14,tono:kfAzar()}}
+function dibujarCine(now){
+ if(!KF.activo)return;KF.raf=requestAnimationFrame(dibujarCine);
+ if(now-KF.ult<(RM?1000:42))return;KF.ult=now;
+ const cv=$('kcv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
+ if(KF.W!==W||KF.H!==H){KF.W=W;KF.H=H;cv.width=W*d;cv.height=H*d;if(!KF.manchas.length)for(let i=0;i<7;i++)KF.manchas.push(kfMancha(false))}
+ const g=cv.getContext('2d'),t=(now-KF.t0)/1000,dt=RM?0:.042;g.setTransform(d,0,0,d,0,0);
+ /* papel oscuro y cálido, con viñeta */
+ const base=g.createRadialGradient(W*.5,H*.45,0,W*.5,H*.5,Math.max(W,H)*.75);base.addColorStop(0,'#1a0d09');base.addColorStop(1,'#060303');g.fillStyle=base;g.fillRect(0,0,W,H);
+ /* el sol de almagre, que respira */
+ const sx=W*.78,sy=H*.66,sr=Math.min(W,H)*(.2+.012*Math.sin(t*.4));
+ const sol=g.createRadialGradient(sx,sy,sr*.2,sx,sy,sr*1.9);sol.addColorStop(0,'rgba(214,72,40,.5)');sol.addColorStop(.5,'rgba(196,58,32,.2)');sol.addColorStop(1,'rgba(196,58,32,0)');g.fillStyle=sol;g.fillRect(0,0,W,H);
+ g.fillStyle='rgba(205,64,36,.34)';g.beginPath();g.arc(sx,sy,sr,0,Math.PI*2);g.fill();
+ /* aguadas: manchas de tinta clara que se abren y se secan */
+ for(const m of KF.manchas){m.vida+=dt/m.dur;if(m.vida>=1)Object.assign(m,kfMancha(true));
+  const k=Math.sin(Math.PI*m.vida),r=Math.min(W,H)*m.r*(.35+.65*Math.sqrt(m.vida)),x=m.x*W,y=m.y*H,cal=m.tono>.72;
+  for(let j=0;j<3;j++){const ox=Math.cos(j*2.1+m.tono*6)*r*.22,oy=Math.sin(j*2.1+m.tono*6)*r*.18;
+   const gr=g.createRadialGradient(x+ox,y+oy,r*.08,x+ox,y+oy,r);gr.addColorStop(0,cal?`rgba(255,150,110,${.06*k})`:`rgba(255,226,200,${.05*k})`);gr.addColorStop(.72,cal?`rgba(230,110,70,${.035*k})`:`rgba(230,200,180,${.03*k})`);gr.addColorStop(1,'rgba(0,0,0,0)');
+   g.fillStyle=gr;g.fillRect(x+ox-r,y+oy-r,r*2,r*2)}}
+ /* una pincelada que cruza de vez en cuando */
+ if(!KF.trazo&&kfAzar()<(RM?0:.012))KF.trazo={y:.15+kfAzar()*.6,v:0,alto:.012+kfAzar()*.03,inv:kfAzar()<.5};
+ if(KF.trazo){const z=KF.trazo;z.v+=dt/5;const av=Math.min(1,z.v*2.2),al=z.v<.55?1:Math.max(0,1-(z.v-.55)/.45);
+  g.fillStyle=`rgba(255,232,214,${.075*al})`;const n=90;
+  for(let i=0;i<n*av;i++){const u=i/n,x=(z.inv?1-u:u)*W,gro=H*z.alto*(.55+.45*Math.sin(u*9+z.y*40))*(1-Math.pow(u,6));g.fillRect(x,z.y*H+Math.sin(u*5+z.y*20)*H*.02-gro/2,W/n+1,gro)}
+  if(z.v>=1)KF.trazo=null}
+ /* los bordes del rollo: perforaciones que bajan */
+ const pw=Math.max(18,Math.min(34,W*.022)),paso=pw*1.55,desp=(t*22)%paso;
+ g.fillStyle='rgba(8,4,3,.9)';g.fillRect(0,0,pw*1.5,H);g.fillRect(W-pw*1.5,0,pw*1.5,H);
+ g.fillStyle='rgba(255,122,89,.16)';
+ for(let y=-paso+desp;y<H+paso;y+=paso){for(const x of [pw*.25,W-pw*1.25]){const w=pw,h=pw*.7,r=pw*.16;g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.fill()}}
+ g.fillStyle='rgba(255,122,89,.09)';g.fillRect(pw*1.5,0,1,H);g.fillRect(W-pw*1.5-1,0,1,H);
+ /* parpadeo de proyector y alguna raya */
+ if(!RM){g.fillStyle=`rgba(255,240,225,${.006+.006*Math.sin(t*37)})`;g.fillRect(0,0,W,H);
+  if(Math.sin(t*1.7)>.985){g.fillStyle='rgba(255,240,225,.05)';g.fillRect(W*(.2+.6*Math.abs(Math.sin(t*3.3))),0,1,H)}}
+ /* cola de arranque: 3, 2, 1 */
+ if(t<2.4&&!RM){const q=3-Math.floor(t/.8),f=(t%.8)/.8,R=Math.min(W,H)*.16;g.strokeStyle=`rgba(255,217,194,${.5*(1-f)})`;g.lineWidth=2;
+  g.beginPath();g.arc(W/2,H/2,R,0,Math.PI*2);g.stroke();g.beginPath();g.moveTo(W/2,H/2);g.arc(W/2,H/2,R,-Math.PI/2,-Math.PI/2+f*Math.PI*2);g.closePath();g.fillStyle=`rgba(255,122,89,${.1*(1-f)})`;g.fill();
+  g.fillStyle=`rgba(255,217,194,${.7*(1-f)})`;g.font=`600 ${R*1.1}px Georgia,serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(String(q),W/2,H/2+R*.06);g.textAlign='left'}
+ /* código de tiempo */
+ const fr=Math.floor(t*24),tc=`${String(Math.floor(t/3600)).padStart(2,'0')}:${String(Math.floor(t/60)%60).padStart(2,'0')}:${String(Math.floor(t)%60).padStart(2,'0')}:${String(fr%24).padStart(2,'0')}`;
+ g.fillStyle='rgba(255,217,194,.22)';g.font=`12px ${FUENTE}`;g.textBaseline='alphabetic';g.fillText(`ROLLO 01 · ${tc}`,pw*1.5+12,H-12);
+}
+function cineFondo(on){
+ const cv=$('kcv');cv.classList.toggle('on',on);
+ if(on&&!KF.activo){KF.activo=true;KF.ult=0;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;KF.raf=requestAnimationFrame(dibujarCine)}
+ else if(!on&&KF.activo){KF.activo=false;cancelAnimationFrame(KF.raf)}
+}
+
 /* ---------- ajustes ---------- */
 /*ajustes:ini*/
 /* Cuánto hace de un momento dado (segundos desde 1970), dicho en corto. */
@@ -1805,6 +2075,7 @@ async function reiniciarWeave(){
 /* ---------- prompt ---------- */
 const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
 async function enviar(v){
+ if(S.sec==='cine'&&!S.act&&!v.startsWith('/'))return cineTiquete({logline:v});   // en la sala, una frase abre el tiquete
  if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
  const tt=S.vista==='sesion'?S.t:null;
  try{
