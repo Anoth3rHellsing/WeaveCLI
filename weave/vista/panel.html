@@ -1092,9 +1092,9 @@ function parsearEscalar(v){
 const PIDE_ESCALAR=/\b(escal\w*|p[aá]sa\w*|cambi\w*|usa|sube\w*)\b[^.?!\n]{0,40}?\b(opus|sonnet|haiku|fable|deepseek|flash|v4)\b/i;
 
 /* ---------- módulos: pestañas que programan los agentes ---------- */
-/* Cada módulo vive en un iframe de OTRO origen (el puerto siguiente): no ve el panel ni la API.
-   Lo que pide por window.weave llega aquí por postMessage y se decide aquí: solo lectura de la
-   API, sus datos y SU backend (que el servidor solo corre si el usuario lo aprobó). */
+/* Cada módulo vive en un iframe de OTRO origen (un puerto solo para él): no ve el panel, ni la API,
+   ni a los demás módulos. Lo que pide por window.weave llega aquí por postMessage y se decide aquí:
+   solo lectura de la API, sus datos y SU backend (que el servidor solo corre si el usuario lo aprobó). */
 const MOD={est:null,act:null,previas:[],frames:new Map(),cons:new Map(),firmas:{},verCons:true,avisados:new Set(),tabs:''};
 /*ocultos:ini*/
 const OCULTOS=(()=>{try{const v=JSON.parse(localStorage.getItem('weave-mod-ocultos')||'[]');return new Set(Array.isArray(v)?v.filter(x=>typeof x==='string'):[])}catch(e){return new Set()}})();
@@ -1102,7 +1102,41 @@ function guardarOcultos(){try{localStorage.setItem('weave-mod-ocultos',JSON.stri
 /* un módulo oculto sigue en la barra mientras está abierto, para no perder la pestaña bajo los pies */
 const visibleEnBarra=(m,act)=>!OCULTOS.has(m.id)||act==='m:'+m.id;
 /*ocultos:fin*/
-const corigen=()=>MOD.est&&MOD.est.puerto_contenido?`${location.protocol}//${location.hostname}:${MOD.est.puerto_contenido}`:null;
+/* ---------- contenido: un origen por ámbito ----------
+   Lo que no es de Weave se sirve aparte, y cada ÁMBITO en su propio puerto (otro puerto es otro origen):
+   «m/<id>» un módulo, «mt/<tarea>/<id>» su vista previa en una rama, «v/p3» o «v/t5» la web de un proyecto
+   o de una rama. Así la página de un ámbito no puede leer los archivos de otro ni tocar el iframe de al
+   lado. El panel pregunta el puerto antes de crear el iframe, apunta en él su origen (data-org) y solo
+   escucha a cada marco desde ese origen. Mientras un marco sigue abierto, el latido renueva su puerto:
+   el servidor cierra los que nadie pide. */
+/*contenido:ini*/
+/* «m:gasto» → «m/gasto»; «mt:7:gasto» → «mt/7/gasto» (el ámbito es también el principio de la ruta) */
+function ambitoDeKey(k){const p=String(k||'').split(':');return p[0]==='mt'?`mt/${+p[1]}/${p[2]}`:`m/${p[1]}`}
+function origenDePuerto(loc,puerto){return `${loc.protocol}//${loc.hostname}:${puerto}`}
+/* ¿Ese mensaje viene del marco, y desde el origen que el panel le dio? Un marco que se fue a otra
+   dirección ya no habla en nombre de su módulo. */
+function esDelMarco(f,e){return !!(f&&f.dataset.org&&e.source===f.contentWindow&&e.origin===f.dataset.org)}
+/* Lo que hay que renovar: [ámbito, origen que usa el marco] de cada iframe abierto. */
+function ambitosEnUso(frames,visor,cine){
+ const m=new Map();for(const [k,f] of frames)if(f.dataset.org)m.set(ambitoDeKey(k),f.dataset.org);
+ for(const f of [visor,cine])if(f&&f.dataset.org&&f.dataset.ambito)m.set(f.dataset.ambito,f.dataset.org);
+ return [...m]}
+/*contenido:fin*/
+const hayContenido=()=>!!(MOD.est&&MOD.est.contenido);
+async function origenDe(ambito){
+ const p=(await api('POST','/api/contenido/puertos',{ambitos:[ambito]})).puertos[ambito];
+ if(!p)throw new Error('no queda ningún puerto libre para servir '+ambito+': cierra pestañas de módulos o del visor');
+ return origenDePuerto(location,p)}
+/* Renueva los puertos de lo que está abierto. Si a alguno le tocó otro puerto (el suyo lo cogió otro
+   programa mientras estaba cerrado), ese marco se vuelve a cargar en su origen nuevo. */
+async function latidoContenido(){
+ const uso=ambitosEnUso(MOD.frames,$('vframe'),$('kframe'));if(!uso.length)return;
+ const r=await api('POST','/api/contenido/puertos',{ambitos:uso.map(x=>x[0])});
+ const cambiados=new Set(uso.filter(([a,o])=>r.puertos[a]&&origenDePuerto(location,r.puertos[a])!==o).map(x=>x[0]));if(!cambiados.size)return;
+ for(const k of MOD.frames.keys())if(cambiados.has(ambitoDeKey(k)))recargarFrame(k,'cambió de puerto: recargado');
+ if($('vframe')&&cambiados.has($('vframe').dataset.ambito))recargarVisor();
+ if($('kframe')&&cambiados.has($('kframe').dataset.ambito)){CN.dibujado='';renderCine()}
+}
 const esDeModulos=t=>!!(t&&MOD.est&&MOD.est.proyecto_id&&t.proyecto_id===MOD.est.proyecto_id);
 function partesKey(k){const p=String(k||'').split(':');return p[0]==='mt'?{tid:+p[1],id:p[2]}:{tid:null,id:p[1]}}
 function modInfo(k){if(!k)return null;const {tid,id}=partesKey(k);
@@ -1143,12 +1177,17 @@ async function elegirModulos(){
  for(const m of mods){marcas.get(m.id)===false?OCULTOS.add(m.id):OCULTOS.delete(m.id)}
  guardarOcultos();renderTabs();if(S.vista==='modulos')vistaModulos();
 }
-function srcDe(k){const {tid,id}=partesKey(k),o=corigen();return o?(tid?`${o}/mt/${tid}/${id}/`:`${o}/m/${id}/`):null}
+/* Carga (o recarga) el módulo en SU origen: se pregunta el puerto cada vez, que así además se renueva. */
+async function apuntarFrame(k){
+ const f=MOD.frames.get(k);if(!f)return;
+ try{const a=ambitoDeKey(k),o=await origenDe(a);if(MOD.frames.get(k)!==f)return;f.dataset.org=o;f.src=`${o}/${a}/`}
+ catch(e){consola(k,'error','no pude abrir el módulo: '+e.message)}
+}
 function asegurarFrame(k){
- if(MOD.frames.has(k)||!corigen())return;
+ if(MOD.frames.has(k)||!hayContenido())return;
  const f=document.createElement('iframe');f.title='módulo '+partesKey(k).id;
  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads');
- f.src=srcDe(k);MOD.frames.set(k,f);$('mframes').appendChild(f);
+ MOD.frames.set(k,f);$('mframes').appendChild(f);apuntarFrame(k);
 }
 function abrirModulo(k,info){
  const {tid,id}=partesKey(k);if(!id)return;
@@ -1157,7 +1196,7 @@ function abrirModulo(k,info){
  if(tid&&!MOD.previas.some(p=>p.key===k))MOD.previas.push({key:k,tid,id,info:info||null});
  asegurarFrame(k);show();
 }
-function recargarFrame(k,motivo){const f=MOD.frames.get(k);if(!f)return;f.src=srcDe(k);if(motivo)consola(k,'sistema',motivo)}
+function recargarFrame(k,motivo){if(!MOD.frames.has(k))return;if(motivo)consola(k,'sistema',motivo);apuntarFrame(k)}
 function recargarModulo(){if(MOD.act)recargarFrame(MOD.act,'recargado a mano')}
 function cerrarPrevia(k){
  const f=MOD.frames.get(k);if(f){f.remove();MOD.frames.delete(k)}
@@ -1166,7 +1205,7 @@ function cerrarPrevia(k){
 }
 function renderModulo(){
  const k=MOD.act,m=modInfo(k),{tid,id}=partesKey(k);
- if(!corigen()){$('mbar').innerHTML='';$('mframes').innerHTML='<div class="vacio">los módulos necesitan el segundo servidor de weave (el puerto siguiente al del cliente) y está ocupado.\nlibéralo y reinicia weave.</div>';return}
+ if(!hayContenido()){$('mbar').innerHTML='';$('mframes').innerHTML='<div class="vacio">los módulos necesitan el servidor de contenido de weave y no está en marcha.\nreinicia weave.</div>';return}
  for(const [kk,f] of MOD.frames)f.classList.toggle('on',kk===k);
  const be=m&&m.backend?(m.backend_estado==='aprobado'?'<span class="okc">backend aprobado</span>':'<span class="aviso">backend sin aprobar: no corre</span>'):'';
  $('mbar').innerHTML=m?`<span class="nom">${esc(m.icono)} ${esc(m.nombre)}</span>${tid?`<span class="a">vista previa de la rama #${tid}</span>`:''}<span class="dim">${esc(m.descripcion||'')}</span>${m.error?`<span class="er">⚠ ${esc(m.error)}</span>`:''}${be}<span style="flex:1"></span>${m.backend?'<button data-mb="backend">revisar backend</button>':''}<button data-mb="r">[r] recargar</button><button data-mb="c"${MOD.verCons?' class="on"':''}>consola</button>${tid?`<button data-mb="tarea">tarea #${tid}</button><button data-mb="cerrar">cerrar</button>`:''}`
@@ -1188,10 +1227,11 @@ function renderConsola(el,k){
 }
 const PERMITIDAS=[/^\/api\/tareas$/,/^\/api\/tareas\/\d+$/,/^\/api\/tareas\/\d+\/eventos$/,/^\/api\/proyectos$/,/^\/api\/resumen$/,/^\/api\/gasto$/,/^\/api\/modelos$/];
 addEventListener('message',async e=>{
- const o=corigen();if(!o||e.origin!==o)return;const d=e.data;if(!d||d.weave!==1)return;
- let key=null;for(const [k,f] of MOD.frames)if(f.contentWindow===e.source){key=k;break}
- if(!key&&$('vframe')&&$('vframe').contentWindow===e.source)key='visor';
+ const d=e.data;if(!d||d.weave!==1)return;
+ let key=null;for(const [k,f] of MOD.frames)if(esDelMarco(f,e)){key=k;break}
+ if(!key&&esDelMarco($('vframe'),e))key='visor';
  if(!key)return;
+ const o=e.origin;   // el de ese marco y de nadie más: la respuesta solo sale hacia él
  if(d.tipo==='consola'){consola(key,String(d.nivel||'log'),String(d.texto||''));return}
  const responder=(ok,datos,error)=>{try{e.source.postMessage({weave:1,id:d.id,ok,datos,error},o)}catch(x){}};
  if(key==='visor')return responder(false,null,'window.weave solo funciona en los módulos');
@@ -1330,18 +1370,28 @@ $('vbar').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
  else if(b.dataset.va==='r')recargarVisor();
  else if(b.dataset.va==='auto'){V.auto=!V.auto;V.firma='';guardarV();renderVisorBarra()}
  else if(b.dataset.va==='cap')capturaVisor();
- else if(b.dataset.va==='ext'){const u=urlVisor();if(u)window.open(u,'_blank')}});
+ else if(b.dataset.va==='ext'){const f=$('vframe');if(f&&f.dataset.org&&f.src)window.open(f.src,'_blank')}});
 $('vbar').addEventListener('change',e=>{if(e.target.id==='vo'){V.origen=e.target.value;guardarV();cargarVisor()}});
 $('vbar').addEventListener('keydown',e=>{if(e.target.id==='vr'&&e.key==='Enter'){V.ruta=e.target.value.trim();guardarV();cargarVisor();e.target.blur()}});
-function urlVisor(){const o=corigen();return o&&V.origen?`${o}/v/${V.origen}/${V.ruta.replace(/^\/+/,'').split('/').map(encodeURIComponent).join('/')}`:null}
-function cargarVisor(){
- const u=urlVisor(),sc=$('vescena');
- if(!u){sc.innerHTML=`<div class="vacio">${corigen()?'elige un proyecto o la rama de una tarea, y la ruta del html.':'el visor necesita el segundo servidor de weave (el puerto siguiente al del cliente) y está ocupado.'}</div>`;return}
+/* La web elegida, en el origen de SU proyecto (o de su rama): {o: origen, a: ámbito, u: dirección}. */
+async function urlVisor(){
+ if(!hayContenido()||!V.origen)return null;
+ const a='v/'+V.origen,o=await origenDe(a);
+ return {o,a,u:`${o}/${a}/${V.ruta.replace(/^\/+/,'').split('/').map(encodeURIComponent).join('/')}`}}
+/* Pone la web en el marco. Si mientras se preguntaba el puerto se eligió otra, gana la última. */
+async function ponerVisor(){
+ const n=V.n=(V.n||0)+1,x=await urlVisor(),f=$('vframe');
+ if(!x||!f||n!==V.n)return null;
+ f.dataset.org=x.o;f.dataset.ambito=x.a;f.src=x.u;return x}
+async function cargarVisor(){
+ const sc=$('vescena');
+ if(!hayContenido()||!V.origen){V.n=(V.n||0)+1;sc.innerHTML=`<div class="vacio">${hayContenido()?'elige un proyecto o la rama de una tarea, y la ruta del html.':'el visor necesita el servidor de contenido de weave y no está en marcha: reinicia weave.'}</div>`;return}
  if(!$('vframe'))sc.innerHTML='<div id="vmarco"><iframe id="vframe" title="web en prueba" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
- MOD.cons.set('visor',[]);consola('visor','sistema','cargando '+u.slice(corigen().length));
- $('vframe').src=u;V.firma='';ajustarVisor();retitle($('vsp'),'VISOR DE WEBS :: '+(V.ruta||'index.html'));
+ MOD.cons.set('visor',[]);V.firma='';ajustarVisor();retitle($('vsp'),'VISOR DE WEBS :: '+(V.ruta||'index.html'));
+ try{const x=await ponerVisor();if(x)consola('visor','sistema','cargando '+x.u.slice(x.o.length))}
+ catch(e){consola('visor','error','no pude abrir la web: '+e.message)}
 }
-function recargarVisor(){const f=$('vframe'),u=urlVisor();if(f&&u){consola('visor','sistema','recargada');f.src=u}}
+function recargarVisor(motivo){if(!$('vframe'))return;consola('visor','sistema',motivo||'recargada');ponerVisor().catch(e=>consola('visor','error',e.message))}
 function ajustarVisor(){
  const m=$('vmarco'),s=$('vescena');if(!m)return;const t=TAM[V.tam];
  if(!t){m.style.cssText='left:0;top:0;width:100%;height:100%;transform:none';return}
@@ -1352,7 +1402,7 @@ addEventListener('resize',ajustarVisor);
 async function vigilarVisor(){
  if(!V.origen||!$('vframe'))return;
  const r=await api('GET',`/api/visor/firma?origen=${encodeURIComponent(V.origen)}&ruta=${encodeURIComponent(V.ruta)}`);
- if(V.firma&&r.firma!==V.firma){consola('visor','sistema','cambió un archivo: recargada sola');const u=urlVisor();if(u)$('vframe').src=u}
+ if(V.firma&&r.firma!==V.firma)recargarVisor('cambió un archivo: recargada sola');
  V.firma=r.firma;
 }
 async function capturaVisor(){
@@ -1674,10 +1724,10 @@ function cineFichas(texto,tipo){
   return tipo==='lugares'?{nombre,como:resto}:{nombre,quien:resto}})}
 /*cine:fin*/
 const CN={e:null,ver:null,o:null,pes:'guion',modo:'ver',ficha:null,t:0,titulos:[],titulo:'',estilo:'tinta',pend:new Map(),n:0,dibujado:''};
-addEventListener('message',e=>{const d=e.data;if(!d||d.weave!==2||!CN.pend.has(d.id))return;const f=$('kframe');if(!f||e.source!==f.contentWindow)return;const ok=CN.pend.get(d.id);CN.pend.delete(d.id);ok(d)});
+addEventListener('message',e=>{const d=e.data;if(!d||d.weave!==2||!CN.pend.has(d.id))return;const f=$('kframe');if(!f||e.source!==f.contentWindow||e.origin!==f.dataset.org)return;const ok=CN.pend.get(d.id);CN.pend.delete(d.id);ok(d)});
 /* Una orden a la película que está en pantalla (ficha, saltar o fotograma). Contesta el puente que Weave le inyecta. */
 function cinePedir(orden,extra,ms=20000){return new Promise((ok,ko)=>{const f=$('kframe');if(!f||!f.contentWindow)return ko(new Error('no hay película en pantalla'));
- const id=++CN.n;CN.pend.set(id,d=>d.ok?ok(d):ko(new Error(d.error||'la película no contestó')));f.contentWindow.postMessage(Object.assign({weave:2,id,orden},extra||{}),'*');
+ const id=++CN.n;CN.pend.set(id,d=>d.ok?ok(d):ko(new Error(d.error||'la película no contestó')));f.contentWindow.postMessage(Object.assign({weave:2,id,orden},extra||{}),f.dataset.org||'*');
  setTimeout(()=>{if(CN.pend.has(id)){CN.pend.delete(id);ko(new Error('la película no contestó'))}},ms)})}
 async function cineCargar(){try{CN.e=await api('GET','/api/cine')}catch(e){CN.e={proyecto:null,peliculas:[],skill:false,error:e.message}}return CN.e}
 function cineSalir(){if(CN.dibujado){CN.dibujado='';const c=$('cinc');if(c)c.innerHTML=''}}   // al salir, la película deja de sonar
@@ -1687,7 +1737,7 @@ async function renderCine(){
  if(CN.ver)return renderEstudio();
  const c=$('cinc');c.innerHTML='<h1>C I N E</h1><div class="sub">abriendo la sala…</div>';
  const e=await cineCargar();if(CN.dibujado!=='sala')return;
- const obra=S.tareas.filter(t=>t.seccion==='cine'&&!cerrada(t.estado)),org=corigen(),pc=e.proyecto?'p'+e.proyecto.id:null;
+ const obra=S.tareas.filter(t=>t.seccion==='cine'&&!cerrada(t.estado)),pc=e.proyecto?'p'+e.proyecto.id:null;
  const mini=Object.fromEntries((e.miniaturas||[]).map(m=>[m.archivo.replace(/-\d{6}(-\d+)?\.(jpg|png)$/,''),m.archivo]));
  c.innerHTML=`<h1>C I N E</h1><div class="sub">claude hollywood :: películas hechas solo con código</div>
  ${e.error?`<div class="aviso">⚠ ${esc(e.error)}</div>`:''}
@@ -1703,7 +1753,7 @@ async function renderCine(){
  if($('k-ws'))$('k-ws').onclick=()=>otraVista('workshop');
  $$('#cinc [data-kt]').forEach(b=>b.onclick=()=>abrir(+b.dataset.kt));
  $$('#cinc [data-kp]').forEach(b=>b.onclick=()=>{const p=e.peliculas[+b.dataset.kp];cineAbrir(pc,p.ruta,p.titulo)});
- if(!org)cargarModulos().catch(()=>{});
+ if(!hayContenido())cargarModulos().catch(()=>{});
 }
 async function cineImportar(){
  const r=await modal('TRAER UNA PELÍCULA',`<div style="white-space:pre-wrap;margin-top:6px">la ruta de un .html que ya sea una película terminada. se copia a la filmoteca (carpeta peliculas/ del proyecto), con su commit. el original no se toca.</div>
@@ -1745,9 +1795,10 @@ async function renderEstudio(){
  const c=$('cinc'),ver=CN.ver,clave=CN.dibujado;
  c.innerHTML=`<h1>C I N E</h1><div class="sub">abriendo ${esc(ver.titulo||'la película')}…</div>`;
  try{CN.o=await api('GET','/api/cine/'+ver.clave)}catch(x){c.innerHTML=`<h1>C I N E</h1><div class="aviso">⚠ ${esc(x.message)}</div><div class="acc"><button id="k-volver">[ volver a la sala ]</button></div>`;$('k-volver').onclick=cineCerrar;return}
- if(!corigen())await cargarModulos().catch(()=>{});
+ if(!hayContenido())await cargarModulos().catch(()=>{});
+ const o=CN.o,ps=o.peliculas||[],p=ps.find(x=>x.ruta===ver.ruta)||ps[0]||null,amb='v/'+ver.clave;
+ const org=p&&hayContenido()?await origenDe(amb).catch(()=>null):null;   // la película, en el origen de su proyecto o de su rama
  if(CN.dibujado!==clave)return;
- const o=CN.o,ps=o.peliculas||[],p=ps.find(x=>x.ruta===ver.ruta)||ps[0]||null,org=corigen();
  if(p&&!ver.ruta){ver.ruta=p.ruta;CN.dibujado=`ver:${ver.clave}:${ver.ruta}:${CN.modo}`}
  if(p&&!CN.titulo)CN.titulo=p.titulo;
  const vivo=CN.dibujado;   // lo que hay en pantalla: si cambia, lo pendiente de esta película ya no pinta
@@ -1756,8 +1807,8 @@ async function renderEstudio(){
  <div class="acc"><button id="k-volver">[ ← sala ]</button>${ver.clave[0]==='t'?`<button id="k-chat">[ hablar con el agente ]</button>`:''}${ps.length>1?`<select id="k-cual">${ps.map(x=>`<option value="${esc(x.ruta)}"${p&&x.ruta===p.ruta?' selected':''}>${esc(x.titulo)} · ${esc(x.ruta)}</option>`).join('')}</select>`:''}
  ${p?`<button id="k-ver"${rev?'':' class="pri"'}>[ ▶ ver ]</button><button id="k-rev"${rev?' class="pri"':''}${p.prueba?'':' disabled title="esta película no trae modo de revisión"'}>[ ◧ revisar por tiempos ]</button>`:''}</div>
  <div class="est"><div>
- ${p&&org?`<div class="pant${p.formato==='9:16'?' vert':''}"><iframe id="kframe" title="${esc(p.titulo)}" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-pointer-lock" src="${esc(cineUrl(org,ver.clave,p.ruta,rev?CN.t:null))}"></iframe></div>`
-   :`<div class="pant" style="display:grid;place-items:center"><div class="dim" style="padding:2ch;text-align:center">${p?'el servidor de contenido no está listo: recarga la ventana.':'todavía no hay ninguna película construida en esta rama.<br>cuando el agente la deje en dist/, aparece aquí.'}</div></div>`}
+ ${p&&org?`<div class="pant${p.formato==='9:16'?' vert':''}"><iframe id="kframe" title="${esc(p.titulo)}" allow="autoplay; fullscreen" sandbox="allow-scripts allow-same-origin allow-pointer-lock" data-org="${esc(org)}" data-ambito="${esc(amb)}" src="${esc(cineUrl(org,ver.clave,p.ruta,rev?CN.t:null))}"></iframe></div>`
+   :`<div class="pant" style="display:grid;place-items:center"><div class="dim" style="padding:2ch;text-align:center">${p?'el servidor de contenido no está listo o no le queda ningún puerto libre: recarga la ventana.':'todavía no hay ninguna película construida en esta rama.<br>cuando el agente la deje en dist/, aparece aquí.'}</div></div>`}
  ${p?`<div class="trans">${rev?`<span id="k-t">${cineTiempo(CN.t)}</span><input type="range" id="k-barra" min="0" max="100" step="0.1" value="${CN.t}"><span id="k-dur" class="dim">…</span><button id="k-foto" class="pri">[ ◎ sacar miniatura de este fotograma ]</button>`:'<span class="dim">espacio: pausa · ← →: 5 s. para parar en un segundo exacto y sacar miniaturas, «revisar por tiempos».</span>'}</div>
  <div class="caps" id="k-caps"></div>`:''}
  </div><div class="lat"><div class="pes">${[['guion','guion'],['minis','miniaturas'],['titulos','títulos'],['ficha','ficha']].map(([k,t])=>`<button data-pes="${k}"${CN.pes===k?' class="on"':''}>${t}</button>`).join('')}</div><div id="k-lat"></div></div></div>`;
@@ -2165,6 +2216,7 @@ async function boot(){
  ruta('');show();await recargarTareas();  // siempre en un chat nuevo: la app no reabre la última tarea ni el último hash
  bucle();
  setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
+ setInterval(()=>latidoContenido().catch(()=>{}),30000);   // también con la ventana oculta: los iframes siguen abiertos
  mirarSalud();setInterval(()=>{if(!document.hidden)mirarSalud()},60000);$('sos').onclick=()=>otraVista('salud');
  mirarActualizacion();setTimeout(mirarActualizacion,20000);setInterval(()=>{if(!document.hidden)mirarActualizacion()},1800000);
  $('upd').onclick=actualizarWeave;

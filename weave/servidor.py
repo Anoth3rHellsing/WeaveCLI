@@ -21,6 +21,10 @@ Rutas (JSON salvo las dos primeras):
   POST /api/tareas/<id>/mensaje       {texto}
   POST /api/tareas/<id>/parar | tests | fusionar | descartar
   POST /api/paquete                   bugs y valoraciones → bugs/paquete-*.md
+  POST /api/contenido/puertos         {ambitos: [...]} → el puerto (el origen) de cada módulo o web del visor
+
+El contenido que no es de Weave (módulos y webs del visor) no sale de este puerto: cada ámbito
+tiene el suyo (weave/origenes.py, ManejadorContenido).
 """
 
 import hashlib
@@ -44,6 +48,7 @@ from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
 from weave import github as _github
 from weave import modulos as _modulos
+from weave import origenes as _origenes
 from weave import panel as _panel
 from weave import precios as _precios
 from weave import proyecto as _proyecto
@@ -189,7 +194,7 @@ class Manejador(BaseHTTPRequestHandler):
     # El propio repo de Weave: el proyecto «núcleo» de la automejora. En una copia de rescate
     # (guardian.py), el núcleo es la instalación rota que hay que reparar, no la copia.
     raiz_weave = Path(os.environ.get("WEAVE_REPARAR") or _panel.RAIZ)
-    puerto_contenido = None  # el segundo origen (módulos y visor); None si no arrancó
+    contenido = None  # los orígenes del contenido (módulos y visor), uno por ámbito; None si no arrancó
     navegador = None  # para las capturas; None: se busca Edge o Chrome
 
     def log_message(self, *_):
@@ -808,7 +813,7 @@ class Manejador(BaseHTTPRequestHandler):
         p = self._proyecto_cine(con)
         return self._json(200, {"proyecto": {"id": p["id"], "ruta": p["ruta"]} if p else None,
                                 "ruta_defecto": str(self.ruta_cine or _cine.ruta_defecto()),
-                                "skill": bool(_cine.skill_lista(self.hermes_cine)), "puerto_contenido": getattr(self, "puerto_contenido", None),
+                                "skill": bool(_cine.skill_lista(self.hermes_cine)), "contenido": self.contenido is not None,
                                 "peliculas": _cine.peliculas(p["ruta"]) if p else [],
                                 "miniaturas": _cine.miniaturas(self.modulos.datos.parent, f"p{p['id']}") if p else []})
 
@@ -905,7 +910,7 @@ class Manejador(BaseHTTPRequestHandler):
                                          for m in mods]).encode()).hexdigest()[:16]
         return {"ruta": str(self.modulos.ruta), "preparado": preparado, "proyecto_id": p["id"] if p else None,
                 "sensible": bool(p) and (Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE).exists(),
-                "puerto_contenido": self.puerto_contenido, "firma": firma, "modulos": mods}
+                "contenido": self.contenido is not None, "firma": firma, "modulos": mods}
 
     def _asegurar_modulos(self, con):
         """El proyecto de módulos, creado y dado de alta si aún no lo estaba."""
@@ -990,6 +995,19 @@ class Manejador(BaseHTTPRequestHandler):
             return self._json(500, {"error": f"{type(e).__name__}: {e}"})
         return self._json(int(codigo), obj)
 
+    # ---------- contenido: un origen por ámbito ----------
+    def api_contenido_puertos(self, con, url, datos):
+        """El puerto en el que se sirve cada ámbito pedido (m/<módulo>, mt/<tarea>/<módulo>, v/p<N>, v/t<N>).
+
+        El panel lo pregunta antes de crear un iframe y lo repite mientras lo tiene abierto: pedirlo
+        abre el puerto y lo mantiene; lo que deja de pedirse se cierra solo. `null`: no queda puerto libre."""
+        if self.contenido is None:
+            raise ErrorUsuario("El servidor de contenido no está en marcha.")
+        ambitos = datos.get("ambitos") if isinstance(datos, dict) else None
+        if not isinstance(ambitos, list) or len(ambitos) > 64:
+            raise ErrorUsuario("Falta la lista de ámbitos (64 como mucho).")
+        return self._json(200, {"puertos": {a: self.contenido.puerto(a) for a in ambitos}})
+
     # ---------- visor de webs ----------
     def api_visor_origenes(self, con, url, _):
         proyectos = [{"origen": f"p{p['id']}", "nombre": p["nombre"]} for p in _tareas.proyectos(con)
@@ -999,7 +1017,7 @@ class Manejador(BaseHTTPRequestHandler):
         tareas = [{"origen": f"t{t['id']}", "titulo": t["titulo"], "proyecto": t["proyecto"], "estado": t["estado"]}
                   for t in filas
                   if t["estado"] not in _tareas.CERRADAS and t["worktree"] and Path(t["worktree"]).is_dir()]
-        return self._json(200, {"proyectos": proyectos, "tareas": tareas, "puerto_contenido": self.puerto_contenido,
+        return self._json(200, {"proyectos": proyectos, "tareas": tareas, "contenido": self.contenido is not None,
                                 "capturas": bool(self.navegador or _visor.buscar_navegador())})
 
     def api_visor_firma(self, con, url, _):
@@ -1010,8 +1028,8 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json(200, {"firma": _modulos.firma_carpeta(carpeta), "existe": archivo is not None})
 
     def api_visor_captura(self, con, url, datos):
-        if not self.puerto_contenido:
-            raise ErrorUsuario("El visor no tiene servidor (el puerto siguiente al del cliente está ocupado).")
+        if self.contenido is None:
+            raise ErrorUsuario("El visor no tiene servidor de contenido.")
         origen, ruta = str(datos.get("origen") or ""), str(datos.get("ruta") or "").lstrip("/")
         base = _base_origen(con, origen)
         if _visor.ruta_segura(base, ruta) is None:
@@ -1019,7 +1037,11 @@ class Manejador(BaseHTTPRequestHandler):
         ancho, alto = int(datos.get("ancho") or 1280), int(datos.get("alto") or 800)
         nombre = f"{time.strftime('%Y%m%d-%H%M%S')}-{origen}-{ancho}x{alto}.png"
         salida = Path(self.dir_capturas) / nombre
-        url_pag = f"http://127.0.0.1:{self.puerto_contenido}/v/{origen}/{quote(ruta)}"
+        clave = f"{origen[0]}{int(origen[1:])}"   # «p03» y «p3» son el mismo proyecto: un solo ámbito
+        puerto = self.contenido.puerto(f"v/{clave}")
+        if puerto is None:
+            raise ErrorUsuario("No queda ningún puerto libre para servir esa web.")
+        url_pag = f"http://127.0.0.1:{puerto}/v/{clave}/{quote(ruta)}"
         _visor.capturar(url_pag, ancho, alto, salida, self.navegador)
         r = {"imagen": f"/capturas/{nombre}", "archivo": str(salida), "enviada": False}
         tid = datos.get("tarea_id")
@@ -1116,6 +1138,7 @@ RUTAS = [
     ("GET", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/datos", "api_modulo_datos"),
     ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/datos", "api_modulo_guardar"),
     ("*", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/b(/.*)?", "api_modulo_b"),
+    ("POST", r"/api/contenido/puertos", "api_contenido_puertos"),
     ("GET", r"/api/visor/origenes", "api_visor_origenes"),
     ("GET", r"/api/visor/firma", "api_visor_firma"),
     ("POST", r"/api/visor/captura", "api_visor_captura"),
@@ -1124,18 +1147,23 @@ RUTAS = [
 
 
 class ManejadorContenido(BaseHTTPRequestHandler):
-    """El segundo origen (puerto del cliente + 1): módulos y webs del visor, aislados del panel.
+    """Lo que no es de Weave (módulos y webs del visor), aislado del panel y cada cosa de las demás.
 
     Otro puerto es otro origen: lo que se sirve aquí no puede leer la API del
     panel (no hay CORS) ni mandarle POST (exigen X-Weave, que pide preflight).
     Lo que un módulo necesita lo pide por postMessage y el panel decide.
+
+    Y cada **ámbito** tiene su propio puerto (weave/origenes.py), que solo sirve
+    lo suyo: la página de un módulo o de un proyecto no puede leer los archivos
+    de otro (en su puerto no están; en el del otro, el navegador no le deja leer
+    la respuesta) ni tocar el iframe de al lado.
       GET /_weave/puente.js            el puente (consola y window.weave)
-      GET /m/<módulo>/...              un módulo fusionado
-      GET /mt/<tarea>/<módulo>/...     un módulo en la rama de una tarea (vista previa)
-      GET /v/<p3|t5>/...               una web de un proyecto o de la rama de una tarea
+      GET /m/<módulo>/...              un módulo fusionado               ámbito m/<módulo>
+      GET /mt/<tarea>/<módulo>/...     un módulo en la rama de una tarea  ámbito mt/<tarea>/<módulo>
+      GET /v/<p3|t5>/...               una web de un proyecto o una rama  ámbito v/<p3|t5>
     """
 
-    server_version = "Weave-contenido/0.1"
+    server_version = "Weave-contenido/0.2"
     ruta_db = _registro.RUTA_DB
     modulos = _modulos.Modulos()
     puerto_principal = 8765
@@ -1151,8 +1179,24 @@ class ManejadorContenido(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         p = self.puerto_principal
         self.send_header("Content-Security-Policy", f"frame-ancestors http://127.0.0.1:{p} http://localhost:{p}")
+        # Otro origen tampoco puede incrustarlo como <script>, <img> o hoja de estilo para sacarle el contenido.
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if self._toca_vaciar():
+            self.send_header("Clear-Site-Data", '"storage"')
         self.end_headers()
         self.wfile.write(datos)
+
+    def _toca_vaciar(self):
+        """Este puerto acaba de cambiar de dueño: lo que el navegador guardó en este origen
+        (localStorage, IndexedDB…) era de otro ámbito. Se manda una vez, a la carga del iframe
+        (o a un navegador viejo que no dice qué está cargando)."""
+        srv = self.server
+        if not getattr(srv, "limpiar", False) or self.headers.get("Sec-Fetch-Dest", "iframe") != "iframe":
+            return False
+        srv.limpiar = False
+        if srv.al_limpiar:
+            srv.al_limpiar()
+        return True
 
     def _no(self, codigo, texto):
         self._enviar(codigo, texto.encode("utf-8"), "text/plain; charset=utf-8")
@@ -1161,14 +1205,16 @@ class ManejadorContenido(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         if host not in ("127.0.0.1", "localhost", "::1"):
             return self._no(403, "Host no permitido.")
+        ambito = getattr(self.server, "ambito", None)
+        self.server.usado = time.monotonic()   # mientras sirve, el puerto sigue abierto
         ruta = unquote(urlparse(self.path).path)
         if ruta == "/_weave/puente.js":
             return self._enviar(200, _visor.PUENTE.encode("utf-8"), "text/javascript; charset=utf-8")
         m = (re.fullmatch(r"/m/([a-z0-9][a-z0-9-]{0,39})(/.*)?", ruta)
              or re.fullmatch(r"/mt/(\d+)/([a-z0-9][a-z0-9-]{0,39})(/.*)?", ruta)
              or re.fullmatch(r"/v/([pt]\d+)(/.*)?", ruta))
-        if not m:
-            return self._no(404, "No encontrado.")
+        if not m or not ambito or not _origenes.contiene(ambito, ruta):
+            return self._no(404, "No encontrado.")   # también lo de otro ámbito: aquí no existe
         if m.groups()[-1] is None:  # sin barra final, las rutas relativas de la página saldrían mal
             self.send_response(301)
             self.send_header("Location", ruta + "/")
@@ -1215,17 +1261,42 @@ class Servidor(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
-def enlazar(puerto, esperar=0, manejador=None):
+class ServidorContenido(Servidor):
+    """El puerto de un ámbito (weave/origenes.py): su manejador solo sirve las rutas de ese ámbito."""
+
+    ambito = None       # «m/<id>», «mt/<tarea>/<id>», «v/p<N>» o «v/t<N>»
+    usado = 0.0         # reloj monótono de la última petición o renovación: sin uso, se cierra
+    limpiar = False     # el puerto cambió de dueño: hay que vaciar lo que el navegador guardó en este origen
+    al_limpiar = None
+
+    def cerrar(self):
+        self.shutdown()
+        self.server_close()
+
+
+def enlazar(puerto, esperar=0, manejador=None, clase=Servidor):
     """El servidor en ese puerto, reintentando hasta `esperar` segundos (un reinicio: el
     cliente viejo aún lo está soltando). None si sigue ocupado."""
     fin = time.monotonic() + max(0, esperar)
     while True:
         try:
-            return Servidor(("127.0.0.1", puerto), manejador or Manejador)
+            return clase(("127.0.0.1", puerto), manejador or Manejador)
         except OSError:
             if time.monotonic() >= fin:
                 return None
             time.sleep(0.5)
+
+
+def abrir_contenido(manejador=ManejadorContenido):
+    """Lo que `origenes.Origenes` usa para poner a escuchar el puerto de un ámbito (solo en 127.0.0.1)."""
+    def abrir(puerto, ambito, esperar=0):
+        srv = enlazar(puerto, esperar, manejador, ServidorContenido)
+        if srv is None:
+            return None
+        srv.ambito = ambito
+        threading.Thread(target=srv.serve_forever, daemon=True, name=f"weave-contenido-{ambito}").start()
+        return srv
+    return abrir
 
 
 def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
@@ -1241,15 +1312,13 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         _registro.ancla(Manejador.ruta_db)
     except Exception as e:
         print(f"Aviso: no pude dejar abierta la base ({e}).")
-    contenido = enlazar(puerto + 1, min(esperar, 10), ManejadorContenido)  # módulos y visor, en otro origen
-    if contenido is None:
-        print(f"Aviso: el puerto {puerto + 1} está ocupado; los módulos y el visor de webs no estarán.")
-    if contenido:
-        ManejadorContenido.puerto_principal = puerto
-        ManejadorContenido.modulos = Manejador.modulos
-        ManejadorContenido.ruta_db = Manejador.ruta_db
-        Manejador.puerto_contenido = puerto + 1
-        threading.Thread(target=contenido.serve_forever, daemon=True, name="weave-contenido").start()
+    # Módulos y visor: cada ámbito en su puerto (su origen), del puerto + 1 en adelante. Se abren al pedirlos.
+    ManejadorContenido.puerto_principal = puerto
+    ManejadorContenido.modulos = Manejador.modulos
+    ManejadorContenido.ruta_db = Manejador.ruta_db
+    contenido = Manejador.contenido = _origenes.Origenes(puerto + 1, abrir_contenido(),
+                                                         Path(Manejador.ruta_db).parent / "origenes.json")
+    contenido.vigilar()
     con = _tareas.conectar(Manejador.ruta_db)
     try:  # una tarea que trabajaba cuando se cerró el servidor ya no trabaja
         _purgar_si_toca(con)
@@ -1272,6 +1341,4 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         pass
     finally:
         srv.server_close()
-        if contenido:  # suelta también el segundo puerto, para el cliente que viene detrás
-            contenido.shutdown()
-            contenido.server_close()
+        contenido.cerrar()  # suelta también los puertos del contenido, para el cliente que viene detrás

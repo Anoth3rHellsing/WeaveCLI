@@ -41,6 +41,9 @@ class TestModulos(unittest.TestCase):
         self.assertTrue(self.m.preparado())
         for f in ("README.md", "correr_tests.py", "tests/test_contrato.py", M.MARCA):
             self.assertTrue((raiz / f).is_file(), f)
+        contrato = (raiz / "README.md").read_text(encoding="utf-8")
+        self.assertIn("`localStorage` funciona\ny es solo de este módulo", contrato)   # cada módulo, en su origen
+        self.assertNotIn("lo comparten todos los módulos", contrato)
         log = subprocess.run(["git", "log", "--oneline"], cwd=raiz, capture_output=True, text=True).stdout
         self.assertTrue(log.strip())
         self.m.preparar()  # repetirlo no rompe nada

@@ -1,7 +1,8 @@
 """Probar webs dentro de Weave: servirlas aisladas, ver su consola y sacarles capturas.
 
 Las páginas (de un proyecto, de la rama de una tarea o de un módulo) se sirven
-desde un segundo origen (otro puerto), en un iframe. A cada HTML se le inyecta
+en un iframe y fuera del origen del panel: cada proyecto, rama o módulo en su
+propio puerto (`weave/origenes.py`). A cada HTML se le inyecta
 `/_weave/puente.js`: manda al panel su console.log y sus errores y, en los
 módulos, da `window.weave`. Las capturas las saca Edge o Chrome sin ventana
 (`--headless --screenshot`), al tamaño elegido, y pueden ir a una tarea como

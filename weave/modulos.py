@@ -7,8 +7,9 @@ la pestaña aparece sola: el panel vigila la firma de los archivos.
 
 Cada módulo:
 - `modulo.json`: nombre, descripción, icono y si tiene backend;
-- `index.html`: la pestaña, servida desde otro origen (otro puerto) en un iframe:
-  no puede tocar el panel ni llamar a la API de Weave por su cuenta. Lo que
+- `index.html`: la pestaña, servida en un iframe desde su propio origen (un puerto
+  solo para ese módulo, ver `weave/origenes.py`): no puede tocar el panel, ni a
+  los demás módulos, ni llamar a la API de Weave por su cuenta. Lo que
   necesita lo pide por `window.weave` (puente con postMessage): lectura de
   tareas, gasto y proyectos, sus propios datos y su backend;
 - `backend.py` (opcional): `manejar(peticion)`. Corre dentro del cliente con
@@ -68,8 +69,9 @@ Carpeta `<id>/` (minúsculas, números y guiones; hasta 40 caracteres):
 
 ## La pestaña
 
-Se carga en un iframe aislado, en otro origen: no ve el panel ni llama a la API
-de Weave directamente. Weave le inyecta `window.weave`:
+Se carga en un iframe aislado, en un origen solo suyo (su propio puerto): no ve
+el panel ni a los demás módulos, y no llama a la API de Weave directamente.
+Weave le inyecta `window.weave`:
 
 ```js
 const tareas = await weave.api('/api/tareas');         // solo lectura, ver abajo
@@ -92,8 +94,10 @@ const r = await weave.backend('GET', '/resumen?dias=7'); // su backend.py
 No puede lanzar tareas, fusionar ni gastar. **Todo coste es una estimación**
 (precios de `precios.yaml`): muéstralo siempre con la etiqueta «est.» o «estimación».
 
-`console.log` y los errores salen en la consola de Weave. `localStorage` funciona,
-pero lo comparten todos los módulos: para datos propios, `weave.datos`.
+`console.log` y los errores salen en la consola de Weave. `localStorage` funciona
+y es solo de este módulo, pero Weave lo vacía si tiene que cambiarle el puerto:
+lo que deba durar, en `weave.datos`. No uses cookies: en `127.0.0.1` las
+comparten todos los puertos, así que las verían los demás módulos.
 
 Estilo: fondo oscuro, letra monoespaciada y la paleta del panel
 (`--bg #07050c`, texto `#dad4ea`, tenue `#8a81a6`, acento `#bca0ff`,

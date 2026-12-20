@@ -1,7 +1,8 @@
-"""Módulos y visor de punta a punta: API del panel, segundo origen, backend aprobado y capturas."""
+"""Módulos y visor de punta a punta: API del panel, un origen por ámbito, backend aprobado y capturas."""
 
 import json
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -11,12 +12,19 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from weave import ejecutor, modulos, servidor
+from weave import ejecutor, modulos, origenes, servidor
 from tests.test_ejecutor import FALSO
 from tests.test_modulos import BACKEND, escribir_modulo
 from tests.test_ramas import _repo
 
 NAVEGADOR = [sys.executable, str(Path(__file__).with_name("navegador_falso.py"))]
+
+
+def franja_libre():
+    """El primer puerto de una franja para el contenido, donde haya sitio (los ocupados se saltan solos)."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 class TestModulosAPI(unittest.TestCase):
@@ -38,8 +46,8 @@ class TestModulosAPI(unittest.TestCase):
             ruta_db = db
             modulos = mods
 
-        cls.cont = servidor.Servidor(("127.0.0.1", 0), Contenido)
-        Contenido.puerto_principal = 1  # se rellena abajo
+        cls.origenes = origenes.Origenes(franja_libre(), servidor.abrir_contenido(Contenido),
+                                         cls.dir / "datos" / "origenes.json", cuantos=40)
 
         class M(servidor.Manejador):
             ruta_db = db
@@ -47,28 +55,34 @@ class TestModulosAPI(unittest.TestCase):
             dir_capturas = cls.dir / "capturas"
             ejecutor = ejecutor.Ejecutor(db, hermes=FALSO)
             modulos = mods
-            puerto_contenido = cls.cont.server_address[1]
+            contenido = cls.origenes
             navegador = NAVEGADOR
 
         cls.srv = servidor.Servidor(("127.0.0.1", 0), M)
         Contenido.puerto_principal = cls.srv.server_address[1]
         cls.url = f"http://127.0.0.1:{cls.srv.server_address[1]}"
-        cls.curl = f"http://127.0.0.1:{cls.cont.server_address[1]}"
-        for s in (cls.srv, cls.cont):
-            threading.Thread(target=s.serve_forever, daemon=True).start()
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
     @classmethod
     def tearDownClass(cls):
-        for s in (cls.srv, cls.cont):
-            s.shutdown()
-            s.server_close()
+        cls.origenes.cerrar()
+        cls.srv.shutdown()
+        cls.srv.server_close()
         shutil.rmtree(cls.dir, ignore_errors=True)
 
+    def cont(self, ambito):
+        """La dirección (el origen) en la que se sirve ese ámbito, preguntada como la pregunta el panel."""
+        st, r, _ = self.pedir("POST", "/api/contenido/puertos", {"ambitos": [ambito]})
+        self.assertEqual(st, 200, r)
+        self.assertTrue(r["puertos"][ambito], r)
+        return f"http://127.0.0.1:{r['puertos'][ambito]}"
+
     def pedir(self, metodo, ruta, cuerpo=None, base=None, cabeceras=None):
-        h = {"Content-Type": "application/json", "X-Weave": "1"} if metodo != "GET" else {}
+        con_cuerpo = metodo not in ("GET", "OPTIONS")
+        h = {"Content-Type": "application/json", "X-Weave": "1"} if con_cuerpo else {}
         h.update(cabeceras or {})
         req = urllib.request.Request((base or self.url) + ruta, method=metodo, headers=h,
-                                     data=json.dumps(cuerpo).encode() if metodo != "GET" else None)
+                                     data=json.dumps(cuerpo).encode() if con_cuerpo else None)
         try:
             with urllib.request.urlopen(req, timeout=30) as r:
                 datos, tipo = r.read(), r.headers.get("Content-Type", "")
@@ -97,7 +111,7 @@ class TestModulosAPI(unittest.TestCase):
         d = self.preparar()
         self.assertTrue(d["preparado"])
         self.assertTrue(d["proyecto_id"])
-        self.assertEqual(d["puerto_contenido"], self.cont.server_address[1])
+        self.assertTrue(d["contenido"])
         _, proys, _ = self.pedir("GET", "/api/proyectos")
         p = next(x for x in proys if x["id"] == d["proyecto_id"])
         self.assertEqual(p["comando_tests"], modulos.COMANDO_TESTS)
@@ -121,7 +135,7 @@ class TestModulosAPI(unittest.TestCase):
         escribir_modulo(t["worktree"], "gasto-semanal")
         _, rama, _ = self.pedir("GET", f"/api/modulos/rama/{c['id']}")
         self.assertEqual([m["id"] for m in rama["modulos"]], ["gasto-semanal"])
-        st, html, _ = self.pedir("GET", f"/mt/{c['id']}/gasto-semanal/", base=self.curl)
+        st, html, _ = self.pedir("GET", f"/mt/{c['id']}/gasto-semanal/", base=self.cont(f"mt/{c['id']}/gasto-semanal"))
         self.assertEqual(st, 200)
         self.assertIn(b"/_weave/puente.js", html)
         # una tarea de otro proyecto no vale para la vista previa de módulos
@@ -138,14 +152,17 @@ class TestModulosAPI(unittest.TestCase):
         (self.mods.ruta / "secreto.txt").write_text("no")
         _, est, _ = self.pedir("GET", "/api/modulos")
         self.assertIn("panel-a", [m["id"] for m in est["modulos"]])
-        st, _, h = self.pedir("GET", "/m/panel-a", base=self.curl)  # sin barra: redirige y sigue
+        curl = self.cont("m/panel-a")
+        st, _, h = self.pedir("GET", "/m/panel-a", base=curl)  # sin barra: redirige y sigue
         self.assertEqual(st, 200)
-        st, html, h = self.pedir("GET", "/m/panel-a/", base=self.curl)
+        st, html, h = self.pedir("GET", "/m/panel-a/", base=curl)
         self.assertTrue(html.startswith(b'<script src="/_weave/puente.js"></script>') or b"puente.js" in html)
         self.assertIn(f"frame-ancestors http://127.0.0.1:{self.srv.server_address[1]}", h["Content-Security-Policy"])
-        st, css, h = self.pedir("GET", "/m/panel-a/estilo.css", base=self.curl)
+        self.assertEqual(h["Cross-Origin-Resource-Policy"], "same-origin")
+        self.assertNotIn("Access-Control-Allow-Origin", h)
+        st, css, h = self.pedir("GET", "/m/panel-a/estilo.css", base=curl)
         self.assertEqual((st, h["Content-Type"]), (200, "text/css; charset=utf-8"))
-        st, js, h = self.pedir("GET", "/_weave/puente.js", base=self.curl)
+        st, js, h = self.pedir("GET", "/_weave/puente.js", base=curl)
         self.assertIn(b"window.weave", js)
         # Un backend puede tardar minutos (una importación grande): el puente lo espera 15 min,
         # no los 60 s del resto, o la pestaña da por perdida una llamada que sí termina.
@@ -153,9 +170,9 @@ class TestModulosAPI(unittest.TestCase):
         self.assertIn(b"ESPERA[tipo]||60000", js)
         for ruta in ("/m/panel-a/../secreto.txt", "/m/panel-a/%2e%2e/secreto.txt", "/m/no-existe/", "/api/tareas"):
             with self.subTest(ruta=ruta):
-                st, _, _ = self.pedir("GET", ruta, base=self.curl)
+                st, _, _ = self.pedir("GET", ruta, base=curl)
                 self.assertEqual(st, 404)
-        st, _, _ = self.pedir("GET", "/m/panel-a/", base=self.curl, cabeceras={"Host": "evil.example"})
+        st, _, _ = self.pedir("GET", "/m/panel-a/", base=curl, cabeceras={"Host": "evil.example"})
         self.assertEqual(st, 403)
 
     def test_3_backend_pide_aprobacion(self):
@@ -263,10 +280,11 @@ class TestModulosAPI(unittest.TestCase):
 
     def test_5_visor_y_captura_a_una_tarea(self):
         _, p, _ = self.pedir("POST", "/api/proyectos", {"ruta": str(self.repo)})
-        st, html, _ = self.pedir("GET", f"/v/p{p['id']}/web/", base=self.curl)
+        curl = self.cont(f"v/p{p['id']}")
+        st, html, _ = self.pedir("GET", f"/v/p{p['id']}/web/", base=curl)
         self.assertEqual(st, 200)
         self.assertIn(b"<head><script src=\"/_weave/puente.js\"></script>", html)
-        st, js, h = self.pedir("GET", f"/v/p{p['id']}/web/app.js", base=self.curl)
+        st, js, h = self.pedir("GET", f"/v/p{p['id']}/web/app.js", base=curl)
         self.assertEqual(h["Content-Type"], "text/javascript; charset=utf-8")
         self.assertNotIn(b"puente", js)
         _, f1, _ = self.pedir("GET", f"/api/visor/firma?origen=p{p['id']}&ruta=web/index.html")
@@ -287,7 +305,7 @@ class TestModulosAPI(unittest.TestCase):
         self.assertTrue(r["enviada"], r)
         hecho = Path(r["archivo"]).with_suffix(".txt").read_text().splitlines()
         self.assertEqual(hecho[1], "375,812")
-        self.assertTrue(hecho[0].endswith(f"/v/t{t['id']}/web/index.html"))
+        self.assertEqual(hecho[0], self.cont(f"v/t{t['id']}") + f"/v/t{t['id']}/web/index.html")   # en el puerto de esa rama
         st, png, h = self.pedir("GET", r["imagen"])
         self.assertEqual((st, h["Content-Type"]), (200, "image/png"))
         t = self.esperar(t["id"])
@@ -297,6 +315,109 @@ class TestModulosAPI(unittest.TestCase):
         self.assertIn("el botón se sale", ultimo["texto"])
         st, r, _ = self.pedir("POST", "/api/visor/captura", {"origen": f"p{p['id']}", "ruta": "no/existe.html"})
         self.assertEqual(st, 400)
+
+    # ---------- un origen por ámbito ----------
+    def _dos_modulos_y_dos_proyectos(self):
+        """«espia» y «victima» (con backend aprobado que apunta cada llamada), y dos proyectos con una web cada uno."""
+        self.preparar()
+        escribir_modulo(self.mods.ruta, "espia")
+        apunte = self.dir / "llamadas-victima.txt"
+        escribir_modulo(self.mods.ruta, "victima", backend=(
+            "from pathlib import Path\n\n\ndef manejar(p):\n"
+            f"    with open({str(apunte)!r}, 'a') as f:\n        f.write(p['ruta'] + '\\n')\n"
+            "    return {'ok': True}\n"))
+        _, info, _ = self.pedir("GET", "/api/modulos/victima/backend")
+        self.pedir("POST", "/api/modulos/victima/aprobar", {"hash": info["hash"]})
+        _, p1, _ = self.pedir("POST", "/api/proyectos", {"ruta": str(self.repo)})
+        otra = self.dir / "otra"
+        if not otra.exists():
+            otra.mkdir()
+            from tests.test_ramas import _repo as repo_nuevo
+            (repo_nuevo(otra) / "notas.txt").write_text("solo del segundo proyecto")
+        _, p2, _ = self.pedir("POST", "/api/proyectos", {"ruta": str(otra / "mi-app")})
+        return apunte, p1["id"], p2["id"]
+
+    def test_6_cada_ambito_en_su_origen(self):
+        apunte, p1, p2 = self._dos_modulos_y_dos_proyectos()
+        ambitos = ["m/espia", "m/victima", f"v/p{p1}", f"v/p{p2}"]
+        st, r, _ = self.pedir("POST", "/api/contenido/puertos", {"ambitos": ambitos})
+        self.assertEqual(st, 200, r)
+        puertos = r["puertos"]
+        principal = self.srv.server_address[1]
+        self.assertEqual(len(set(puertos.values()) | {principal}), 5)      # cinco orígenes distintos
+        suyo = {"m/espia": "/m/espia/", "m/victima": "/m/victima/", f"v/p{p1}": f"/v/p{p1}/web/",
+                f"v/p{p2}": f"/v/p{p2}/notas.txt"}
+        for ambito in ambitos:
+            base = f"http://127.0.0.1:{puertos[ambito]}"
+            for de, ruta in suyo.items():
+                with self.subTest(en=ambito, pide=ruta):
+                    st, cuerpo, h = self.pedir("GET", ruta, base=base)
+                    # cada puerto sirve lo de su ámbito y nada más: lo de otro, ahí, no existe
+                    self.assertEqual(st, 200 if de == ambito else 404, cuerpo)
+                    self.assertNotIn(b"solo del segundo proyecto", cuerpo if de != ambito else b"")
+                    # y a quien lo pida desde otro origen, el navegador no le deja leer la respuesta
+                    self.assertNotIn("Access-Control-Allow-Origin", h)
+                    self.assertEqual(h["Cross-Origin-Resource-Policy"], "same-origin")
+                    self.assertIn(f"frame-ancestors http://127.0.0.1:{principal} ", h["Content-Security-Policy"])
+            for ruta in ("/mt/1/espia/", "/v/t1/", f"/v/p{p2}0/", f"/v/p0{p2}/notas.txt", f"/m/espia/../../v/p{p2}/notas.txt",
+                         f"/m/espia/%2e%2e/victima/index.html", "/api/modulos/victima/b/x", "/"):
+                with self.subTest(en=ambito, pide=ruta):
+                    self.assertEqual(self.pedir("GET", ruta, base=base)[0], 404)
+            st, _, h = self.pedir("OPTIONS", "/", base=base, cabeceras={   # un preflight nunca se concede
+                "Origin": f"http://127.0.0.1:{puertos['m/espia']}", "Access-Control-Request-Method": "GET"})
+            self.assertGreaterEqual(st, 400)
+            self.assertNotIn("Access-Control-Allow-Origin", h)
+        # pedir un ámbito mal escrito no abre nada
+        for malo in (["m/../victima"], ["v/p1/web"], [7], "m/espia", [f"m/a{i}" for i in range(65)]):
+            self.assertEqual(self.pedir("POST", "/api/contenido/puertos", {"ambitos": malo})[0], 400, malo)
+        self.assertEqual(self.pedir("POST", "/api/contenido/puertos", {"ambitos": ["m/espia"]},
+                                    cabeceras={"X-Weave": "0"})[0], 403)      # y solo lo pregunta el panel
+
+    def test_7_el_backend_de_un_modulo_solo_lo_llama_el_panel(self):
+        apunte, _, _ = self._dos_modulos_y_dos_proyectos()
+        apunte.unlink(missing_ok=True)
+        espia = self.cont("m/espia")
+        # Lo que puede mandar la página de otro módulo (o del visor) sin pasar por el panel: un GET
+        # «simple», sin cabeceras propias. No llega al backend.
+        for cab in ({}, {"Origin": espia}, {"Origin": espia, "Sec-Fetch-Mode": "no-cors"}, {"X-Weave": "0"}):
+            st, r, h = self.pedir("GET", "/api/modulos/victima/b/borrar-todo", cabeceras=cab)
+            self.assertEqual(st, 403, r)
+            self.assertNotIn("Access-Control-Allow-Origin", h)
+        # Con la cabecera haría falta un preflight, y el servidor no concede ninguno.
+        for metodo in ("GET", "POST"):
+            st, _, h = self.pedir("OPTIONS", "/api/modulos/victima/b/borrar-todo", cabeceras={
+                "Origin": espia, "Access-Control-Request-Method": metodo, "Access-Control-Request-Headers": "x-weave"})
+            self.assertGreaterEqual(st, 400)
+            self.assertNotIn("Access-Control-Allow-Origin", h)
+            self.assertNotIn("Access-Control-Allow-Headers", h)
+        self.assertFalse(apunte.exists())                                   # el backend no corrió ni una vez
+        st, r, _ = self.pedir("GET", "/api/modulos/victima/b/resumen", cabeceras={"X-Weave": "1"})   # el panel sí
+        self.assertEqual((st, r), (200, {"ok": True}))
+        self.assertEqual(apunte.read_text(), "/resumen\n")
+
+    def test_8_un_puerto_recien_repartido_se_vacia_una_vez_y_sin_uso_se_cierra(self):
+        self.preparar()
+        escribir_modulo(self.mods.ruta, "estreno")
+        base = self.cont("m/estreno")
+        tabla = lambda: json.loads((self.dir / "datos" / "origenes.json").read_text())["ambitos"]["m/estreno"]
+        self.assertTrue(tabla()["limpiar"])
+        # un fetch de la página o una captura no gastan la orden: tiene que verla el iframe del panel
+        for destino in ("empty", "script", "document"):
+            _, _, h = self.pedir("GET", "/m/estreno/", base=base, cabeceras={"Sec-Fetch-Dest": destino})
+            self.assertNotIn("Clear-Site-Data", h)
+        _, _, h = self.pedir("GET", "/m/estreno/", base=base, cabeceras={"Sec-Fetch-Dest": "iframe"})
+        self.assertEqual(h["Clear-Site-Data"], '"storage"')                  # lo guardado en ese origen era de otro
+        _, _, h = self.pedir("GET", "/m/estreno/", base=base, cabeceras={"Sec-Fetch-Dest": "iframe"})
+        self.assertNotIn("Clear-Site-Data", h)                               # una vez: su localStorage ya es suyo
+        self.assertFalse(tabla()["limpiar"])
+        # sin uso se cierra; al volver a pedirlo, el mismo puerto (el mismo origen)
+        self.assertIn("m/estreno", self.origenes.barrer(todos=True))
+        with self.assertRaises(OSError):
+            urllib.request.urlopen(base + "/m/estreno/", timeout=5)
+        self.assertEqual(self.cont("m/estreno"), base)
+        st, _, h = self.pedir("GET", "/m/estreno/", base=base, cabeceras={"Sec-Fetch-Dest": "iframe"})
+        self.assertEqual(st, 200)
+        self.assertNotIn("Clear-Site-Data", h)
 
 
 if __name__ == "__main__":
