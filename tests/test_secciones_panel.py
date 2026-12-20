@@ -68,7 +68,7 @@ class TestConexion(unittest.TestCase):
         lbl = re.search(r"const LBL_CHAT=(\{[^}]*\})", t).group(1)
         self.assertNotIn("PROGRAMANDO", lbl)
         self.assertNotIn("REVISAR", lbl)
-        for k in ("claude:", "deepseek:", "ok:"):
+        for k in ("modelo:", "ok:"):   # «modelo»: delante va quién responde (CLAUDE, DEEPSEEK, GEMINI…)
             self.assertIn(k, lbl)
         # la cabecera y el estado de la vista code salen de la misma función
         self.assertIn("S.vista==='sesion'?etiqueta(S.t,st)", t)
@@ -78,18 +78,25 @@ class TestConexion(unittest.TestCase):
     def test_etiqueta_de_chat_y_de_code(self):
         t = _texto()
         trozos = [re.search(r"const LBL=\{[^}]*\};", t).group(0), re.search(r"const LBL_CHAT=\{[^}]*\};", t).group(0),
+                  t[t.index("/*colores:ini*/"):t.index("/*colores:fin*/")],
                   "const abierta=e=>e==='preparando'||e==='trabajando';",
                   t[t.index("/*mensajes:ini*/"):t.index("/*mensajes:fin*/")],
                   re.search(r"function etiqueta\(t,st\)\{.*\}", t).group(0)]
         evs = [{"tipo": "usuario", "texto": "hola"}, {"tipo": "texto", "texto": "¿Sigo?"}]
         casos = [({"tipo": "chat", "estado": "lista", "trabajando": False, "rama": None}, "ok", "LISTO"),
-                 ({"tipo": "chat", "estado": "trabajando", "trabajando": True, "rama": None}, "deepseek", "DEEPSEEK RESPONDE"),
+                 ({"tipo": "chat", "estado": "trabajando", "trabajando": True, "rama": None,
+                   "proveedor": "deepseek", "modelo": "deepseek-flash"}, "modelo", "DEEPSEEK RESPONDE"),
+                 ({"tipo": "chat", "estado": "trabajando", "trabajando": True, "rama": None,
+                   "proveedor": "openrouter", "modelo": "google/gemini-3:free"}, "modelo", "GEMINI RESPONDE"),
                  ({"tipo": "chat", "estado": "error", "trabajando": False, "rama": None}, "decision", "REQUIERE DECISION"),
                  ({"tipo": None, "estado": "lista", "trabajando": False, "rama": "weave/t1", "diff_mas": 0, "diff_menos": 0},
                   "ok", "ESPERA TU RESPUESTA"),
                  ({"tipo": None, "estado": "lista", "trabajando": False, "rama": "weave/t1", "diff_mas": 3, "diff_menos": 0},
                   "ok", "LISTA PARA REVISAR"),
-                 ({"tipo": None, "estado": "trabajando", "trabajando": True, "rama": "weave/t1"}, "claude", "CLAUDE PROGRAMANDO")]
+                 ({"tipo": None, "estado": "trabajando", "trabajando": True, "rama": "weave/t1",
+                   "proveedor": "anthropic", "modelo": "claude-opus-5-5"}, "modelo", "CLAUDE PROGRAMANDO"),
+                 ({"tipo": None, "estado": "trabajando", "trabajando": True, "rama": "weave/t1",
+                   "proveedor": "alibaba", "modelo": "qwen-max"}, "modelo", "QWEN PROGRAMANDO")]
         js = "\n".join(trozos) + f"\nconst S={{evs:{json.dumps(evs)}}};\nconst C={json.dumps(casos)};\n" \
              "console.log(JSON.stringify(C.map(([t,st])=>etiqueta(t,st))))\n"
         r = _node(js)

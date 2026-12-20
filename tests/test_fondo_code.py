@@ -105,7 +105,7 @@ const calls={};const ctxProxy=new Proxy({},{get:(o,k)=>{
   return o[k]!==undefined?o[k]:(...a)=>{calls[k]=(calls[k]||0)+1};},set:(o,k,v)=>{o[k]=v;return true}});
 const cvEl={width:0,height:0,clientWidth:900,clientHeight:600,classList:{toggle(){}},getContext:()=>ctxProxy};
 const $=()=>cvEl;
-const RM=false,FUENTE='monospace';
+const RM=false,FUENTE='monospace';let LIMPIA=false;const limpia=()=>LIMPIA;
 const document={hidden:false};const devicePixelRatio=1;
 const en={s:1.05,a:1,c:.16},cur=[255,138,46];
 const mezclaC=(a,b,k)=>a.map((v,i)=>Math.round(v+(b[i]-v)*k));
@@ -115,13 +115,16 @@ codeFondo(true);
 let now=1000;for(let i=0;i<40;i++){const f=cola.shift();now+=50;f(now)}
 const antes=CF.t;
 codeFondo(false);
-console.log(JSON.stringify({activo:CF.activo,avanza:antes>0,parts:CF.parts.length,arboles:CF.arboles.length,texto:calls.fillText>1000,trazos:calls.stroke>50,
+const apagado=CF.activo;
+LIMPIA=true;codeFondo(true);const enLimpia=CF.activo;LIMPIA=false;   // en la interfaz «clean» el fondo no arranca
+console.log(JSON.stringify({activo:apagado,enLimpia,avanza:antes>0,parts:CF.parts.length,arboles:CF.arboles.length,texto:calls.fillText>1000,trazos:calls.stroke>50,
  nan:CF.parts.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))}));
 """
         r = _node(js)
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
         self.assertFalse(o["activo"])
+        self.assertFalse(o["enLimpia"])
         self.assertTrue(o["avanza"])
         self.assertGreaterEqual(o["parts"], 60)
         self.assertEqual(o["arboles"], 3)
