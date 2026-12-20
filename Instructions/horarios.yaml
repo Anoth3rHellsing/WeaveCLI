@@ -12,16 +12,17 @@
 #     cron: 0 13 * * 1-5       cinco campos (minuto hora día mes día-de-semana), o «every 2h»
 #     prompt: Qué tiene que hacer, en una línea.
 #     carpeta: E:\mi-proyecto  opcional: dónde trabaja. Si es un proyecto sensible, solo Anthropic.
-#     zona: America/Bogota     opcional: la zona de este job (si no, la de abajo)
+#     zona: Europe/Madrid      opcional: la zona de este job (si no, la de abajo)
 #
 # En Hermes los jobs se llaman `weave-<nombre>`. Los `weave-*` que ya no estén
 # aquí se quitan al aplicar; los que no empiezan por `weave-` no se tocan.
 #
 # Ojo con DeepSeek: de lunes a viernes, de 01:00 a 04:00 y de 06:00 a 10:00 UTC
-# cobra el doble (en Bogotá: de domingo a jueves de 20:00 a 23:00 y de lunes a
-# viernes de 01:00 a 05:00). El validador avisa si un job cae ahí.
+# cobra el doble (en UTC-5, por ejemplo: de domingo a jueves de 20:00 a 23:00 y
+# de lunes a viernes de 01:00 a 05:00). El validador avisa si un job cae ahí.
 
-zona: America/Bogota
+# La zona de todos los jobs: un nombre IANA (Europe/Madrid, America/Lima…).
+zona: UTC
 
 # Ejemplo (quita los «#» para activarlo; cada ejecución se paga):
 #

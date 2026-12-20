@@ -73,7 +73,7 @@ class TestClasificar(unittest.TestCase):
     def test_la_tarea_5_ya_no_cae_en_exploracion(self):
         t5 = ("Podrias crear un replacer de fondo de escritorio o entorno de windows que sea una extension de Weave, "
               "muestre progreso de tareas, notificaciones, frase del dia, notificaciones sonoras si necesita al usuario "
-              "en una tarea, preservando el estilo de Weave. El proyecto de weave se encuentra en E:\\. Deje una copia "
+              "en una tarea, preservando el estilo de Weave. El proyecto de weave se encuentra en D:\\. Deje una copia "
               "en la carpeta de desktop companion.")
         self.assertEqual(enrutado.clasificar(E, t5)[0], "principal")
         self.assertEqual(enrutado.clasificar(E, "¿Dónde se encuentra el fichero?")[0], "exploracion")  # corta: sí lo es

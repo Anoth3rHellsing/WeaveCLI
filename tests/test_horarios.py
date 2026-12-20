@@ -23,7 +23,7 @@ class TestCron(unittest.TestCase):
             with self.subTest(cron=malo), self.assertRaises(horarios.ErrorHorarios):
                 horarios.campos(malo)
 
-    def test_hora_pico_en_utc_y_en_bogota(self):
+    def test_hora_pico_en_utc_y_en_otra_zona(self):
         # pico de DeepSeek: lunes a viernes, 01:00-04:00 y 06:00-10:00 UTC
         self.assertEqual(horarios.veces_en_pico("0 2 * * *", "UTC", LUNES), (5, 7))     # los 5 laborables
         self.assertEqual(horarios.veces_en_pico("0 12 * * *", "UTC", LUNES), (0, 7))
@@ -32,12 +32,12 @@ class TestCron(unittest.TestCase):
         self.assertIsNone(horarios.veces_en_pico("0 2 * * *", "Zona/Inventada", LUNES))
         try:
             import zoneinfo
-            zoneinfo.ZoneInfo("America/Bogota")
+            zoneinfo.ZoneInfo("Etc/GMT+5")
         except Exception:
             self.skipTest("sin base de zonas horarias")
-        # las 21:00 de Bogotá son las 02:00 UTC del día siguiente: pico de domingo a jueves
-        self.assertEqual(horarios.veces_en_pico("0 21 * * *", "America/Bogota", LUNES), (5, 7))
-        self.assertEqual(horarios.veces_en_pico("0 9 * * 1-5", "America/Bogota", LUNES), (0, 5))   # día laboral: valle
+        # las 21:00 en UTC-5 (Etc/GMT+5) son las 02:00 UTC del día siguiente: pico de domingo a jueves
+        self.assertEqual(horarios.veces_en_pico("0 21 * * *", "Etc/GMT+5", LUNES), (5, 7))
+        self.assertEqual(horarios.veces_en_pico("0 9 * * 1-5", "Etc/GMT+5", LUNES), (0, 5))   # día laboral: valle
 
 
 class TestHorarios(unittest.TestCase):

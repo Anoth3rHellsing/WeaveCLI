@@ -151,7 +151,7 @@ def _job(nombre, j, zona_comun, datos_precios):
         raise ValueError(f"el prompt pasa de {MAX_PROMPT} caracteres")
     zona = str(j.get("zona") or zona_comun)
     if not _ZONA.fullmatch(zona):
-        raise ValueError(f"zona no válida: «{zona}» (p. ej. America/Bogota o UTC)")
+        raise ValueError(f"zona no válida: «{zona}» (p. ej. Europe/Madrid o UTC)")
     carpeta, avisos = None, []
     if j.get("carpeta"):
         carpeta = str(j["carpeta"]).strip()

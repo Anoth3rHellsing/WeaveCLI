@@ -23,12 +23,12 @@ RAIZ = Path(__file__).resolve().parent.parent
 VISTA = Path(__file__).resolve().parent / "vista" / "panel.html"
 DIR_BUGS = RAIZ / "bugs"
 def _dir_peliculas():
-    """WEAVE_PELICULAS manda; si no, E:\\Weave-comparativa en el equipo original o ~/Weave-comparativa."""
+    """WEAVE_PELICULAS manda; si no, `Weave-comparativa` junto a la carpeta de Weave o, si no está, en la personal."""
     import os
     if os.environ.get("WEAVE_PELICULAS"):
         return Path(os.environ["WEAVE_PELICULAS"])
-    original = Path("E:/Weave-comparativa")
-    return original if os.name == "nt" and original.exists() else Path.home() / "Weave-comparativa"
+    vecina = RAIZ.parent / "Weave-comparativa"
+    return vecina if vecina.is_dir() else Path.home() / "Weave-comparativa"
 
 
 DIR_PELICULAS = _dir_peliculas()

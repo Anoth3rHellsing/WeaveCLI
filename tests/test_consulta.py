@@ -11,7 +11,7 @@ from unittest import mock
 
 from weave import consulta, precios, registro
 
-BOGOTA = timezone(timedelta(hours=-5))
+UTC_MENOS_5 = timezone(timedelta(hours=-5))
 
 
 class TestConsulta(unittest.TestCase):
@@ -22,7 +22,7 @@ class TestConsulta(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_inicio_del_dia_local(self):
-        ahora = datetime(2026, 11, 24, 21, 30, tzinfo=BOGOTA)
+        ahora = datetime(2026, 11, 24, 21, 30, tzinfo=UTC_MENOS_5)
         self.assertEqual(consulta._iso(consulta.inicio_del_dia_local(0, ahora)),
                          "2026-11-24T05:00:00.000+00:00")
         self.assertEqual(consulta._iso(consulta.inicio_del_dia_local(1, ahora)),

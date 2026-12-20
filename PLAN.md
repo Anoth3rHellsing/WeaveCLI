@@ -199,11 +199,11 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
   `.gitignore` básico si no hay y hace el commit inicial. Solo hace lo que
   falte. `detectar_tests` propone el comando (unittest, pytest, npm, cargo,
   go). En Proyectos hay un explorador de carpetas con botón de carpeta nueva.
-- **Incidente, ya corregido:** `C:\Users\usuario` es un repo git (vacío,
+- **Incidente, ya corregido:** la carpeta personal del usuario era un repo git (vacío,
   creado el 21-11-2026, antes de este proyecto). La primera versión usaba el
   repo que ENVOLVÍA a la carpeta elegida, así que los tests acabaron trabajando
   sobre la carpeta personal: le pusieron una identidad de prueba, crearon
-  `C:\Users\usuario\.gitignore` y lanzaron un `git add -A` sobre toda la
+  un `.gitignore` en ella y lanzaron un `git add -A` sobre toda la
   carpeta, que se cortó sin commit. Se deshizo todo y el repo personal quedó
   como estaba. Reglas nuevas: una carpeta dentro de otro repo recibe su propio
   repo y el de fuera no se toca; nunca se usa la carpeta personal ni la raíz
@@ -213,12 +213,12 @@ y la semana se hace ya con el cliente. Decisiones del usuario:
 - **Resuelto (24-11-2026):** con el permiso del usuario se borró ese `.git`.
   No tenía commits, ramas, índice ni remotos. Sus 503 objetos (3.3 GB) los había
   escrito el `git add` cortado de los tests, entre las 20:51 y las 20:54;
-  antes no había ninguno. `C:\Users\usuario` ya no es un repo.
+  antes no había ninguno. La carpeta personal ya no es un repo.
 
 ### 25-11-2026, escalar a mano y clasificación de encargos largos
 
 - La tarea 5 (una extensión de escritorio de unas 84 llamadas) acabó en Haiku
-  · low porque «se encuentra en E:\» casó con `encuentr*`, y no había forma
+  · low porque «se encuentra en…» casó con `encuentr*`, y no había forma
   de escalarla: el agente no puede cambiarse de modelo. Arreglos:
   - **`/escalar`** en el cliente (también `[E]` y `/escalate`): sube un
     peldaño de `enrutado.ESCALERA` o va al modelo pedido (`/escalar opus
@@ -652,7 +652,7 @@ Flash. Es una tabla inicial: los conteos de la fase 3 la corrigen.
 - [x] Estimación previa de una cola: rango bajo, típico y alto, nunca una cifra.
       `cola.estimar` (percentiles 25, 50 y 90 de tus tareas ya hechas).
 
-Horas pico de DeepSeek en hora de Bogotá (tarifa doble): domingo a jueves de
+Horas pico de DeepSeek en UTC-5 (tarifa doble): domingo a jueves de
 20:00 a 23:00, y lunes a viernes de 01:00 a 05:00. El día laboral es valle.
 
 ## Fase 5 — Banco de pruebas y ponytail
@@ -875,7 +875,7 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
 ### 24-11-2026, fase 1
 
 - **Instalación del plugin:** enlace (junction)
-  `%LOCALAPPDATA%\hermes\plugins\weave-registro` → `E:\Weave\weave\hermes_plugin`,
+  `%LOCALAPPDATA%\hermes\plugins\weave-registro` → `weave\hermes_plugin` de este repo,
   activado con `hermes plugins enable weave-registro`, que lo recarga en el
   gateway sin reiniciarlo. La sonda de la fase 0 ya no existe; su línea salió
   de `plugins.enabled`.
@@ -894,7 +894,7 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
   suma. Si el cuadre empieza a fallar, la causa más probable es esa.
 - **No sabe de festivos chinos:** esos días la hora pico se cobra doble en
   la estimación, que entonces sobreestima.
-- **Saldo de DeepSeek: $0.87** el 24-11-2026. Da para pruebas. El modo
+- **Saldo de DeepSeek bajo** el 24-11-2026: da para pruebas. El modo
   sombra no gasta DeepSeek (solo anota), pero el cuadre de la fase 1 sí
   necesita trabajo real con DeepSeek.
 
@@ -964,8 +964,8 @@ https://hermes-agent.nousresearch.com/docs. Varias se leyeron truncadas.
 - **Prueba:** la misma escena (pelea de Ramiro, 30–60 s) con la skill
   `sumi-e-canvas-film` en modo auto, cargada en Hermes con `-s`. La skill está
   enlazada (junction) en `%LOCALAPPDATA%\hermes\skills\creative\`. Las carpetas
-  van en `E:\Weave-comparativa\almagre-claude` y `...\almagre-deepseek`, cada
-  una con su propio git. El prompt está en `E:\Weave-comparativa\prompt.md`.
+  van en `Weave-comparativa\almagre-claude` y `...\almagre-deepseek`, junto a la carpeta de Weave, cada
+  una con su propio git. El prompt está en `Weave-comparativa\prompt.md`.
 - **Hallazgo de privacidad:** con DeepSeek, que no tiene visión, Hermes mandó
   las capturas de verificación a **`nous/welcome`** (portal de Nous) como
   llamadas auxiliares `vision`: 18 llamadas. Es un tercer proveedor que nadie
@@ -1067,8 +1067,8 @@ cliente y tener una tienda de módulos y skills.
   y `[↑] subir` (nunca forzado), siempre a petición del usuario. La URL del
   remoto no sale por la API: puede llevar credenciales.
 - Medido de paso: una vez, clonar 65 archivos en `data/` tardó minutos; al
-  repetir, 7 s (2 s en la carpeta temporal). Crear archivos en `E:\Weave\data`
-  es más lento que en `C:`. Por eso la tienda no espera a la red al abrirse.
+  repetir, 7 s (2 s en la carpeta temporal). Crear archivos en el `data/` de la instalación
+  (otra unidad) es más lento que en la unidad del sistema. Por eso la tienda no espera a la red al abrirse.
 - **Sin probar:** actualizar de verdad un cliente desde GitHub (solo con
   repos locales en los tests), oír la música, y todo esto en macOS.
 

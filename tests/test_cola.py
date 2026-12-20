@@ -56,9 +56,9 @@ class TestOrden(unittest.TestCase):
         self.assertEqual(cola.siguiente([ds, claude], ahora=VALLE)["id"], 1)
         # con otra zona horaria la cuenta es la misma: la cola va en UTC
         from datetime import timedelta
-        bogota = PICO.astimezone(timezone(timedelta(hours=-5)))
-        self.assertEqual((bogota.hour, bogota.weekday()), (21, 6))    # domingo 21:30 en Bogotá
-        self.assertIsNotNone(cola.retenida(ds, bogota))
+        local = PICO.astimezone(timezone(timedelta(hours=-5)))
+        self.assertEqual((local.hour, local.weekday()), (21, 6))    # domingo 21:30 en UTC-5
+        self.assertIsNotNone(cola.retenida(ds, local))
 
     def test_percentiles_y_rango(self):
         self.assertEqual(cola._percentil([1.0], 0.9), 1.0)

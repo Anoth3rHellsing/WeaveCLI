@@ -1,6 +1,6 @@
 name: weave-registro
 version: 0.3.0
-description: "Weave: registra cada llamada al modelo (tokens, coste estimado, clase de tarea y elección sombra) en E:/Weave/data/weave.db."
+description: "Weave: registra cada llamada al modelo (tokens, coste estimado, clase de tarea y elección sombra) en data/weave.db de Weave."
 author: Weave
 provides_hooks:
   - pre_llm_call

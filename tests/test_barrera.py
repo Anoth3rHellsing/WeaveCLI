@@ -41,7 +41,7 @@ class TestBarrera(unittest.TestCase):
                      {"path": "src/app.py", "content": "x = 1"}]:
             with self.subTest(args=args):
                 self.assertIsNone(barrera.revisar("write_file", args, RAMA))
-        self.assertIsNone(barrera.revisar("write_file", {"path": ".git/hooks/x"}, r"E:\Weave"))   # fuera de una tarea, nada
+        self.assertIsNone(barrera.revisar("write_file", {"path": ".git/hooks/x"}, r"D:\Weave"))   # fuera de una tarea, nada
 
     def test_permitidos(self):
         for c in ["git status", "git diff", "git add -A", "git commit -m 'arreglo'", "git log --oneline",
@@ -52,7 +52,7 @@ class TestBarrera(unittest.TestCase):
                 self.assertIsNone(barrera.motivo_bloqueo(c))
 
     def test_solo_en_ramas_de_tarea(self):
-        self.assertIsNone(barrera.revisar("terminal", {"command": "git push"}, r"E:\Weave"))
+        self.assertIsNone(barrera.revisar("terminal", {"command": "git push"}, r"D:\Weave"))
         d = barrera.revisar("terminal", {"command": "git push"}, RAMA)
         self.assertEqual(d["action"], "block")
         self.assertIn("Bloqueado por Weave", d["message"])

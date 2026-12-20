@@ -8,10 +8,10 @@ Weave, y cuadran exactamente con lo que estima Hermes por sesión.
 
 - **Encargo:** una pelea de Ramiro Lagos de 30 a 60 s, hecha con la skill
   `sumi-e-canvas-film` en modo auto. El prompt es el mismo para los dos y está
-  en `E:\Weave-comparativa\prompt.md`.
+  en `Weave-comparativa\prompt.md`, junto a la carpeta de Weave.
 - **Entorno:** Hermes v0.23.4 en modo `-z`, `--reasoning high`, la skill
   cargada con `-s` e invocada con `/sumi-e-canvas-film`. Cada modelo trabaja
-  en su propia carpeta con git dentro de `E:\Weave-comparativa\`.
+  en su propia carpeta con git dentro de `Weave-comparativa\`.
 - **Ver las películas:** `python -m weave panel` → Comparativa.
 
 ## Números

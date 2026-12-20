@@ -45,8 +45,8 @@ auxiliares de Hermes (títulos, compresión de contexto y demás) son siempre
 
 **Encargos largos:** si el mensaje pasa de 280 caracteres, nunca queda en
 `exploracion` ni en `auxiliar`, que son para encargos cortos; pasa a
-`principal`. (Una tarea de 84 llamadas acabó en Haiku por un «se encuentra en
-E:\»; de ahí también que ya no exista la clave `encuentr*`.)
+`principal`. (Una tarea de 84 llamadas acabó en Haiku por un «se encuentra
+en…»; de ahí también que ya no exista la clave `encuentr*`.)
 
 Cada clave casa con palabras completas: `format` no salta con "información".
 Un `*` al final de una palabra acepta cualquier terminación: `fall*` casa con
