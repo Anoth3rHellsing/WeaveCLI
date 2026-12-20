@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -151,7 +152,7 @@ def base_corrupta(raiz):
     if not db.is_file():
         return False
     try:
-        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=5)
+        con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
         try:
             return con.execute("PRAGMA quick_check").fetchone()[0] != "ok"
         finally:
@@ -311,17 +312,38 @@ def modulos_de(raiz):
     return os.environ.get("WEAVE_MODULOS") or str(Path(raiz).parent / "Weave-modulos")
 
 
+def puerto_ocupado(puerto, esperar=0):
+    """True si alguien escucha ya en el puerto. Con `esperar`, le da esos segundos para soltarlo
+    (al reiniciar, el cliente viejo sigue ahí un momento después de lanzar al nuevo)."""
+    fin = time.time() + esperar
+    while True:
+        try:
+            socket.create_connection(("127.0.0.1", puerto), timeout=1).close()
+        except OSError:
+            return False
+        if time.time() >= fin:
+            return True
+        time.sleep(0.2)
+
+
 def vigilar(raiz, puerto, esperar, casa=None):
     """Arranca el cliente como sea y espera a que termine. Devuelve el código de salida."""
     raiz = Path(raiz)
     caidas = []
+    primera = True
     congelar = False
     por_que, traza_fallo = None, None   # por qué se congelaron los módulos; se anota cuando arranca así
     while True:
         extra = {"WEAVE_MODULOS_CONGELADOS": "todos"} if congelar else {}
+        # Si otro Weave contesta ya en el puerto (al reiniciar, el cliente viejo sigue ahí un
+        # momento), un 200 es suyo y no dice nada del cliente que lanzamos: no se apunta el commit
+        # como bueno. Apuntaba como «último bueno» uno que ni había arrancado, y el rescate se
+        # quedaba sin de dónde tirar.
+        ajeno = puerto_ocupado(puerto, esperar if primera else 0)
+        primera = False
         c = Cliente(raiz, puerto, esperar, extra)
         if c.sano():
-            bueno, limpio = commit_actual(raiz)
+            bueno, limpio = (None, False) if ajeno else commit_actual(raiz)
             if congelar:
                 guardar_estado(raiz, modo="modulos_congelados", desde=time.time(), motivo=por_que, traza=traza_fallo)
             else:
