@@ -972,7 +972,13 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True})
 
     def api_modulo_b(self, con, url, cuerpo, mid, ruta):
-        """El backend del módulo (solo si el usuario aprobó ese backend.py exacto)."""
+        """El backend del módulo (solo si el usuario aprobó ese backend.py exacto).
+
+        Solo lo llama el panel, en nombre de ESE módulo. También el GET exige `X-Weave`: sin la
+        cabecera, la página de otro módulo o del visor podría dispararlo con un fetch sin CORS
+        (no leería la respuesta, pero el backend correría)."""
+        if self.headers.get("X-Weave") != "1":
+            raise PermissionError("falta la cabecera X-Weave")
         consulta = {k: v[0] for k, v in parse_qs(url.query).items() if k != "t"}
         peticion = {"metodo": self.command, "ruta": ruta or "/", "consulta": consulta,
                     "cuerpo": cuerpo if self.command != "GET" else None}

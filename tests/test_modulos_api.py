@@ -162,15 +162,21 @@ class TestModulosAPI(unittest.TestCase):
         self.preparar()
         escribir_modulo(self.mods.ruta, "con-back", backend=BACKEND +
                         "\n\ndef _no():\n    pass\n")
-        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1")
+        panel = {"X-Weave": "1"}   # la cabecera que solo puede mandar el panel
+        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1", cabeceras=panel)
         self.assertEqual(st, 403)
         self.assertIn("aprobación", r["error"])
         _, info, _ = self.pedir("GET", "/api/modulos/con-back/backend")
         self.assertEqual(info["estado"], "pendiente")
         st, _, _ = self.pedir("POST", "/api/modulos/con-back/aprobar", {"hash": info["hash"]})
         self.assertEqual(st, 200)
-        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1")
+        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1", cabeceras=panel)
         self.assertEqual((st, r), (200, {"ruta": "/hola", "v": 1}))
+        # Sin la cabecera (lo único que puede mandar la página de otro origen sin preflight), ni se intenta.
+        for cab in ({}, {"X-Weave": "0"}, {"Origin": "http://127.0.0.1:9", "Sec-Fetch-Mode": "no-cors"}):
+            st, r, h = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1", cabeceras=cab)
+            self.assertEqual((st, r), (403, {"error": "falta la cabecera X-Weave"}))
+            self.assertNotIn("Access-Control-Allow-Origin", h)
         # un backend que falla devuelve 500 con el error, sin tumbar nada
         (self.mods.ruta / "con-back" / "backend.py").write_text("def manejar(p):\n    return 1/0\n")
         _, info, _ = self.pedir("GET", "/api/modulos/con-back/backend")

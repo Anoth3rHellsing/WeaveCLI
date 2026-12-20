@@ -425,9 +425,11 @@ function deepOf(c){return c.map((v,i)=>v+(DEEPP[i]-v)*.68|0)}
 const HOVER=[120,200,255];
 
 /* ---------- API ---------- */
+/* X-Weave va siempre: una página de otro origen no puede mandarla (pediría un preflight que nadie concede),
+   y el backend de un módulo la exige también en los GET. */
 async function api(m,ruta,cuerpo){
- const op={method:m,headers:{}};
- if(m!=='GET'){op.headers={'Content-Type':'application/json','X-Weave':'1'};op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
+ const op={method:m,headers:{'X-Weave':'1'}};
+ if(m!=='GET'){op.headers['Content-Type']='application/json';op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
  const r=await fetch(ruta,op);const ct=r.headers.get('Content-Type')||'';
  const d=ct.includes('json')?await r.json():await r.text();
  if(!r.ok)throw new Error((d&&d.error)||d||('HTTP '+r.status));return d;
