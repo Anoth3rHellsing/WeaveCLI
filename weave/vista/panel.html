@@ -283,7 +283,8 @@ select option{background:#120c1e}
 .ops2 b{font-weight:600}.ops2 span{color:var(--dim)}
 .ajs .fila3{display:grid;grid-template-columns:16ch minmax(0,1fr) 12ch;gap:6px 1ch;align-items:center;margin:8px 0}
 .ajs .fila3>span{color:var(--dim)}.ajs select,.ajs input[type=text],.ajs input[type=search],.ajs input[type=number]{max-width:100%}
-.ajs .lin input[type=number]{width:10ch}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
+.ajs .lin input[type=number]{width:10ch}
+.tabl{display:grid;grid-template-columns:repeat(auto-fit,minmax(22ch,1fr));gap:12px;align-items:start}.tcol h2{margin-top:0}.tarj{border:1px solid var(--dim);padding:4px 8px;margin:6px 0;overflow-wrap:anywhere}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
 .ajs .lm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1ch;align-items:center;padding:1px 0;border-bottom:1px dashed color-mix(in srgb,var(--dim) 22%,transparent)}
 .ajs .lm button{margin:0;padding:0 1ch;min-height:24px}.ajs .lm .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ajs .lista{max-height:34vh;overflow-y:auto;scrollbar-width:thin;margin:6px 0}
@@ -1020,6 +1021,26 @@ async function vistaCola(){
  $$('#ot [data-ya]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/tareas/${b.dataset.ya}/lanzar`);toast('sale de la cola: empieza ya')}catch(x){toast('⚠ '+x.message,8000)}if(S.vista==='cola')vistaCola()});
 }
 
+/* el tablero es el kanban de hermes: aquí solo se mira y se apuntan tarjetas; moverlas es cosa de hermes */
+/*tablero:ini*/
+const NOMBRE_COLUMNA={triage:'por clasificar',todo:'por hacer',ready:'listas',running:'en marcha',blocked:'bloqueadas',review:'en revisión',done:'hechas',archived:'archivadas',otros:'otros'};
+function columnasTablero(d){
+ const orden=[...(d.estados||[]),...Object.keys(d.columnas||{}).filter(k=>!(d.estados||[]).includes(k))];
+ return orden.map(k=>({clave:k,nombre:NOMBRE_COLUMNA[k]||k,tarjetas:(d.columnas||{})[k]||[]})).filter(c=>c.tarjetas.length||['todo','ready','running','blocked','done'].includes(c.clave));
+}
+function tarjetaTablero(t){return `<div class="tarj"><b>${esc(t.titulo)}</b><div class="dim">${esc(t.id)}${t.asignado?' · '+esc(t.asignado):''}${t.prioridad!=null?' · prioridad '+esc(String(t.prioridad)):''}</div></div>`}
+/*tablero:fin*/
+async function vistaTablero(){
+ retitle($('otp'),'TABLERO :: kanban de hermes');
+ const d=await api('GET','/api/kanban');
+ const cab=`<div class="dim">este es el kanban de hermes, no uno propio de weave: aquí se mira y se apuntan tarjetas; moverlas, asignarlas y despacharlas se hace en hermes (\`hermes kanban\`). las tareas de weave que esperan turno están en /cola.</div>`;
+ if(!d.disponible){$('ot').innerHTML=cab+`<div class="aviso" style="margin-top:8px">no se pudo leer el tablero: ${esc(d.error||'')}</div>`;return}
+ $('ot').innerHTML=cab+`<div class="fila" style="margin:8px 0"><input id="tbn" maxlength="200" placeholder="título de una tarjeta nueva" aria-label="título de la tarjeta" style="flex:1"><button id="tbc">[+ tarjeta]</button></div>
+ <div class="tabl">${columnasTablero(d).map(c=>`<div class="tcol"><h2>&gt; ${esc(c.nombre)} <span class="dim">· ${c.tarjetas.length}</span></h2>${c.tarjetas.map(tarjetaTablero).join('')||'<div class="dim">—</div>'}</div>`).join('')}</div>`;
+ const crear=async()=>{const titulo=$('tbn').value.trim();if(!titulo)return;try{await api('POST','/api/kanban',{titulo});toast('tarjeta apuntada en el tablero de hermes')}catch(x){toast('⚠ '+x.message,8000)}if(S.vista==='tablero')vistaTablero()};
+ $('tbc').onclick=crear;$('tbn').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();crear()}};
+}
+
 /* ---------- modal ---------- */
 let modalRes=null;
 function modal(titulo,html,botones){
@@ -1109,6 +1130,7 @@ function seguirHash(){
  else if(h==='#/salud'){if(S.vista!=='salud')otraVista('salud')}
  else if(h==='#/ajustes'){if(S.vista!=='ajustes')otraVista('ajustes')}
  else if(h==='#/cola'){if(S.vista!=='cola')otraVista('cola')}
+ else if(h==='#/tablero'){if(S.vista!=='tablero')otraVista('tablero')}
  else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
  else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
@@ -1149,7 +1171,7 @@ function renderProy(){
  if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
 }
 $('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
-async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():v==='cola'?await vistaCola():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():v==='cola'?await vistaCola():v==='tablero'?await vistaTablero():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 /* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
@@ -2407,7 +2429,7 @@ async function reiniciarWeave(){
 }
 
 /* ---------- prompt ---------- */
-const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/presupuesto':v=>cmdPresupuesto(v),'/cola':v=>cmdCola(v),'/tope':v=>cmdPresupuesto(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/presupuesto':v=>cmdPresupuesto(v),'/cola':v=>cmdCola(v),'/tablero':()=>otraVista('tablero'),'/kanban':()=>otraVista('tablero'),'/tope':v=>cmdPresupuesto(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
 /* "/modelo" abre el selector; "/modelo auto" vuelve al automático; "/modelo opus high" o
    "/modelo openrouter:casa/modelo:free" lo fijan para lo siguiente que se pida */
 function cmdModelo(v){

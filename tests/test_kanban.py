@@ -113,5 +113,36 @@ class TestAPIKanban(unittest.TestCase):
         self.assertIn("No encuentro Hermes", d["error"])
 
 
+class TestClienteTablero(unittest.TestCase):
+    HTML = Path(servidor.__file__).parent / "vista" / "panel.html"
+
+    def test_el_cliente_tiene_la_vista(self):
+        t = self.HTML.read_text(encoding="utf-8")
+        for trozo in ("'/tablero':()=>otraVista('tablero')", "v==='tablero'?await vistaTablero()", "else if(h==='#/tablero')",
+                      "api('GET','/api/kanban')", "api('POST','/api/kanban',{titulo})", "no uno propio de weave"):
+            with self.subTest(trozo=trozo):
+                self.assertIn(trozo, t)
+
+    @unittest.skipUnless(shutil.which("node"), "sin node")
+    def test_columnas_y_tarjetas_escapadas(self):
+        t = self.HTML.read_text(encoding="utf-8")
+        bloque = t[t.index("/*tablero:ini*/"):t.index("/*tablero:fin*/")]
+        datos = {"estados": kanban.ESTADOS, "columnas": kanban.tablero(kanban.listar("h", falso()))}
+        codigo = ("const esc=x=>String(x).replace(/</g,'&lt;');\n" + bloque + "\nconst d=" + json.dumps(datos) +
+                  ";console.log(JSON.stringify([columnasTablero(d).map(c=>[c.clave,c.nombre,c.tarjetas.length]),"
+                  "tarjetaTablero({id:'t1',titulo:'<b>hola',asignado:'ops',prioridad:2})]))")
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "c.js").write_text(codigo, encoding="utf-8")
+            r = subprocess.run([shutil.which("node"), str(Path(d) / "c.js")], capture_output=True, text=True,
+                               encoding="utf-8", timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        columnas, tarjeta = json.loads(r.stdout)
+        # las columnas de trabajo salen siempre; triage, revisión y archivadas, solo si tienen algo; lo raro, al final
+        self.assertEqual(columnas, [["todo", "por hacer", 0], ["ready", "listas", 1], ["running", "en marcha", 1],
+                                    ["blocked", "bloqueadas", 0], ["done", "hechas", 0], ["otros", "otros", 1]])
+        self.assertIn("&lt;b>hola", tarjeta)
+        self.assertIn("t1 · ops · prioridad 2", tarjeta)
+
+
 if __name__ == "__main__":
     unittest.main()

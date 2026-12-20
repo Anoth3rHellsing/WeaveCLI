@@ -634,15 +634,23 @@ Flash. Es una tabla inicial: los conteos de la fase 3 la corrigen.
 
 ## Fase 4 — Cola, presupuestos y horarios
 
-- [ ] Presupuesto por tarjeta: tope en dólares y tope de turnos. Al llegar, el
-      agente para y pregunta.
-- [ ] Cola ordenada por afinidad de caché: las tareas del mismo proyecto y
-      mismas herramientas van seguidas.
-- [ ] La cola conoce la hora UTC y no suelta trabajo de DeepSeek en hora pico.
-- [ ] `Instructions/horarios.yaml` (tarea, modelo, cron, prompt) compilado a
+- [x] Presupuesto por tarjeta: tope en dólares y tope de turnos. Al llegar, el
+      agente para y pregunta. `weave/presupuesto.py`; `/presupuesto` en el
+      cliente y de fábrica en ajustes.
+- [x] Cola ordenada por afinidad de caché: las tareas del mismo proyecto y
+      mismas herramientas van seguidas. `weave/cola.py` (`ordenar`,
+      `Despachador`); `/cola` en el cliente.
+- [x] La cola conoce la hora UTC y no suelta trabajo de DeepSeek en hora pico.
+      `cola.retenida`; se apaga en ajustes y `[Y]` lanza una tarea ya.
+- [x] `Instructions/horarios.yaml` (tarea, modelo, cron, prompt) compilado a
       jobs de cron de Hermes. Es convención propia, no un estándar.
-- [ ] Usar el kanban que Hermes ya trae en vez de construir uno.
-- [ ] Estimación previa de una cola: rango bajo, típico y alto, nunca una cifra.
+      `python -m weave horarios [--aplicar]`. **Sin probar contra un Hermes
+      real** (ver la nota del 20-12-2026).
+- [x] Usar el kanban que Hermes ya trae en vez de construir uno.
+      `weave/kanban.py` y `/tablero`: se lee y se apuntan tarjetas. **Sin
+      probar contra un Hermes real.**
+- [x] Estimación previa de una cola: rango bajo, típico y alto, nunca una cifra.
+      `cola.estimar` (percentiles 25, 50 y 90 de tus tareas ya hechas).
 
 Horas pico de DeepSeek en hora de Bogotá (tarifa doble): domingo a jueves de
 20:00 a 23:00, y lunes a viernes de 01:00 a 05:00. El día laboral es valle.
@@ -1238,3 +1246,46 @@ escrita y probada con el Hermes falso; no se ha medido con modelos de verdad.
   auxiliar.
 - "Hecho cuando: el gasto semanal baja respecto a la fase 2" no se puede
   comprobar sin la línea base de la fase 2.
+
+### 20-12-2026, fase 4: presupuestos, cola, horarios y tablero (adelantada por el usuario)
+
+Todo probado con el Hermes falso y con relojes de mentira; nada con modelos
+de verdad ni con el `hermes cron` o el `hermes kanban` reales.
+
+- **Presupuesto.** Cada tarea puede llevar un tope en dólares y otro de
+  vueltas (`/presupuesto 5`, `/presupuesto vueltas 30`, `/presupuesto no`; de
+  fábrica, en ajustes; el chat no lleva). Se mira antes de cada vuelta y, el
+  de dólares, cada 5 segundos durante la vuelta: al llegar, la tarea queda
+  parada con un mensaje que dice cuánto lleva y cómo subir el tope. No sigue
+  sola: es el «para y pregunta». Las llamadas sin precio cuentan cero, por eso
+  existe también el tope de vueltas.
+- **Cola.** Una tarea se encola con `/cola <encargo>` y sale cuando le toca
+  (`cola.a_la_vez`, 1 de fábrica). Orden: primero las del mismo (proyecto,
+  proveedor, modelo) que la última que salió, hasta 4 seguidas para que nadie
+  se quede esperando siempre; después, por antigüedad. «Mismas herramientas»
+  se aproxima con el modelo: Weave no sabe qué herramientas usará una tarea
+  antes de lanzarla.
+- **Hora pico.** Con `cola.esperar_valle` (encendido de fábrica), el trabajo
+  de DeepSeek en cola espera a que acabe la franja de `precios.yaml`; lo de
+  otros proveedores sigue saliendo. Una tarea lanzada a mano no se retiene:
+  el cliente solo avisa de la tarifa doble.
+- **Estimación.** Rango por tarea con los percentiles 25, 50 y 90 del coste
+  de las tareas ya hechas de la misma clase y modelo (si no hay tres, del
+  mismo modelo; si tampoco, «sin historial»). La de la cola es la suma.
+  Siempre etiquetada como estimación; nunca una sola cifra.
+- **Horarios.** `Instructions/horarios.yaml` lista jobs (modelo, esfuerzo,
+  cron, prompt, carpeta). `python -m weave horarios` enseña los comandos y
+  `--aplicar` los ejecuta: `hermes cron create` para los nuevos, `cron edit`
+  para los que ya existen y `cron remove` para los `weave-*` que ya no están
+  en el archivo. Avisa si un cron de DeepSeek cae en hora pico (necesita
+  `zoneinfo`; sin él, no avisa y lo dice) y se niega a mandar una carpeta
+  sensible fuera de Anthropic. La sintaxis de `hermes cron` sale de su
+  documentación (leída el 20-12-2026): **el usuario tiene que probar
+  `--aplicar` en su equipo.** Sigue pendiente saber si el plugin registra el
+  gasto de los jobs de cron.
+- **Tablero.** `/tablero` lee `hermes kanban list --json` y apunta tarjetas
+  con `hermes kanban create`. Mover, asignar y despachar se queda en Hermes.
+  La forma del JSON no está documentada: se prueban los nombres de campo
+  probables y, si no se entiende, el cliente lo dice en vez de fallar. El
+  kanban de Hermes no guarda tokens ni coste, así que el tablero no enseña
+  gasto.

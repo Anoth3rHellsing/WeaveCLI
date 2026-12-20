@@ -56,7 +56,7 @@ Después marca la casilla correspondiente en `PLAN.md`.
 | Ruta | Contenido |
 |---|---|
 | `PLAN.md` | Fases, casillas, decisiones y pendientes |
-| `Instructions/` | Material que se abre bajo demanda: precios, enrutado, proveedores, horarios |
+| `Instructions/` | Material que se abre bajo demanda: precios, enrutado, proveedores, horarios (`horarios.yaml`) |
 | `weave/` | Código del plugin |
 | `tests/` | Tests (`unittest`) |
 | `bench/` | Banco de tareas propio para medir cambios |
@@ -73,6 +73,9 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Plugin: `weave/hermes_plugin` (`weave-registro`), enlazado como plugin de usuario de Hermes; escribe en `data/weave.db`.
 - Gasto: `python -m weave hoy` · `python -m weave dias 7` · `python -m weave saldo` · `python -m weave cuadre` · `python -m weave sombra` · `python -m weave reclasificar PROYECTO CLASE`
 - Escalada por tests (`ejecutor._escalar_por_tests`, `enrutado.eje_de_escalada`): tests en rojo tras el arreglo → más esfuerzo o modelo siguiente, solo si el modelo lo eligió Weave (`escalada` en ajustes). Cada intento queda en la tabla `intentos` (`weave/exito.py`); la tasa de éxito, con `python -m weave exito`. Toda llamada a Hermes pasa su esfuerzo por `enrutado.razonamiento`.
+- Presupuesto (`weave/presupuesto.py`): tope en dólares y de vueltas por tarea (`/presupuesto`; de fábrica, en ajustes). Agotado, la tarea para y pregunta: no lo saltes mandando otra vuelta por otro camino.
+- Cola (`weave/cola.py`; `/cola`): tareas en espera que salen por afinidad de caché y, las de DeepSeek, fuera de la hora pico. La estimación es un rango, nunca una cifra. El tablero (`/tablero`, `weave/kanban.py`) es el kanban de Hermes: no construyas otro.
+- Horarios: `Instructions/horarios.yaml` → `python -m weave horarios [--aplicar]` (jobs `weave-*` de `hermes cron`).
 - Modelos: `python -m weave catalogo [--refrescar] [--gratis] [--proveedor P] [--buscar T]`. El catálogo (`data/catalogo/`) se refresca solo una vez al día; no manda ninguna clave. Un modelo se escribe `proveedor:modelo` (`openrouter:casa/modelo:free`).
 - Ajustes (`data/ajustes.json`, `weave/ajustes.py`; pestaña AJUSTES o `[,]`): selección automática de modelo (apagada, manda el modelo fijo), modelo del chat, orquestador, favoritos e interfaz («open-coded» o «clean»). Todo lo que entra se valida: acaba en la línea de comandos de Hermes.
 - Orquestador (`weave/orquestador.py`; `/orquestar` o en ajustes): un modelo director devuelve un plan `weave-plan` y cada paso lo hace el modelo de su miembro del equipo. El director elige por la clave del equipo, nunca por nombre de modelo. Al acabar los pasos, el revisor (el director, en sesión nueva y sin cambiar archivos) da un veredicto `weave-revision` y puede pedir hasta 3 correcciones, una sola ronda (`orquestador.revisor` lo apaga). Los tests se corren una vez, al final.
