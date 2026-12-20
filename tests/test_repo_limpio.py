@@ -3,6 +3,10 @@
 Mira solo los archivos versionados. Los ejemplos se escriben con nombres de
 relleno (`Fulano`, `tú`, `example.com`); una carpeta personal o un correo de
 verdad hacen fallar el test.
+
+En una copia instalada desde un paquete, el plan, los horarios y los avisos son
+de quien la usa: ahí puede escribir sus rutas y su zona, y esos archivos no se
+miran.
 """
 
 import re
@@ -18,6 +22,17 @@ DOMINIOS_DE_RELLENO = ("example.com", "example.org", "malo.example", "localhost"
                        "anthropic.com", "google.com", "users.noreply.github.com")
 
 
+DE_QUIEN_LA_USA = ("PLAN.md", "Instructions/horarios.yaml", "bugs/")
+
+
+def es_copia_de_paquete():
+    """El PLAN.md que pone instalar/empaquetar.py dice que la copia llegó en un paquete."""
+    try:
+        return "llegó en un paquete" in (RAIZ / "PLAN.md").read_text(encoding="utf-8")[:600]
+    except OSError:
+        return False
+
+
 def versionados():
     r = subprocess.run(["git", "ls-files", "-z"], cwd=RAIZ, capture_output=True, timeout=30)
     if r.returncode != 0:
@@ -30,12 +45,15 @@ class TestRepoLimpio(unittest.TestCase):
         self.archivos = versionados()
         if not self.archivos:
             self.skipTest("no es un repositorio git (paquete instalado)")
+        self.de_paquete = es_copia_de_paquete()
 
     def textos(self):
         for p in self.archivos:
             if p.suffix.lower() in (".png", ".ico", ".icns") or not p.is_file():
                 continue
             if p.name == "test_repo_limpio.py":
+                continue
+            if self.de_paquete and p.relative_to(RAIZ).as_posix().startswith(DE_QUIEN_LA_USA):
                 continue
             yield p.relative_to(RAIZ).as_posix(), p.read_text(encoding="utf-8", errors="replace")
 
@@ -53,6 +71,8 @@ class TestRepoLimpio(unittest.TestCase):
 
     def test_los_horarios_no_traen_la_zona_de_nadie(self):
         # la zona de quien desarrolla no viaja en el repo: de fábrica, UTC
+        if self.de_paquete:
+            self.skipTest("copia instalada: la zona es de quien la usa")
         texto = (RAIZ / "Instructions" / "horarios.yaml").read_text(encoding="utf-8")
         zonas = [l.split(":", 1)[1].strip() for l in texto.splitlines() if l.startswith("zona:")]
         self.assertEqual(zonas, ["UTC"])
@@ -64,6 +84,14 @@ class TestRepoLimpio(unittest.TestCase):
                 continue
             with self.subTest(archivo=ruta):
                 self.assertIsNone(re.search(r"""Path\(\s*r?["'][A-Za-z]:[\\/]""", texto))
+
+
+class TestCopiaDePaquete(unittest.TestCase):
+    def test_el_plan_del_paquete_se_reconoce(self):
+        # la frase sale de instalar/empaquetar.py: si cambia allí, este test avisa
+        texto = (RAIZ / "instalar" / "empaquetar.py").read_text(encoding="utf-8")
+        self.assertIn("llegó en un paquete", texto)
+        self.assertFalse(es_copia_de_paquete() and "## Fase 8" in (RAIZ / "PLAN.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
