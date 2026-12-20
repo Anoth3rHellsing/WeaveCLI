@@ -1,0 +1,258 @@
+# Proveedores de modelos que Hermes admite con `--provider`. Lo lee weave/proveedores.py.
+# Formato: YAML plano de dos niveles, como precios.yaml (mismo lector).
+#
+# Fuente de los identificadores y de los nombres de las variables de clave: la
+# documentación de Hermes, https://hermes-agent.nousresearch.com/docs/integrations/providers
+# Aquí van NOMBRES de variables, nunca claves: las claves viven en el .env de Hermes.
+#
+# Campos:
+#   nombre       cómo se muestra
+#   clave_env    variable del .env de Hermes con la clave (si entra con clave de API)
+#   acceso       oauth | local | plugin, si no entra con clave de API
+#   models_dev   identificador del mismo proveedor en https://models.dev (el registro que usa
+#                Hermes para los metadatos). Solo donde el identificador coincide o la variable
+#                de clave es la misma y única; sin este campo, el modelo se escribe a mano.
+#   color        color de la interfaz para ese proveedor (decisión de diseño, no un dato)
+#
+# Weave no comprueba que tengas cuenta en cada uno: si falta la clave, Hermes lo dirá.
+
+verificado: 2026-12-20
+fuente: https://hermes-agent.nousresearch.com/docs/integrations/providers
+
+anthropic:
+  nombre: Anthropic (Claude)
+  clave_env: ANTHROPIC_API_KEY
+  models_dev: anthropic
+  color: #ff8a2e
+
+deepseek:
+  nombre: DeepSeek
+  clave_env: DEEPSEEK_API_KEY
+  models_dev: deepseek
+  color: #4070ff
+
+openrouter:
+  nombre: OpenRouter
+  clave_env: OPENROUTER_API_KEY
+  color: #19d3c5
+
+nous:
+  nombre: Nous Portal
+  acceso: oauth
+  color: #ff6ad5
+
+gemini:
+  nombre: Google Gemini (clave de API)
+  clave_env: GEMINI_API_KEY
+  models_dev: google
+  color: #f2c230
+
+google-ai-ultra:
+  nombre: Google AI Ultra (plan)
+  acceso: oauth
+  color: #f2c230
+
+vertex:
+  nombre: Google Vertex AI
+  acceso: oauth
+  color: #f2c230
+
+openai-api:
+  nombre: OpenAI (API)
+  clave_env: OPENAI_API_KEY
+  models_dev: openai
+  color: #d9dde6
+
+openai-codex:
+  nombre: OpenAI Codex (plan de ChatGPT)
+  acceso: oauth
+  color: #d9dde6
+
+xai:
+  nombre: xAI (Grok)
+  clave_env: XAI_API_KEY
+  models_dev: xai
+  color: #7fd0ff
+
+xai-oauth:
+  nombre: xAI Grok (SuperGrok)
+  acceso: oauth
+  color: #7fd0ff
+
+zai:
+  nombre: z.ai / GLM
+  clave_env: GLM_API_KEY
+  models_dev: zai
+  color: #c6f432
+
+kimi-coding:
+  nombre: Kimi / Moonshot
+  clave_env: KIMI_API_KEY
+  color: #c77dff
+
+kimi-coding-cn:
+  nombre: Kimi / Moonshot (China)
+  clave_env: KIMI_CN_API_KEY
+  color: #c77dff
+
+minimax:
+  nombre: MiniMax
+  clave_env: MINIMAX_API_KEY
+  models_dev: minimax
+  color: #ff5fa2
+
+minimax-cn:
+  nombre: MiniMax (China)
+  clave_env: MINIMAX_CN_API_KEY
+  models_dev: minimax-cn
+  color: #ff5fa2
+
+minimax-oauth:
+  nombre: MiniMax (OAuth)
+  acceso: oauth
+  color: #ff5fa2
+
+alibaba:
+  nombre: Qwen Cloud (Alibaba DashScope)
+  clave_env: DASHSCOPE_API_KEY
+  models_dev: alibaba
+  color: #ffb000
+
+alibaba-cn:
+  nombre: Qwen Cloud (China)
+  clave_env: DASHSCOPE_API_KEY
+  models_dev: alibaba-cn
+  color: #ffb000
+
+alibaba-coding-plan:
+  nombre: Alibaba Cloud (Coding Plan)
+  clave_env: ALIBABA_CODING_PLAN_API_KEY
+  models_dev: alibaba-coding-plan
+  color: #ffb000
+
+alibaba-token-plan:
+  nombre: Alibaba Cloud (Token Plan)
+  clave_env: ALIBABA_TOKEN_PLAN_API_KEY
+  models_dev: alibaba-token-plan
+  color: #ffb000
+
+nvidia:
+  nombre: NVIDIA Build
+  clave_env: NVIDIA_API_KEY
+  models_dev: nvidia
+  color: #a8e000
+
+huggingface:
+  nombre: Hugging Face
+  clave_env: HF_TOKEN
+  models_dev: huggingface
+  color: #ffd21e
+
+fireworks:
+  nombre: Fireworks AI
+  clave_env: FIREWORKS_API_KEY
+  models_dev: fireworks-ai
+
+novita:
+  nombre: NovitaAI
+  clave_env: NOVITA_API_KEY
+  models_dev: novita-ai
+
+deepinfra:
+  nombre: DeepInfra
+  clave_env: DEEPINFRA_API_KEY
+  models_dev: deepinfra
+
+ai-gateway:
+  nombre: AI Gateway (Vercel)
+  clave_env: AI_GATEWAY_API_KEY
+  models_dev: vercel
+
+nebius-token-factory:
+  nombre: Nebius Token Factory
+  clave_env: NEBIUS_API_KEY
+  models_dev: nebius
+
+arcee:
+  nombre: Arcee AI
+  clave_env: ARCEEAI_API_KEY
+  models_dev: arcee
+
+xiaomi:
+  nombre: Xiaomi MiMo
+  clave_env: XIAOMI_API_KEY
+  models_dev: xiaomi
+
+stepfun:
+  nombre: StepFun
+  clave_env: STEPFUN_API_KEY
+  models_dev: stepfun
+
+tencent-tokenhub:
+  nombre: Tencent TokenHub
+  clave_env: TOKENHUB_API_KEY
+  models_dev: tencent-tokenhub
+
+tencent-tokenplan:
+  nombre: Tencent TokenPlan
+  clave_env: TOKENPLAN_API_KEY
+
+opencode-zen:
+  nombre: OpenCode Zen
+  clave_env: OPENCODE_ZEN_API_KEY
+
+opencode-go:
+  nombre: OpenCode Go
+  clave_env: OPENCODE_GO_API_KEY
+  models_dev: opencode-go
+
+commandcode:
+  nombre: CommandCode
+  clave_env: COMMANDCODE_API_KEY
+  models_dev: commandcode
+
+commandcode-anthropic:
+  nombre: CommandCode (modelos Claude)
+  clave_env: COMMANDCODE_API_KEY
+
+kilocode:
+  nombre: Kilo Code
+  clave_env: KILOCODE_API_KEY
+
+gmi:
+  nombre: GMI Cloud
+  clave_env: GMI_API_KEY
+
+actual:
+  nombre: Actual Computer
+  clave_env: ACTUAL_API_KEY
+
+router:
+  nombre: Ramp Router
+  clave_env: RAMP_ROUTER_API_KEY
+
+ollama-cloud:
+  nombre: Ollama Cloud
+  acceso: oauth
+  models_dev: ollama-cloud
+
+lmstudio:
+  nombre: LM Studio (local)
+  acceso: local
+  models_dev: lmstudio
+
+bedrock:
+  nombre: AWS Bedrock
+  acceso: oauth
+
+azure-foundry:
+  nombre: Azure AI Foundry
+  acceso: oauth
+
+copilot:
+  nombre: GitHub Copilot (plugin de Hermes)
+  acceso: plugin
+
+custom:
+  nombre: Endpoint propio (config.yaml de Hermes)
+  acceso: local

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from weave import coste as _coste
 from weave import precios as _precios
+from weave import proveedores as _proveedores
 
 RUTA = Path(__file__).resolve().parent.parent / "Instructions" / "enrutado.md"
 CLASE_POR_DEFECTO = "principal"
@@ -49,6 +50,7 @@ def leer(ruta=RUTA):
             "esfuerzo": f["esfuerzo"],
             "si_sensible": f.get("si sensible") or f["modelo"],
             "si_largo": f.get("si prompt > 100k") or None,
+            "que": f.get("qué entra") or f.get("que entra") or "",
         }
     senales = []
     for f in tablas.get("señales", []) or tablas.get("senales", []):
@@ -104,6 +106,38 @@ def modelo_de_alias(texto):
     return t if t in ESCALERA or t == "claude-fable-5-2" else None
 
 
+def referencia(texto, datos_precios=None):
+    """Lo que el usuario escribe para nombrar un modelo → (proveedor o None, modelo), o None.
+
+    Vale un alias («opus»), un id de precios.yaml («deepseek-flash») o `proveedor:modelo` con
+    cualquier proveedor de Hermes («openrouter:z-ai/glm-5.3:free»). Con proveedor None, el
+    proveedor sale de precios.yaml (ver `resolver`)."""
+    t = (texto or "").strip()
+    alias = modelo_de_alias(t)
+    if alias:
+        return None, alias
+    prov, sep, mod = t.partition(":")
+    if sep and prov.lower() == "custom" and ":" in mod:   # custom:nombre:modelo
+        nombre, _, mod = mod.partition(":")
+        prov = f"custom:{nombre}"
+    if sep and _proveedores.conocido(prov.lower() if not prov.startswith("custom:") else prov) and _proveedores.modelo_valido(mod):
+        return (prov.lower() if not prov.startswith("custom:") else prov), mod
+    limpio = _coste.id_limpio(t)
+    for m in _precios.modelos(datos_precios or _precios.leer()).values():
+        if m.get("id_api") == limpio:
+            return None, limpio
+    return None
+
+
+def resolver(datos_precios, modelo, proveedor=None):
+    """(proveedor, modelo) listos para Hermes. Con proveedor, se valida el par tal cual (cualquier
+    proveedor de Hermes); sin él, el modelo tiene que estar en precios.yaml, que dice de quién es."""
+    if proveedor:
+        _proveedores.validar(proveedor, modelo)
+        return str(proveedor), str(modelo)
+    return _proveedor(datos_precios, modelo), _coste.id_limpio(modelo)
+
+
 def _sube(esfuerzo):
     """low → medium → high; high y max se quedan; none pasa a low."""
     orden = ["none", "low", "medium", "high"]
@@ -112,19 +146,25 @@ def _sube(esfuerzo):
     return orden[min(orden.index(esfuerzo) + 1, 3)]
 
 
-def escalar(modelo_actual, esfuerzo_actual, sensible=False, destino=None, esfuerzo=None):
+def _es_claude(modelo):
+    """Los peldaños de la escalera son de Anthropic o de DeepSeek; solo los primeros valen si es sensible."""
+    return modelo.startswith("claude-")
+
+
+def escalar(modelo_actual, esfuerzo_actual, sensible=False, destino=None, esfuerzo=None, proveedor=None):
     """(modelo, esfuerzo) tras escalar: al `destino` si se da, si no al siguiente
-    peldaño de ESCALERA (saltando DeepSeek si es sensible). El esfuerzo sube un
-    nivel salvo que se fije con `esfuerzo`."""
+    peldaño de ESCALERA (solo los de Claude si es sensible). El esfuerzo sube un
+    nivel salvo que se fije con `esfuerzo`. `proveedor` es el del destino cuando no
+    está en precios.yaml; un proyecto sensible solo acepta destinos de Anthropic."""
     if esfuerzo is not None and esfuerzo not in ESFUERZOS:
         raise ValueError(f"Esfuerzo no válido: {esfuerzo}. Valen: {', '.join(ESFUERZOS)}.")
     if destino:
-        if sensible and destino.startswith("deepseek"):
-            raise ValueError("Este proyecto es sensible: no puede ir a DeepSeek.")
+        if sensible:
+            _proveedores.exigir(proveedor or _proveedor(_precios.leer(), destino), True)
         if destino == modelo_actual and esfuerzo in (None, esfuerzo_actual):
             raise ValueError(f"La tarea ya usa {destino} · {esfuerzo_actual}.")
         return destino, esfuerzo or _sube(esfuerzo_actual)
-    peldanos = [m for m in ESCALERA if not (sensible and m.startswith("deepseek"))]
+    peldanos = [m for m in ESCALERA if not sensible or _es_claude(m)]
     i = peldanos.index(modelo_actual) if modelo_actual in peldanos else -1
     if i + 1 >= len(peldanos):
         raise ValueError(f"{modelo_actual} ya es el último peldaño. Para Fable: /escalar fable.")
@@ -150,8 +190,8 @@ def elegir(enrutado, datos_precios, clase, tokens_prompt, sensible=False):
         modelo = r["modelo"]
     modelo = _coste.id_limpio(modelo)
     proveedor = _proveedor(datos_precios, modelo)
-    if sensible and proveedor == "deepseek":
-        raise ValueError(f"clase '{clase}': la opción sensible no puede ser DeepSeek")
+    if not _proveedores.permitido(proveedor, sensible):
+        raise ValueError(f"clase '{clase}': la opción sensible tiene que ser de Anthropic, no de {proveedor}")
     return proveedor, modelo, r["esfuerzo"]
 
 

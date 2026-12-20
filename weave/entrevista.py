@@ -23,6 +23,7 @@ from weave import ejecutor as _ejecutor
 from weave import enrutado as _enrutado
 from weave import modulos as _modulos
 from weave import precios as _precios
+from weave import proveedores as _proveedores
 
 MARCA = "[entrevista de Weave]"
 MAX_RONDAS = 5
@@ -115,8 +116,8 @@ def normalizar(d):
 def modelo_para(sensible):
     modelo, esfuerzo = BARATO_SENSIBLE if sensible else BARATO
     proveedor = _enrutado._proveedor(_precios.leer(), modelo)
-    if sensible and proveedor == "deepseek":
-        raise ErrorEntrevista("Proyecto sensible: la entrevista no puede ir a DeepSeek.")
+    if not _proveedores.permitido(proveedor, sensible):
+        raise ErrorEntrevista("Proyecto sensible: la entrevista solo puede ir a Claude por Anthropic.")
     return proveedor, modelo, esfuerzo
 
 
