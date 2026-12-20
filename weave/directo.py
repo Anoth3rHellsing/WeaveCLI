@@ -52,6 +52,27 @@ PRUEBAS_URL = "WEAVE_DIRECTO_URL"   # solo tests: manda las peticiones a un serv
 EFUERZOS_ANTHROPIC = {"none": "low", "minimal": "low", "low": "low", "medium": "medium", "high": "high",
                       "xhigh": "xhigh", "max": "max"}
 _GEMINI_SIN_LEVEL = re.compile(r"^gemini-[12]\.", re.IGNORECASE)
+# Niveles de `thinkingLevel` que admite cada modelo, de la tabla «Thinking levels» de
+# https://aistudio.google.com/docs/thinking?generate-content=true (leída el 20-12-2026).
+# De menor a mayor. Un modelo de texto `gemini-…` que no esté aquí recibe solo los tres que
+# admiten casi todos (_NIVELES_GEMINI_COMUNES); a lo que no es de texto o no es Gemini (Gemma,
+# imagen, voz, embeddings) no se le manda ninguno.
+_ORDEN_GEMINI = ("minimal", "low", "medium", "high", "xhigh")
+_NIVELES_GEMINI = {
+    "gemini-4-carbon": ("low", "medium", "high"),
+    "gemini-4-neon": ("low", "medium", "high", "xhigh"),
+    "gemini-4-hydrogen": ("low", "medium", "high", "xhigh"),
+    "gemini-helium": ("minimal", "low", "medium", "high", "xhigh"),
+    "gemini-3.8-flash": ("low", "medium", "high"),
+    "gemini-3.6-flash": ("minimal", "low", "medium", "high"),
+    "gemini-3.5-flash-lite": ("minimal", "low", "medium", "high"),
+    "gemini-3.1-pro-preview": ("low", "medium", "high"),
+    "gemini-3.1-flash-lite": ("minimal", "low", "medium", "high"),
+    "gemini-3-flash-preview": ("minimal", "low", "medium", "high"),
+    "gemini-3-pro-preview": ("low", "high"),
+}
+_NIVELES_GEMINI_COMUNES = ("low", "medium", "high")
+_GEMINI_NO_TEXTO = re.compile(r"image|banana|embedding|live|tts|audio|robotics", re.IGNORECASE)
 _GEMINI_RECHAZO = frozenset({"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY"})
 
 
@@ -175,20 +196,36 @@ def _url_peticion(protocolo, url, modelo):
     return url
 
 
-def _thinking_gemini(modelo, esfuerzo):
-    """Configuración `thinkingConfig` para Gemini 3/4. En Gemini 1.x/2.x no existe `thinkingLevel`."""
+def _niveles_gemini(modelo):
+    """Los niveles de razonamiento que se le pueden pedir a ese modelo, de menor a mayor; () si
+    no se le manda ninguno (Gemini 1.x/2.x no tienen `thinkingLevel`)."""
     m = _modelo_gemini(modelo).lower()
-    if _GEMINI_SIN_LEVEL.match(m):
+    if m in _NIVELES_GEMINI:
+        return _NIVELES_GEMINI[m]
+    if not m.startswith("gemini-") or _GEMINI_SIN_LEVEL.match(m) or _GEMINI_NO_TEXTO.search(m):
+        return ()
+    return _NIVELES_GEMINI_COMUNES
+
+
+def _thinking_gemini(modelo, esfuerzo):
+    """`thinkingConfig` para Gemini 3 y 4, o None si a ese modelo no se le manda.
+
+    Sin él, Gemini razona con su nivel por defecto, que en los modelos grandes es `high`: por
+    eso «none» pide el nivel más bajo que el modelo admite (como en Anthropic) en vez de callar,
+    y «max» el más alto. Un nivel que el modelo no admite baja al más cercano que sí, nunca sube.
+    """
+    niveles = _niveles_gemini(modelo)
+    if not niveles:
         return None
-    if esfuerzo in ("low", "medium", "high"):
-        return {"thinkingLevel": esfuerzo}
-    if esfuerzo == "xhigh" and any(k in m for k in ("neon", "hydrogen", "helium")):
-        return {"thinkingLevel": "xhigh"}
-    if esfuerzo == "minimal":
-        if any(k in m for k in ("helium", "flash-lite")) or m.startswith("gemini-3"):
-            return {"thinkingLevel": "minimal"}
-        return {"thinkingLevel": "low"}
-    return None
+    if esfuerzo in ("none", "", None):
+        return {"thinkingLevel": niveles[0]}
+    if esfuerzo == "max":
+        return {"thinkingLevel": niveles[-1]}
+    if esfuerzo not in _ORDEN_GEMINI:
+        return None
+    tope = _ORDEN_GEMINI.index(esfuerzo)
+    debajo = [n for n in niveles if _ORDEN_GEMINI.index(n) <= tope]
+    return {"thinkingLevel": debajo[-1] if debajo else niveles[0]}
 
 
 def peticion(protocolo, proveedor, modelo, mensajes, esfuerzo, secreto):

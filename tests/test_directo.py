@@ -190,13 +190,41 @@ class TestPeticion(Base):
                          {"thinkingLevel": "minimal"})
         self.assertEqual(directo.peticion("gemini", "gemini", "gemini-4-neon", [], "minimal", CLAVE)[1]["generationConfig"]["thinkingConfig"],
                          {"thinkingLevel": "low"})
-        # xhigh no se manda a Carbon ni thinkingLevel a Gemini 2.5
-        self.assertFalse(directo.esfuerzo_aplicado("gemini", "gemini", "xhigh", "gemini-4-carbon"))
+        # a Carbon, que no tiene xhigh, le llega su nivel más alto; a Gemini 2.5 no se le manda thinkingLevel
+        self.assertEqual(directo._thinking_gemini("gemini-4-carbon", "xhigh"), {"thinkingLevel": "high"})
         self.assertFalse(directo.esfuerzo_aplicado("gemini", "gemini", "high", "gemini-2.5-flash"))
         # URL: el modelo va en la ruta sin prefijo duplicado y la clave nunca va en la query
         url = directo._url_peticion("gemini", "https://generativelanguage.googleapis.com/v1beta/models", "models/gemini-4-hydrogen")
         self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse")
         self.assertNotIn("key=", url)
+
+    def test_el_esfuerzo_de_gemini_sale_de_la_tabla_de_niveles(self):
+        nivel = lambda m, e: (directo._thinking_gemini(m, e) or {}).get("thinkingLevel")
+        # «none» no deja a Gemini con su nivel por defecto (high en los grandes): pide el más bajo
+        self.assertEqual(nivel("gemini-4-neon", "none"), "low")
+        self.assertEqual(nivel("gemini-helium", "none"), "minimal")
+        self.assertEqual(nivel("gemini-3.6-flash", "none"), "minimal")
+        # «max» es el más alto que tenga el modelo
+        self.assertEqual(nivel("gemini-4-neon", "max"), "xhigh")
+        self.assertEqual(nivel("gemini-4-carbon", "max"), "high")
+        # un nivel que el modelo no admite baja al más cercano, nunca sube
+        self.assertEqual(nivel("gemini-3-pro-preview", "medium"), "low")
+        self.assertEqual(nivel("gemini-3.8-flash", "minimal"), "low")
+        self.assertEqual(nivel("gemini-3.1-pro-preview", "minimal"), "low")
+        # un Gemini de texto que no está en la tabla: solo los tres niveles comunes
+        self.assertEqual([nivel("gemini-3.7-flash", e) for e in ("none", "low", "medium", "high", "max")],
+                         ["low", "low", "medium", "high", "high"])
+        # lo que no tiene thinkingLevel o no es un Gemini de texto: no se manda nada
+        for modelo in ("gemini-2.5-pro", "gemma-4-31b-it", "gemini-3.1-flash-lite-image", "gemini-embedding-2"):
+            for e in ("none", "low", "high", "max"):
+                with self.subTest(modelo=modelo, e=e):
+                    self.assertIsNone(directo._thinking_gemini(modelo, e))
+        # todo lo que sale de la tabla es un nivel que existe, y va de menor a mayor
+        for modelo, niveles in directo._NIVELES_GEMINI.items():
+            with self.subTest(modelo=modelo):
+                self.assertEqual(list(niveles), sorted(niveles, key=directo._ORDEN_GEMINI.index))
+        cuerpo = directo.peticion("gemini", "gemini", "gemini-4-neon", [], "none", CLAVE)[1]
+        self.assertEqual(cuerpo["generationConfig"]["thinkingConfig"], {"thinkingLevel": "low"})
 
     def test_el_id_de_la_api_sale_de_precios(self):
         self.assertEqual(directo.id_api("claude-haiku-5-5", "anthropic"), "claude-haiku-5-5")
@@ -376,6 +404,31 @@ class TestVuelta(Base):
         codigo, lineas, _ = self.vuelta("cortado", proveedor="gemini", modelo="gemini-4-hydrogen")
         self.assertEqual(codigo, 0, lineas)
         self.assertIn("máximo de salida", "\n".join(lineas))
+
+
+    def test_una_conversacion_que_cambia_de_proveedor(self):
+        # Empieza en Gemini (que deja su firma de razonamiento en el turno) y sigue en Anthropic y
+        # en un compatible con OpenAI: la firma es de Gemini y no viaja a nadie más.
+        codigo, lineas, ev = self.vuelta("hola", proveedor="gemini", modelo="gemini-4-hydrogen")
+        self.assertEqual(codigo, 0, lineas)
+        sesion = ev[0][1]
+        self.assertEqual(directo.leer_sesion(self.db, sesion)[1]["thought_signature"], "sig-1")
+        for proveedor, modelo in (("anthropic", "claude-haiku-5-5"), ("deepseek", "deepseek-flash")):
+            with self.subTest(proveedor=proveedor):
+                codigo, lineas, _ = self.vuelta("sigue", proveedor=proveedor, modelo=modelo, resume=sesion)
+                self.assertEqual(codigo, 0, lineas)
+                cuerpo = Proveedor.recibidas[-1]["cuerpo"]
+                self.assertNotIn("sig-1", json.dumps(cuerpo))
+                self.assertTrue(all(set(m) == {"role", "content"} for m in cuerpo["messages"]))
+                self.assertNotIn("x-goog-api-key", Proveedor.recibidas[-1]["cabeceras"])
+        # y de vuelta a Gemini: los turnos de los otros van sin firma, el suyo la conserva
+        codigo, lineas, _ = self.vuelta("y otra", proveedor="gemini", modelo="gemini-4-hydrogen", resume=sesion)
+        self.assertEqual(codigo, 0, lineas)
+        partes = [c["parts"][0] for c in Proveedor.recibidas[-1]["cuerpo"]["contents"]]
+        self.assertEqual([c["role"] for c in Proveedor.recibidas[-1]["cuerpo"]["contents"]],
+                         ["user", "model", "user", "model", "user", "model", "user"])
+        self.assertEqual([p.get("thoughtSignature") for p in partes], [None, "sig-1", None, None, None, None, None])
+        self.assertNotIn("authorization", Proveedor.recibidas[-1]["cabeceras"])
 
 
 class TestEnElEjecutor(Base):
