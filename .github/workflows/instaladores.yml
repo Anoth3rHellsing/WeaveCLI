@@ -1,0 +1,254 @@
+name: Instaladores
+
+# Arma los instaladores nativos de Weave: .exe (Windows), .dmg (macOS), .deb (Debian y Ubuntu)
+# y .pkg.tar.zst (Arch). Todos llevan dentro el mismo paquete de instalar/empaquetar.py.
+#
+# - Al publicar una release (instalar/publicar.py): usa el ZIP que trae la release y le
+#   adjunta los cuatro instaladores y sus sumas SHA-256.
+# - A mano (Actions → Instaladores → Run workflow): con una etiqueta, lo mismo para esa
+#   release; sin etiqueta, arma el paquete del código y deja los instaladores como artefactos.
+# - Al cambiar instalar/ o este archivo: los arma y los prueba, sin publicar nada.
+#
+# No usa ningún secreto: solo el token de la propia ejecución, y con permiso de escritura
+# únicamente en el trabajo que adjunta a la release.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: "Etiqueta de la release (vX.Y.Z) a la que adjuntar. Vacío: solo artefactos."
+        required: false
+        default: ""
+  push:
+    paths:
+      - "instalar/**"
+      - "tests/test_instaladores.py"
+      - ".github/workflows/instaladores.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instaladores-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paquete:
+    name: Paquete
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      etiqueta: ${{ steps.version.outputs.etiqueta }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Versión
+        id: version
+        env:
+          ETIQUETA_RELEASE: ${{ github.event.release.tag_name }}
+          ETIQUETA_MANUAL: ${{ inputs.etiqueta }}
+        run: |
+          etiqueta="${ETIQUETA_RELEASE:-$ETIQUETA_MANUAL}"
+          version="$(ETIQUETA="$etiqueta" python - <<'EOF'
+          import os, sys
+          sys.path.insert(0, "instalar")
+          import instaladores
+          etiqueta = os.environ["ETIQUETA"]
+          try:
+              print(instaladores.validar_version(etiqueta) if etiqueta else instaladores.version_de_weave())
+          except instaladores.ErrorInstalador as e:
+              sys.exit(str(e))
+          EOF
+          )"
+          if [ -n "$etiqueta" ]; then etiqueta="v$version"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "etiqueta=$etiqueta" >> "$GITHUB_OUTPUT"
+          echo "Versión $version${etiqueta:+ (release $etiqueta)}"
+      - name: Tests de los instaladores
+        run: python -m unittest tests.test_instaladores tests.test_empaquetar tests.test_instalador
+      - name: Paquete
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ETIQUETA: ${{ steps.version.outputs.etiqueta }}
+        run: |
+          mkdir -p dist
+          if [ -n "$ETIQUETA" ]; then
+            # el mismo ZIP que publicó instalar/publicar.py: ya pasó su revisión de claves
+            gh release download "$ETIQUETA" --repo "$GITHUB_REPOSITORY" --pattern "Weave-$VERSION.zip" --dir dist
+          else
+            python instalar/empaquetar.py --sin-modulos --salida "dist/Weave-$VERSION.zip"
+          fi
+          test -s "dist/Weave-$VERSION.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquete
+          path: dist/Weave-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  debian:
+    name: Debian (.deb)
+    needs: paquete
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.paquete.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquete
+          path: dist
+      - name: Armar
+        run: python3 instalar/instaladores.py deb "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
+      - name: Probar (instalar el paquete y simular la instalación de Weave)
+        run: |
+          sudo apt-get install -y "./dist/instaladores/weave-cli_${VERSION}_all.deb"
+          dpkg -s weave-cli | head -n 12
+          weave-instalar --simular --si
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-debian
+          path: dist/instaladores/*.deb
+          if-no-files-found: error
+          retention-days: 14
+
+  arch:
+    name: Arch (.pkg.tar.zst)
+    needs: paquete
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      VERSION: ${{ needs.paquete.outputs.version }}
+    steps:
+      - name: Herramientas
+        run: pacman -Syu --noconfirm --needed git python curl
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquete
+          path: dist
+      - name: Armar
+        run: |
+          python instalar/instaladores.py arch "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
+          useradd -m constructor   # makepkg se niega a correr como root
+          chown -R constructor dist/instaladores/arch
+          su constructor -c "cd dist/instaladores/arch && makepkg -f"
+      - name: Probar (instalar el paquete y simular la instalación de Weave)
+        run: |
+          pacman -U --noconfirm dist/instaladores/arch/weave-cli-*.pkg.tar.zst
+          pacman -Qi weave-cli | head -n 12
+          su constructor -c "weave-instalar --simular --si"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-arch
+          path: dist/instaladores/arch/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows (.exe)
+    needs: paquete
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.paquete.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquete
+          path: dist
+      - name: Armar (Inno Setup)
+        shell: pwsh
+        run: |
+          python instalar/instaladores.py windows "dist/Weave-$env:VERSION.zip" --version $env:VERSION --salida dist/instaladores
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          function Buscar-Iscc {
+            $c = Get-Command iscc -ErrorAction SilentlyContinue
+            if ($c) { return $c.Source }
+            return Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          $iscc = Buscar-Iscc
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = Buscar-Iscc }
+          if (-not $iscc) { Write-Error 'No encuentro Inno Setup (ISCC.exe).'; exit 1 }
+          & $iscc dist\instaladores\windows\weave.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Item dist\instaladores\windows\Weave-Setup-*.exe | Format-List Name, Length
+      - name: Probar (simular la instalación de Weave, suelta y desde el .exe)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File dist\instaladores\windows\paquete\instalar-paquete.ps1 -Simular -Si
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $exe = (Get-Item dist\instaladores\windows\Weave-Setup-*.exe).FullName
+          $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/ARGUMENTOS="-Simular -Si"', "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 25
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: dist/instaladores/windows/Weave-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS (.dmg)
+    needs: paquete
+    runs-on: macos-latest
+    env:
+      VERSION: ${{ needs.paquete.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquete
+          path: dist
+      - name: Armar (hdiutil)
+        run: |
+          python3 instalar/instaladores.py macos "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
+          hdiutil create -volname "Weave $VERSION" -srcfolder dist/instaladores/macos/dmg -ov -format UDZO "dist/instaladores/macos/Weave-$VERSION.dmg"
+      - name: Probar (montar la imagen y simular la instalación de Weave)
+        run: |
+          hdiutil attach "dist/instaladores/macos/Weave-$VERSION.dmg" -nobrowse -readonly -mountpoint "$RUNNER_TEMP/weave-dmg"
+          ls -la "$RUNNER_TEMP/weave-dmg"
+          bash "$RUNNER_TEMP/weave-dmg/Instalar Weave.command" --simular --si
+          hdiutil detach "$RUNNER_TEMP/weave-dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-macos
+          path: dist/instaladores/macos/Weave-*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
+  adjuntar:
+    name: Adjuntar a la release
+    if: needs.paquete.outputs.etiqueta != ''
+    needs: [paquete, debian, arch, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: instalador-*
+          path: salida
+          merge-multiple: true
+      - name: Sumas y subida
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ETIQUETA: ${{ needs.paquete.outputs.etiqueta }}
+        run: |
+          cd salida
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$ETIQUETA" * --repo "$GITHUB_REPOSITORY" --clobber

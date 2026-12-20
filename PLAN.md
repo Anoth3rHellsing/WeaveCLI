@@ -688,6 +688,20 @@ ponytail en DeepSeek ni en Hermes; esta sería la primera.
 - [x] Tutorial guiado de "crea tu primer proyecto" con el coste visible
       (`weave/tutorial.py`, `/tutorial`).
 
+## Fase 7 — Ejecutables por GitHub Actions
+
+Pedida por el usuario el 20-12-2026: un ejecutable por sistema (Windows, macOS
+y Linux en Debian y Arch), armado por GitHub Actions.
+
+- [x] Generador de instaladores nativos a partir del paquete para compartir
+      (`instalar/instaladores.py`): `.exe` de Windows (Inno Setup), `.dmg` de
+      macOS, `.deb` y paquete de Arch (`weave-cli`).
+- [ ] Flujo `Instaladores` (`.github/workflows/instaladores.yml`) en verde:
+      arma los cuatro, cada uno en su sistema, y simula la instalación.
+- [ ] Del usuario: una release de verdad (`instalar/publicar.py X.Y.Z`) con
+      los cuatro instaladores adjuntos por el flujo.
+- [ ] Del usuario: instalar de verdad con cada uno en una máquina real.
+
 ## Aparcado a propósito
 
 No se empieza nada de esto hasta que las fases 1 a 3 demuestren ahorro:

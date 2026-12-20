@@ -12,6 +12,9 @@ etiqueta vX.Y.Z, lo sube todo y crea la release en GitHub con el ZIP adjunto (co
 
 Los clientes detectan la versión nueva por la etiqueta (weave/actualizar.py). Si algo falla
 antes de subir, no queda nada a medias en GitHub.
+
+Con la release creada, el flujo «Instaladores» de GitHub Actions le adjunta solo los
+instaladores nativos (.exe, .dmg, .deb y paquete de Arch) hechos con ese mismo ZIP.
 """
 
 import argparse
