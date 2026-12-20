@@ -13,6 +13,11 @@
 #                Hermes para los metadatos). Solo donde el identificador coincide o la variable
 #                de clave es la misma y única; sin este campo, el modelo se escribe a mano.
 #   color        color de la interfaz para ese proveedor (decisión de diseño, no un dato)
+#   api, url     solo donde el motor directo (weave/directo.py) puede hablar con el proveedor
+#                sin Hermes: `api` es el protocolo (anthropic: API de mensajes; openai: «chat
+#                completions») y `url` el punto de entrada, de la documentación de cada uno:
+#                https://platform.claude.com/docs/en/api/messages ·
+#                https://api-docs.deepseek.com · https://openrouter.ai/docs/api-reference
 #
 # Weave no comprueba que tengas cuenta en cada uno: si falta la clave, Hermes lo dirá.
 
@@ -24,17 +29,23 @@ anthropic:
   clave_env: ANTHROPIC_API_KEY
   models_dev: anthropic
   color: #ff8a2e
+  api: anthropic
+  url: https://api.anthropic.com/v1/messages
 
 deepseek:
   nombre: DeepSeek
   clave_env: DEEPSEEK_API_KEY
   models_dev: deepseek
   color: #4070ff
+  api: openai
+  url: https://api.deepseek.com/chat/completions
 
 openrouter:
   nombre: OpenRouter
   clave_env: OPENROUTER_API_KEY
   color: #19d3c5
+  api: openai
+  url: https://openrouter.ai/api/v1/chat/completions
 
 nous:
   nombre: Nous Portal

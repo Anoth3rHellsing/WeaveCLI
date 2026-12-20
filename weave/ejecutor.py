@@ -27,6 +27,7 @@ from weave import autorizacion as _autorizacion
 from weave import catalogo as _catalogo
 from weave import cortar as _cortar
 from weave import chat as _chat
+from weave import directo as _directo
 from weave import cola as _cola
 from weave import enrutado as _enrutado
 from weave import exito as _exito
@@ -716,8 +717,17 @@ class Ejecutor:
             f.write(prompt)
             archivo = f.name
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        directo = chat and _directo.toca(t, self.ajustes(), imagen)
+        if directo:   # chat de texto sin Hermes: mismo protocolo de salida, otro proceso
+            marca = _autorizacion.marca_de_tarea(con, t)
+            orden = _directo.comando(t, archivo, self.ruta_db, marca)
+            for p in sorted(_proveedores.autorizados(marca)):
+                orden += ["--autorizado", p]
+            cwd = str(Path(__file__).resolve().parent.parent)   # `python -m weave.directo`, desde la instalación
+        else:
+            orden = comando(t, archivo, self.hermes, imagen)
         try:
-            proc = subprocess.Popen(comando(t, archivo, self.hermes, imagen), cwd=cwd, stdout=subprocess.PIPE,
+            proc = subprocess.Popen(orden, cwd=cwd, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                                     encoding="utf-8", errors="replace", bufsize=1, env=entorno)
             with self.cerrojo:
@@ -757,7 +767,8 @@ class Ejecutor:
                                        "llevaba hecho está en la carpeta de la tarea: escribe para que siga, o "
                                        "pulsa [G] para guardarlo y probarlo tal cual.")
         elif codigo != 0 or (resultado and resultado.get("exit_code")):
-            estado, error = "error", f"Hermes terminó con código {codigo or resultado.get('exit_code')}."
+            quien = "El motor directo" if directo else "Hermes"
+            estado, error = "error", f"{quien} terminó con código {codigo or resultado.get('exit_code')}."
         else:
             estado, error = "lista", None
         if fallo_guardar:  # el trabajo sigue en la carpeta: que no parezca que hay que repetir la vuelta
@@ -778,7 +789,7 @@ class Ejecutor:
         espera un poco a que termine antes de guardar la carpeta."""
         try:
             sid = _tareas.tarea(con, tarea_id)["sesion_id"]
-            if not sid:
+            if not sid or _directo.es_sesion(sid):   # una sesión del motor directo no vive dentro de Hermes
                 return
             _vida.marcar_parada(sid, self.ruta_db, motivo)
             if self._viva(sid) is not True:

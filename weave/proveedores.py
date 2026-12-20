@@ -137,5 +137,6 @@ def lista(env_file=None, entorno=None, datos=None):
     puestas = variables_puestas(env_file, entorno)
     return [{"id": pid, "nombre": p["nombre"], "color": p.get("color"), "acceso": p.get("acceso") or "clave",
              "clave_env": p.get("clave_env"), "con_clave": (p["clave_env"] in puestas) if p.get("clave_env") else None,
-             "catalogo": bool(p.get("models_dev")) or pid == "openrouter", "sensible_ok": pid in SENSIBLES}
+             "catalogo": bool(p.get("models_dev")) or pid == "openrouter", "sensible_ok": pid in SENSIBLES,
+             "directo": bool(p.get("api") and p.get("url") and p.get("clave_env"))}
             for pid, p in datos.items()]

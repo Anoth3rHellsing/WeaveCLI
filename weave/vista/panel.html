@@ -2327,6 +2327,8 @@ function pintarAjustes(buscando){
  <div class="dim">apagada, las tareas de CODE, UPGRADES y CINE usan el modelo fijo de abajo. en los dos casos puedes elegir otro para una tarea suelta con el botón de modelo del prompt o con /modelo. en un proyecto sensible solo vale claude (anthropic), se elija lo que se elija, salvo los proveedores que autorices a mano para ese proyecto en [p] proyectos.</div>
  <div class="fila3"><span>fijo de CODE</span>${selModelo('aj-mc',claveModelo(a.modelo_code),{primera:'(ninguno)',soloHerr:true})}${selEsf('aj-ec',a.modelo_code?.esfuerzo||'medium')}
   <span>modelo del CHAT</span>${selModelo('aj-mh',claveModelo(a.modelo_chat),{primera:'el barato de siempre'})}${selEsf('aj-eh',a.modelo_chat?.esfuerzo||'medium')}</div>
+ <label><input type="checkbox" id="aj-dir"${a.motor_chat==='directo'?' checked':''}> chat sin hermes (motor directo): los chats nuevos hablan con la api del proveedor, sin pasar por hermes</label>
+ <div class="dim">vale para ${esc(provs.filter(p=>p.directo).map(p=>p.nombre).join(', ')||'ningún proveedor todavía')}; con otro proveedor, o con una imagen, el chat sigue yendo por hermes. un chat ya empezado sigue con el motor con el que empezó. CODE, el orquestador, las skills y los horarios necesitan hermes. el coste sigue siendo una estimación.</div>
  <label><input type="checkbox" id="aj-esc"${a.escalada.activa?' checked':''}> escalada por tests: si los tests siguen en rojo tras pedirle el arreglo al modelo, weave sube el esfuerzo (si no miró el código o no corrió los tests) o pasa al modelo siguiente de la escalera (si lo hizo y aun así falló)</label>
  <div class="lin"><span class="dim">como mucho</span><input type="number" id="aj-esm" min="1" max="4" value="${+a.escalada.max||2}"><span class="dim">escaladas por mensaje tuyo. solo en tareas cuyo modelo eligió weave: si lo elegiste tú, se queda con ese. cada escalada es una vuelta más, que se paga.</span></div>
  <div class="lin"><span>presupuesto de una tarea nueva:</span><input type="number" id="aj-pu" min="0" step="0.5" placeholder="sin tope" value="${a.presupuesto.usd??''}"><span class="dim">dólares (estimados)</span><input type="number" id="aj-pv" min="0" step="1" placeholder="sin tope" value="${a.presupuesto.vueltas??''}"><span class="dim">vueltas. al llegar, la tarea para y pregunta; se cambia en cada tarea con /presupuesto. vacío: sin tope.</span></div>
@@ -2386,6 +2388,7 @@ function pintarAjustes(buscando){
  };
  $('aj-mc').onchange=$('aj-ec').onchange=()=>guardarAjustes({modelo_code:fijo('aj-mc','aj-ec')},'modelo fijo de CODE guardado');
  $('aj-mh').onchange=$('aj-eh').onchange=()=>guardarAjustes({modelo_chat:fijo('aj-mh','aj-eh')},'modelo del chat guardado');
+ $('aj-dir').onchange=ev=>guardarAjustes({motor_chat:ev.target.checked?'directo':'hermes'},ev.target.checked?'chat sin hermes: los chats nuevos van directos a la api del proveedor':'los chats nuevos vuelven a ir por hermes');
  $('aj-esc').onchange=ev=>guardarAjustes({escalada:{activa:ev.target.checked}},ev.target.checked?'escalada por tests encendida':'escalada por tests apagada: con los tests en rojo, decides tú');
  $('aj-esm').onchange=ev=>guardarAjustes({escalada:{max:+ev.target.value||2}});
  $('aj-pu').onchange=ev=>guardarAjustes({presupuesto:{usd:+ev.target.value>0?+ev.target.value:null}},'tope en dólares de las tareas nuevas guardado');
