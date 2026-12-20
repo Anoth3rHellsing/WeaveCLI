@@ -27,6 +27,7 @@ Rutas (JSON salvo las dos primeras):
   POST /api/tareas/<id>/presupuesto   {usd?, vueltas?} (null quita el tope) → cómo va la tarea contra sus topes
   GET  /api/cola                      la cola en su orden de salida, qué la retiene y cuánto puede costar (rango)
   POST /api/tareas/<id>/lanzar        saca la tarea de la cola y la arranca ya
+  GET  /api/kanban                    el tablero de Hermes (su kanban); POST: {titulo, cuerpo?, asignado?} crea una tarjeta
   POST /api/paquete                   bugs y valoraciones → bugs/paquete-*.md
 """
 
@@ -54,6 +55,7 @@ from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
 from weave import exito as _exito
 from weave import github as _github
+from weave import kanban as _kanban
 from weave import modulos as _modulos
 from weave import orquestador as _orquestador
 from weave import panel as _panel
@@ -638,6 +640,24 @@ class Manejador(BaseHTTPRequestHandler):
                                 "hora_pico": fin is not None, "fin_del_pico_utc": fin.isoformat() if fin else None,
                                 "estimacion": {k: e[k] for k in ("bajo", "tipico", "alto", "tareas", "sin_historial")},
                                 "texto": _cola.texto_estimacion(e), "min_historial": _cola.MIN_HISTORIAL})
+
+    kanban_correr = None   # los tests ponen un `hermes kanban` falso
+
+    def _kanban(self):
+        return {"hermes": self.ejecutor.hermes, **({"correr": self.kanban_correr} if self.kanban_correr else {})}
+
+    def api_kanban(self, con, url, _):
+        """El tablero es el kanban de Hermes. Si no se puede leer, se dice por qué (no es un error del cliente)."""
+        try:
+            tarjetas = _kanban.listar(**self._kanban())
+        except _kanban.ErrorKanban as e:
+            return self._json(200, {"disponible": False, "error": str(e), "estados": _kanban.ESTADOS, "columnas": {}})
+        return self._json(200, {"disponible": True, "error": None, "estados": _kanban.ESTADOS,
+                                "columnas": _kanban.tablero(tarjetas), "total": len(tarjetas)})
+
+    def api_kanban_crear(self, con, url, datos):
+        r = _kanban.crear(datos.get("titulo"), datos.get("cuerpo"), datos.get("asignado") or None, **self._kanban())
+        return self._json(200, {"ok": True, "tarjeta": r})
 
     def api_lanzar(self, con, url, _, tid):
         self._tarea_o_404(con, tid)
@@ -1251,6 +1271,8 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/presupuesto", "api_presupuesto"),
     ("POST", r"/api/tareas/(\d+)/lanzar", "api_lanzar"),
     ("GET", r"/api/cola", "api_cola"),
+    ("GET", r"/api/kanban", "api_kanban"),
+    ("POST", r"/api/kanban", "api_kanban_crear"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
