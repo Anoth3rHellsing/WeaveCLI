@@ -28,6 +28,10 @@ _PROHIBIDOS = [
     (r"\bgit\b[^\n;&|]*\balias\.", "la tarea no define alias de git"),
     # un hook de git corre después con los permisos del usuario (al fusionar, al hacer commit…)
     (r"\.git[\\/]+hooks\b", "la tarea no toca los hooks de git"),
+    # la marca de sensible y lo que se autoriza a salir lo decide el usuario en el cliente, nunca un agente
+    (r"/api/proyectos/[^\s/]*/(autorizar|sensible)\b", "la marca de sensible y sus autorizaciones solo las cambia el usuario"),
+    (r"\bautorizaciones\b[^\n]*\b(insert|update|delete)\b|\b(insert|update|delete)\b[^\n]*\bautorizaciones\b",
+     "las autorizaciones de un proyecto sensible solo las cambia el usuario"),
 ]
 _REGEX = [(re.compile(p, re.IGNORECASE), m) for p, m in _PROHIBIDOS]
 # una orden partida en varias líneas (\ en sh, ` en PowerShell, ^ en cmd) se lee como una sola

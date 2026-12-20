@@ -159,25 +159,21 @@ def _sube(esfuerzo):
     return orden[min(orden.index(esfuerzo) + 1, 3)]
 
 
-def _es_claude(modelo):
-    """Los peldaños de la escalera son de Anthropic o de DeepSeek; solo los primeros valen si es sensible."""
-    return modelo.startswith("claude-")
-
-
 def escalar(modelo_actual, esfuerzo_actual, sensible=False, destino=None, esfuerzo=None, proveedor=None):
     """(modelo, esfuerzo) tras escalar: al `destino` si se da, si no al siguiente
-    peldaño de ESCALERA (solo los de Claude si es sensible). El esfuerzo sube un
-    nivel salvo que se fije con `esfuerzo`. `proveedor` es el del destino cuando no
-    está en precios.yaml; un proyecto sensible solo acepta destinos de Anthropic."""
+    peldaño de ESCALERA (si es sensible, solo los de un proveedor permitido). El esfuerzo
+    sube un nivel salvo que se fije con `esfuerzo`. `proveedor` es el del destino cuando no
+    está en precios.yaml; un proyecto sensible solo acepta destinos de Anthropic o de un
+    proveedor que su dueño autorizó a mano."""
     if esfuerzo is not None and esfuerzo not in ESFUERZOS:
         raise ValueError(f"Esfuerzo no válido: {esfuerzo}. Valen: {', '.join(ESFUERZOS)}.")
     if destino:
         if sensible:
-            _proveedores.exigir(proveedor or _proveedor(_precios.leer(), destino), True)
+            _proveedores.exigir(proveedor or _proveedor(_precios.leer(), destino), sensible)
         if destino == modelo_actual and esfuerzo in (None, esfuerzo_actual):
             raise ValueError(f"La tarea ya usa {destino} · {esfuerzo_actual}.")
         return destino, esfuerzo or _sube(esfuerzo_actual)
-    peldanos = [m for m in ESCALERA if not sensible or _es_claude(m)]
+    peldanos = [m for m in ESCALERA if not sensible or _proveedores.permitido(_proveedor(_precios.leer(), m), sensible)]
     i = peldanos.index(modelo_actual) if modelo_actual in peldanos else -1
     if i + 1 >= len(peldanos):
         raise ValueError(f"{modelo_actual} ya es el último peldaño. Para Fable: /escalar fable.")
@@ -248,13 +244,11 @@ def _proveedor(datos_precios, id_api):
 def elegir(enrutado, datos_precios, clase, tokens_prompt, sensible=False):
     """(proveedor, modelo, esfuerzo) que el enrutador habría usado."""
     r = enrutado["reglas"].get(clase) or enrutado["reglas"][CLASE_POR_DEFECTO]
-    if sensible:
-        modelo = r["si_sensible"]
-    elif r["si_largo"] and tokens_prompt > UMBRAL_PROMPT:
-        modelo = r["si_largo"]
-    else:
-        modelo = r["modelo"]
-    modelo = _coste.id_limpio(modelo)
+    modelo = _coste.id_limpio(r["si_largo"] if r["si_largo"] and tokens_prompt > UMBRAL_PROMPT else r["modelo"])
+    # sensible: la columna «si sensible», salvo que el modelo de siempre sea de un proveedor
+    # que el dueño del proyecto autorizó a mano
+    if sensible and _proveedor(datos_precios, modelo) not in _proveedores.autorizados(sensible):
+        modelo = _coste.id_limpio(r["si_sensible"])
     proveedor = _proveedor(datos_precios, modelo)
     if not _proveedores.permitido(proveedor, sensible):
         raise ValueError(f"clase '{clase}': la opción sensible tiene que ser de Anthropic, no de {proveedor}")

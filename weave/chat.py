@@ -88,7 +88,9 @@ def eleccion(sensible, manual=None, datos_precios=None, fijo=None):
         return dict(base, proveedor=proveedor, modelo=modelo, esfuerzo=esfuerzo, origen="manual")
     if fijo and _proveedores.permitido(fijo["proveedor"], sensible):
         return dict(base, proveedor=fijo["proveedor"], modelo=fijo["modelo"], esfuerzo=fijo["esfuerzo"], origen="ajustes")
-    modelo, esfuerzo = (MODELO_SENSIBLE, ESFUERZO_SENSIBLE) if sensible else (MODELO, ESFUERZO)
+    modelo, esfuerzo = MODELO, ESFUERZO   # sensible: el de Claude, salvo que el barato sea de un proveedor autorizado a mano
+    if sensible and _enrutado._proveedor(datos_precios, modelo) not in _proveedores.autorizados(sensible):
+        modelo, esfuerzo = MODELO_SENSIBLE, ESFUERZO_SENSIBLE
     return dict(base, proveedor=_enrutado._proveedor(datos_precios, modelo), modelo=modelo, esfuerzo=esfuerzo,
                 origen="weave")
 

@@ -32,10 +32,13 @@ y, más adelante, un panel web.
   `DEEPSEEK_API_KEY`) viven en `%LOCALAPPDATA%\hermes\.env`, que está fuera del
   repo. Nunca en archivos del repo, ni en logs, muestras o commits, y nunca
   se imprimen.
-- **Nada marcado como sensible sale a DeepSeek ni a ningún otro proveedor.**
-  Si un proyecto o carpeta lleva la marca `sensible`, solo se usa Claude por
-  Anthropic (`registro.PROVEEDORES_SENSIBLES`; se comprueba con
-  `proveedores.permitido`, nunca comparando con "deepseek").
+- **Nada marcado como sensible sale a DeepSeek ni a ningún otro proveedor
+  sin que el usuario lo autorice a mano.** Si un proyecto o carpeta lleva la
+  marca `sensible`, solo se usa Claude por Anthropic
+  (`registro.PROVEEDORES_SENSIBLES`) y los proveedores que su dueño autorizó
+  para ese proyecto en el cliente (`weave/autorizacion.py`, `[p] proyectos`).
+  Se comprueba con `proveedores.permitido`, nunca comparando con "deepseek".
+  Un agente nunca autoriza ni quita la marca: lo hace el usuario.
 - **Cada tarea se cierra con tests.** Sin test que pase, la casilla no se marca.
 - **Commits pequeños**, uno por paso que funciona, con mensaje en español que
   diga qué cambió y por qué.

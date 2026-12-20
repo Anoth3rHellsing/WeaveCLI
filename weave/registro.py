@@ -59,6 +59,16 @@ CREATE TABLE IF NOT EXISTS paradas (
   ts_utc       TEXT NOT NULL,
   motivo       TEXT
 );
+-- Lo que el usuario autorizó a mano para un proyecto sensible (weave/autorizacion.py).
+-- Revocar no borra: pone hasta_utc.
+CREATE TABLE IF NOT EXISTS autorizaciones (
+  id           INTEGER PRIMARY KEY,
+  ruta         TEXT NOT NULL,
+  proyecto     TEXT NOT NULL,
+  proveedor    TEXT NOT NULL,
+  desde_utc    TEXT NOT NULL,
+  hasta_utc    TEXT
+);
 """
 
 # Columnas añadidas después de crear la tabla (fase 2). conectar() las agrega
@@ -290,13 +300,17 @@ PROVEEDORES_SENSIBLES = ("anthropic",)  # los únicos permitidos para proyectos 
 
 
 def fugas_sensibles(con, desde_utc, hasta_utc=None):
-    """Llamadas de proyectos sensibles que salieron a otro proveedor (principal o auxiliar)."""
+    """Llamadas de proyectos sensibles que salieron a otro proveedor (principal o auxiliar) sin
+    que el usuario lo tuviera autorizado en ese momento para ese proyecto."""
     marcas = ", ".join("?" for _ in PROVEEDORES_SENSIBLES)
     return con.execute(
         f"""SELECT proyecto, proveedor, modelo, COALESCE(tarea_aux, 'principal') AS tarea,
                    COUNT(*) AS llamadas, MIN(ts_utc) AS primera, MAX(ts_utc) AS ultima
             FROM runs WHERE sensible = 1 AND proveedor NOT IN ({marcas})
               AND ts_utc >= ? AND ts_utc < ?
+              AND NOT EXISTS (SELECT 1 FROM autorizaciones a WHERE a.proyecto = runs.proyecto
+                              AND a.proveedor = runs.proveedor AND a.desde_utc <= runs.ts_utc
+                              AND (a.hasta_utc IS NULL OR runs.ts_utc < a.hasta_utc))
             GROUP BY proyecto, proveedor, modelo, tarea ORDER BY ultima DESC""",
         (*PROVEEDORES_SENSIBLES, desde_utc, hasta_utc or "9999"),
     ).fetchall()

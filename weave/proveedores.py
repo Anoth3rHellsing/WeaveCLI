@@ -6,7 +6,9 @@ de la variable en el .env de Hermes, nunca su valor) y cuáles valen para un pro
 sensible.
 
 La regla de lo sensible es una lista de permitidos, no de prohibidos: con decenas de
-proveedores, «todo menos DeepSeek» dejaría salir el código a cualquier otro.
+proveedores, «todo menos DeepSeek» dejaría salir el código a cualquier otro. El usuario puede
+ampliarla a mano para un proyecto (weave/autorizacion.py): entonces `sensible` no es True
+sino un `Sensible` con los proveedores que autorizó.
 """
 
 import os
@@ -60,14 +62,38 @@ def modelo_valido(modelo):
     return bool(MODELO_VALIDO.fullmatch(str(modelo or "")))
 
 
+class Sensible:
+    """La marca de un proyecto sensible con lo que su dueño autorizó a mano. Vale como True
+    allí donde se pregunta «¿es sensible?»."""
+
+    def __init__(self, autorizados=()):
+        self.autorizados = frozenset(autorizados)
+
+    def __bool__(self):
+        return True
+
+    def __repr__(self):
+        return f"Sensible({sorted(self.autorizados)})"
+
+
+def autorizados(sensible):
+    """Los proveedores que el usuario autorizó a mano para ese proyecto sensible."""
+    return getattr(sensible, "autorizados", frozenset())
+
+
 def permitido(proveedor, sensible):
-    """Un proyecto sensible solo sale a los proveedores de SENSIBLES."""
-    return not sensible or proveedor in SENSIBLES
+    """Un proyecto sensible solo sale a los proveedores de SENSIBLES y a los que su dueño
+    autorizó a mano."""
+    return not sensible or proveedor in SENSIBLES or proveedor in autorizados(sensible)
 
 
 def exigir(proveedor, sensible):
     if not permitido(proveedor, sensible):
-        raise ValueError(f"Este proyecto es sensible: solo puede usar Claude por Anthropic, no {nombre(proveedor)}.")
+        mas = autorizados(sensible)
+        raise ValueError("Este proyecto es sensible: solo puede usar Claude por Anthropic"
+                         + (f" y lo que autorizaste ({', '.join(sorted(mas))})" if mas else "")
+                         + f", no {nombre(proveedor)}. Si quieres que {nombre(proveedor)} lo reciba, "
+                         "autorízalo a mano en [p] proyectos.")
 
 
 def validar(proveedor, modelo, datos=None):

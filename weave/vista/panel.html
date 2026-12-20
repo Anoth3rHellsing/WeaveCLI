@@ -503,6 +503,33 @@ function hslRgb(h,s,l){const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;retur
 function ponerProveedores(lista){_colores.clear();for(const p of lista||[])PROV[p.id]={nombre:p.nombre,color:hexRgb(p.color),sensible_ok:!!p.sensible_ok}}
 /* en un proyecto sensible solo valen los proveedores que el servidor marca; sin lista todavía, solo anthropic */
 const sensibleOk=p=>PROV[p]?PROV[p].sensible_ok:p==='anthropic';
+/*autorizacion:ini*/
+/* un proyecto sensible solo sale a claude (anthropic) y a los proveedores que su dueño autorizó a mano.
+   la «marca» que se pasa a los selectores: false (no es sensible) o la lista de proveedores autorizados */
+const idsAutorizados=p=>((p&&p.autorizados)||[]).map(a=>typeof a==='string'?a:a.proveedor);
+const marcaSensible=p=>p&&p.sensible?idsAutorizados(p):false;
+const valeSensible=(prov,s)=>!s||sensibleOk(prov)||(Array.isArray(s)&&s.includes(prov));
+const textoSensible=s=>!s?'':'proyecto sensible: solo claude (anthropic)'+(Array.isArray(s)&&s.length?' y lo que autorizaste a mano ('+s.join(', ')+')':'')+'.';
+/* a quién se puede autorizar: lo que aún no vale para ese proyecto; deepseek y openrouter, primero */
+function candidatosAutorizar(p){
+ const ya=idsAutorizados(p),orden=['deepseek','openrouter'];
+ return Object.keys(PROV).filter(id=>!sensibleOk(id)&&!ya.includes(id))
+  .sort((a,b)=>((orden.indexOf(a)+1)||9)-((orden.indexOf(b)+1)||9)||PROV[a].nombre.localeCompare(PROV[b].nombre));
+}
+function cuerpoAutorizar(p,candidatos,elegido){
+ return `<div class="alerta">⚠ vas a dejar que «${esc(p.nombre)}», un proyecto sensible, salga de anthropic.</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="au-p">proveedor al que autorizas</label><select id="au-p">${candidatos.map(id=>`<option value="${esc(id)}"${id===elegido?' selected':''}>${esc(PROV[id].nombre)} (${esc(id)})</option>`).join('')}</select></div>
+  <div style="margin-top:8px">weave podrá mandarle el código, los archivos y tus mensajes de este proyecto: cuando lo elijas a mano y también cuando weave elige el modelo solo (enrutado, orquestador y escalada).</div>
+  <div class="dim" style="margin-top:6px">vale solo para este proyecto y hasta que lo revoques en [p] proyectos. lo que ya se haya enviado no se puede retirar. qué hace ese proveedor con los datos lo dicen sus condiciones, no weave.</div>
+  <label style="display:block;margin-top:10px"><input type="checkbox" id="au-c"> entiendo que estos datos salen de anthropic y lo autorizo</label>`;
+}
+/* la línea de un proyecto sensible en [p] proyectos: lo autorizado, con su botón de revocar, y el de autorizar */
+function filaAutorizados(p){
+ if(!p.sensible)return'';
+ const f=d=>String(d||'').slice(0,10),a=p.autorizados||[];
+ return `<div class="dim" style="margin:2px 0 6px 3ch">${a.length?'autorizados a mano: '+a.map(x=>`<b>${esc(x.nombre||x.proveedor)}</b> desde ${esc(f(x.desde_utc))} · ${x.llamadas||0} llamada(s) <button data-revocar="${p.id}" data-prov="${esc(x.proveedor)}">[x] revocar</button>`).join(' '):'ningún otro proveedor autorizado.'} <button data-autorizar="${p.id}">[+] autorizar otro proveedor a mano</button></div>`;
+}
+/*autorizacion:fin*/
 /* de quién es el modelo: la casa de «casa/modelo» si viene así; si no, su proveedor */
 function casaDe(proveedor,modelo){const m=String(modelo||''),i=m.indexOf('/');if(i<1)return proveedor||'anthropic';const c=m.slice(0,i).toLowerCase().replace(/^~/,'');return CASAS[c]||c}
 /* cómo se le llama en pantalla a quien trabaja: claude, deepseek, gemini, qwen… */
@@ -532,7 +559,7 @@ function partirEscrito(v,alias){
 function opcionesModelo(modelos,elegido,sensible,soloHerr){
  const G=[['precios','con precio en precios.yaml'],['favorito','tus favoritos'],['gratis','gratuitos de openrouter (catálogo de hoy)']],por={},vistos=new Set();
  for(const m of modelos||[]){
-  if(sensible&&!sensibleOk(m.proveedor))continue;if(soloHerr&&m.herramientas===false)continue;
+  if(!valeSensible(m.proveedor,sensible))continue;if(soloHerr&&m.herramientas===false)continue;
   const v=claveModelo(m);vistos.add(v);
   (por[m.origen]=por[m.origen]||[]).push({v,t:(m.origen==='precios'?m.id:m.proveedor+' · '+m.id)+(m.gratis?' · gratis':'')+(m.abierto===true?' · pesos abiertos':'')+(m.herramientas===false?' · sin herramientas':'')});
  }
@@ -944,7 +971,8 @@ async function vistaProyectos(){
   <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
   ${prog[p.id]?`<div class="prog" title="solo cuentan las tareas que terminaron con los tests en verde">progreso ${esc(barraProgreso(prog[p.id]))} <span class="dim">${esc(prog[p.id].texto)}</span></div>`:''}
   <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
-  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: solo claude (anthropic), nunca otro proveedor</label><br>
+  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: solo claude (anthropic), salvo lo que autorices a mano</label><br>
+  ${filaAutorizados(p)}
   ${p.con_remoto?`<div class="dim">${p.github?'github: '+esc(p.github):'con remoto (origin)'}${p.remoto?(p.remoto.delante||p.remoto.detras?` · <span class="aviso">${p.remoto.delante?p.remoto.delante+' sin subir':''}${p.remoto.delante&&p.remoto.detras?' · ':''}${p.remoto.detras?p.remoto.detras+' sin traer':''}</span>`:' · al día con lo último que se trajo'):' · esta rama aún no está en github'}</div>`:''}
   <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía. ¿primera vez? <button data-vista="tutorial">[ tutorial: tu primer proyecto ]</button></div>'}`;
  $$('#ot [data-vista]').forEach(b=>b.onclick=()=>otraVista(b.dataset.vista));
@@ -967,6 +995,8 @@ async function vistaProyectos(){
  $('p-expl').onclick=()=>explorar($('p-ruta').value.trim());
  $$('[data-tests]').forEach(i=>i.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${i.dataset.tests}/tests`,{comando:i.value});toast('comando de tests guardado')}catch(e){toast('⚠ '+e.message)}}));
  $$('[data-sensible]').forEach(c=>c.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${c.dataset.sensible}/sensible`,{sensible:c.checked});toast(c.checked?'sensible: solo claude':'ya no es sensible');cargarProyectos()}catch(e){c.checked=!c.checked;toast('⚠ '+e.message)}}));
+ $$('[data-autorizar]').forEach(b=>b.onclick=async()=>{if(await dialogoAutorizar(S.proyectos.find(p=>String(p.id)===b.dataset.autorizar)))vistaProyectos()});
+ $$('[data-revocar]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/proyectos/${b.dataset.revocar}/autorizar`,{proveedor:b.dataset.prov,autorizar:false});toast(`revocado: ${b.dataset.prov} ya no recibe este proyecto`,6000);await cargarProyectos();vistaProyectos()}catch(e){toast('⚠ '+e.message)}});
  $$('[data-limpiar]').forEach(b=>b.onclick=async()=>{try{const r=await api('POST',`/api/proyectos/${b.dataset.limpiar}/limpiar`);toast(r.fallidas.length?`limpiadas ${r.borradas.length}; ${r.fallidas.length} siguen en uso`:r.borradas.length?`limpiadas ${r.borradas.length} carpeta(s)`:'no había nada que limpiar',6000)}catch(e){toast('⚠ '+e.message)}});
 }
 /* explorador de carpetas para elegir proyecto */
@@ -1352,7 +1382,8 @@ const ESCALERA=['deepseek-flash','claude-haiku-5-5','deepseek-v4-pro','claude-so
 const ALIAS={opus:'claude-opus-5-5',sonnet:'claude-sonnet-5-5',haiku:'claude-haiku-5-5',fable:'claude-fable-5-2',pro:'deepseek-v4-pro',v4:'deepseek-v4-pro','v4-pro':'deepseek-v4-pro',deepseek:'deepseek-v4-pro',flash:'deepseek-flash'};
 const ESF=['none','low','medium','high','max'];
 const subeEsf=e=>({none:'low',low:'medium',medium:'high'}[e]||e);
-function siguiente(tt){const p=ESCALERA.filter(m=>!(tt.sensible&&!m.startsWith('claude-')));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
+const provDeEscalera=m=>(S.modelos?.modelos||[]).find(x=>x.id===m)?.proveedor||(m.startsWith('claude-')?'anthropic':'');
+function siguiente(tt){const s=tt.sensible?(tt.autorizados||[]):false,p=ESCALERA.filter(m=>valeSensible(provDeEscalera(m),s));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
 async function escalar(destino,esfuerzo,texto){
  const tt=S.t;if(!tt)return toast('abre una tarea para escalarla');
  const d=destino?partirEscrito(destino,ALIAS):null;   // «proveedor:modelo», un alias o un modelo de precios.yaml
@@ -1365,7 +1396,7 @@ async function dialogoEscalar(texto){
  if(tt.trabajando||abierta(tt.estado))return toast('la tarea sigue trabajando: párala antes de escalar ([p])');
  const sig=siguiente(tt)||'claude-opus-5-5',mods=(S.modelos?.modelos||[]).filter(m=>m.herramientas!==false||tt.tipo==='chat'),elegido=claveModelo(mods.find(m=>m.id===sig));
  const r=await modal('ESCALAR :: #'+tt.id,`<div style="margin-top:8px">ahora: <b>${esc(tt.modelo)} · ${esc(tt.esfuerzo)}</b>. la sesión sigue: el modelo nuevo ve todo lo anterior.</div>
-  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="es-m">modelo</label>${selModelo('es-m',elegido,{modelos:mods,sensible:tt.sensible})}</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="es-m">modelo</label>${selModelo('es-m',elegido,{modelos:mods,sensible:tt.sensible?(tt.autorizados||[]):false})}</div>
   <div class="campo" style="display:grid;gap:4px"><label for="es-e">esfuerzo</label><select id="es-e">${ESF.map(e=>`<option${e===subeEsf(tt.esfuerzo)?' selected':''}>${e}</option>`).join('')}</select></div>
   <div class="campo" style="display:grid;gap:4px"><label for="es-t">mensaje para el modelo nuevo (opcional)</label><textarea id="es-t" placeholder="qué tiene que arreglar o seguir">${esc(texto||'')}</textarea></div>`,[['enter','escalar'],['esc','cancelar']]);
  if(r!=='enter')return;
@@ -2243,16 +2274,29 @@ function renderChip(){
  }
  if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}
 }
+/* el usuario autoriza a mano que un proyecto sensible salga a otro proveedor. true si lo autorizó */
+async function dialogoAutorizar(p,elegido){
+ if(!p||!p.sensible)return false;
+ const c=candidatosAutorizar(p);if(!c.length){toast('no queda ningún proveedor por autorizar');return false}
+ const r=await modal('AUTORIZAR :: PROYECTO SENSIBLE',cuerpoAutorizar(p,c,elegido),[['a','autorizar'],['esc','cancelar']]);
+ if(r!=='a')return false;
+ const prov=$('au-p').value;
+ if(!$('au-c').checked){toast('⚠ no autorizado: falta marcar la casilla',6000);return false}
+ try{await api('POST',`/api/proyectos/${p.id}/autorizar`,{proveedor:prov,autorizar:true,confirmo:true});
+  toast(`autorizado: ${PROV[prov]?.nombre||prov} puede recibir «${p.nombre}». se revoca en [p] proyectos`,8000);await cargarProyectos();return true}
+ catch(e){toast('⚠ '+e.message,8000);return false}
+}
 /* elegir el modelo de lo siguiente que se pida (no cambia los ajustes) */
 async function dialogoModelo(){
  const chat=modo()==='chat',a=AJ.d?.ajustes,ahora=S.manual[modo()],sel=$('proy'),pr=S.proyectos.find(p=>String(p.id)===sel.value);
- const sensible=!!(pr&&pr.sensible&&!esWeave()),orq=S.orq===null?!!a?.orquestador?.activo:S.orq;
- const r=await modal('MODELO :: '+(chat?'chat nuevo':'tarea nueva'),`<div class="dim" style="margin-top:8px">vale para lo siguiente que pidas en ${chat?'CHAT':'CODE, UPGRADES y CINE'}; los ajustes no cambian. para una tarea ya abierta se usa «escalar».${sensible?' proyecto sensible: solo claude (anthropic).':''}</div>
+ const sensible=esWeave()?false:marcaSensible(pr),orq=S.orq===null?!!a?.orquestador?.activo:S.orq;
+ const r=await modal('MODELO :: '+(chat?'chat nuevo':'tarea nueva'),`<div class="dim" style="margin-top:8px">vale para lo siguiente que pidas en ${chat?'CHAT':'CODE, UPGRADES y CINE'}; los ajustes no cambian. para una tarea ya abierta se usa «escalar».${sensible?' '+textoSensible(sensible)+' para usar otro proveedor aquí: [p] autorizar.':''}</div>
   <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="md-m">modelo</label>${selModelo('md-m',ahora&&ahora.proveedor?claveModelo(ahora):'',{primera:chat?(a?.modelo_chat?'el fijo del chat (ajustes)':'automático: el barato de siempre'):(a&&!a.seleccion_automatica?'el fijo de ajustes':'automático: weave elige según el encargo'),sensible,soloHerr:!chat})}</div>
   <div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="md-o">u otro, escrito a mano</label><input id="md-o" type="text" autocomplete="off" spellcheck="false" placeholder="proveedor:modelo · p. ej. openrouter:deepseek/deepseek-chat-v3:free" value="${ahora&&!ahora.proveedor?esc(ahora.modelo):''}"></div>
   <div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="md-e">esfuerzo</label>${selEsf('md-e',ahora?.esfuerzo||'','el que toque')}</div>
-  ${chat?'':`<label style="display:block;margin-top:8px"><input type="checkbox" id="md-q"${orq?' checked':''}> orquestar: un modelo director reparte el encargo en pasos y cada paso lo hace otro modelo (solo con modelo automático)</label>`}`,[['enter','usar'],['a','automático'],['esc','cancelar']]);
+  ${chat?'':`<label style="display:block;margin-top:8px"><input type="checkbox" id="md-q"${orq?' checked':''}> orquestar: un modelo director reparte el encargo en pasos y cada paso lo hace otro modelo (solo con modelo automático)</label>`}`,[['enter','usar'],['a','automático'],...(sensible?[['p','autorizar otro proveedor']]:[]),['esc','cancelar']]);
  if(r==='esc')return;
+ if(r==='p'){await dialogoAutorizar(pr);return dialogoModelo()}
  if(r==='a'){S.manual[modo()]=null;if(!chat)S.orq=null;renderChip();return toast('modelo automático')}
  const escrito=partirEscrito($('md-o').value,ALIAS),elegido=escrito||partirModelo($('md-m').value),esf=$('md-e').value;
  S.manual[modo()]=elegido?Object.assign(elegido,esf?{esfuerzo:esf}:{}):null;
@@ -2280,7 +2324,7 @@ function pintarAjustes(buscando){
  <div class="ops2"><button data-ui="open-coded"${a.interfaz==='clean'?'':' class="on"'}><b>${a.interfaz==='clean'?'( )':'(•)'} Open Coded</b><span>la terminal de siempre: olas ascii, marcos y brillo.</span></button><button data-ui="clean"${a.interfaz==='clean'?' class="on"':''}><b>${a.interfaz==='clean'?'(•)':'( )'} Clean</b><span>limpia y tranquila: sin animaciones de fondo, colores suaves para la noche.</span></button></div>
  <h2>&gt; modelo de las tareas</h2>
  <label><input type="checkbox" id="aj-auto"${a.seleccion_automatica?' checked':''}> selección automática: weave elige el modelo de cada tarea según el encargo (enrutado.md)</label>
- <div class="dim">apagada, las tareas de CODE, UPGRADES y CINE usan el modelo fijo de abajo. en los dos casos puedes elegir otro para una tarea suelta con el botón de modelo del prompt o con /modelo. en un proyecto sensible solo vale claude (anthropic), se elija lo que se elija.</div>
+ <div class="dim">apagada, las tareas de CODE, UPGRADES y CINE usan el modelo fijo de abajo. en los dos casos puedes elegir otro para una tarea suelta con el botón de modelo del prompt o con /modelo. en un proyecto sensible solo vale claude (anthropic), se elija lo que se elija, salvo los proveedores que autorices a mano para ese proyecto en [p] proyectos.</div>
  <div class="fila3"><span>fijo de CODE</span>${selModelo('aj-mc',claveModelo(a.modelo_code),{primera:'(ninguno)',soloHerr:true})}${selEsf('aj-ec',a.modelo_code?.esfuerzo||'medium')}
   <span>modelo del CHAT</span>${selModelo('aj-mh',claveModelo(a.modelo_chat),{primera:'el barato de siempre'})}${selEsf('aj-eh',a.modelo_chat?.esfuerzo||'medium')}</div>
  <label><input type="checkbox" id="aj-esc"${a.escalada.activa?' checked':''}> escalada por tests: si los tests siguen en rojo tras pedirle el arreglo al modelo, weave sube el esfuerzo (si no miró el código o no corrió los tests) o pasa al modelo siguiente de la escalera (si lo hizo y aun así falló)</label>

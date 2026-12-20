@@ -16,6 +16,8 @@ Rutas (JSON salvo las dos primeras):
   POST /api/catalogo/refrescar        vuelve a bajar el catálogo ya
   GET  /api/proyectos                 POST: {ruta, comando_tests}
   POST /api/proyectos/<id>/sensible   {sensible: bool}
+  POST /api/proyectos/<id>/autorizar  {proveedor, autorizar: bool, confirmo: true} → el usuario deja (o deja de dejar) que
+                                      un proyecto sensible salga también a ese proveedor
   POST /api/proyectos/<id>/tests      {comando}
   POST /api/enrutar                   {proyecto_id, texto} → lo que elegiría Weave
   GET  /api/tareas                    POST: {proyecto_id, texto, manual?: {proveedor?, modelo, esfuerzo?}, orquestar?}
@@ -50,6 +52,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from weave import actualizar as _actualizar
 from weave import ajustes as _ajustes
+from weave import autorizacion as _autorizacion
 from weave import catalogo as _catalogo
 from weave import chat as _chat
 from weave import cine as _cine
@@ -133,11 +136,13 @@ class ErrorUsuario(Exception):
     """Algo que el usuario puede arreglar: se devuelve como 400 con el mensaje."""
 
 
-def _proyecto_json(p):
+def _proyecto_json(p, con=None):
+    """`con`: con ella, también lo que el usuario autorizó a mano si el proyecto es sensible."""
     ruta = Path(p["ruta"])
     d = dict(p)
     d["existe"] = ruta.is_dir()
     d["sensible"] = (ruta / _proyecto.MARCA_SENSIBLE).exists()
+    d["autorizados"] = _autorizacion.detalle(con, ruta) if con is not None and d["sensible"] else []
     try:
         d["rama_actual"] = _ramas.rama_actual(ruta) if d["existe"] else None
     except _ramas.ErrorGit:
@@ -213,6 +218,9 @@ def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=(), costes=None):
     d["seccion"] = _tareas.seccion_de(t, ids_upgrades, ids_cine)
     d.update((costes if costes is not None else _tareas.costes(con, [t]))[t["id"]])
     d["trabajando"] = ej.trabajando(t["id"])
+    # proveedores que el usuario autorizó a mano para su proyecto sensible (los ofrece «escalar»)
+    # (solo en el detalle de una tarea: la lista no trae ni la marca ni la ruta del proyecto)
+    d["autorizados"] = _autorizacion.vigentes(con, d["proyecto_ruta"]) if d.get("sensible") and d.get("proyecto_ruta") else []
     return d
 
 
@@ -442,7 +450,7 @@ class Manejador(BaseHTTPRequestHandler):
     # ---------- proyectos ----------
     def api_proyectos(self, con, url, _):
         # el proyecto interno del chat no sale entre los del usuario
-        return self._json(200, [_proyecto_json(p) for p in _tareas.proyectos(con)
+        return self._json(200, [_proyecto_json(p, con) for p in _tareas.proyectos(con)
                                 if not _chat.es_carpeta_de_chat(p["ruta"])])
 
     def api_proyecto_alta(self, con, url, datos):
@@ -553,10 +561,27 @@ class Manejador(BaseHTTPRequestHandler):
         p = self._proyecto_o_404(con, pid)
         marca = Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE
         if datos.get("sensible"):
-            marca.write_text("Proyecto sensible: Weave nunca lo envía a DeepSeek.\n", encoding="utf-8")
+            if not marca.exists():   # marcarlo empieza de cero: lo autorizado en otra época no vuelve solo
+                _autorizacion.revocar(con, p["ruta"])
+            marca.write_text("Proyecto sensible: Weave solo lo envía a Claude por Anthropic, salvo a los proveedores "
+                             "que su dueño autorice a mano en el cliente.\n", encoding="utf-8")
         elif marca.exists():
             marca.unlink()
-        return self._json(200, _proyecto_json(p))
+            _autorizacion.revocar(con, p["ruta"])
+        return self._json(200, _proyecto_json(p, con))
+
+    def api_proyecto_autorizar(self, con, url, datos, pid):
+        """El usuario autoriza (o revoca) a mano que un proyecto sensible salga a otro proveedor.
+        `confirmo` tiene que venir a True: es el visto bueno explícito del diálogo del cliente."""
+        p = self._proyecto_o_404(con, pid)
+        proveedor = str(datos.get("proveedor") or "").strip()
+        if datos.get("autorizar", True):
+            if datos.get("confirmo") is not True:
+                raise ErrorUsuario("Falta tu confirmación: autorizar a otro proveedor saca el proyecto de Anthropic.")
+            _autorizacion.autorizar(con, p["ruta"], proveedor)
+        else:
+            _autorizacion.revocar(con, p["ruta"], proveedor)
+        return self._json(200, _proyecto_json(p, con))
 
     def api_proyecto_tests(self, con, url, datos, pid):
         self._proyecto_o_404(con, pid)
@@ -572,16 +597,16 @@ class Manejador(BaseHTTPRequestHandler):
         if datos.get("tipo") == _chat.TIPO:   # un chat nuevo: sin proyecto, el interno (que no es sensible)
             sensible = False
             if datos.get("proyecto_id"):
-                sensible = _proyecto.describir(self._proyecto_o_404(con, datos["proyecto_id"])["ruta"])[1]
+                sensible = _autorizacion.marca(con, self._proyecto_o_404(con, datos["proyecto_id"])["ruta"])
             try:
                 e = _chat.eleccion(sensible, manual, fijo=aj.get("modelo_chat"))
             except ValueError as err:
                 raise ErrorUsuario(str(err))
-            return self._json(200, dict(e, sensible=sensible, orquestar=False, hora_pico=_cola.retenida(e),
+            return self._json(200, dict(e, sensible=bool(sensible), orquestar=False, hora_pico=_cola.retenida(e),
                                         alerta_pico=_pico.alerta(e["proveedor"], sensible=sensible, chat=True,
                                                                  ruta_db=self.ruta_db)))
         p = self._proyecto_o_404(con, datos.get("proyecto_id"))
-        _, sensible = _proyecto.describir(p["ruta"])
+        sensible = _autorizacion.marca(con, p["ruta"])
         e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible, manual=manual, ajustes=aj,
                                     ruta_db=self.ruta_db)
         orquestar = (aj["orquestador"]["activo"] and not manual) if datos.get("orquestar") is None else bool(datos["orquestar"])
@@ -599,7 +624,7 @@ class Manejador(BaseHTTPRequestHandler):
             alerta = next((a for a in (_pico.alerta(p, e.get("clase"), sensible, ruta_db=self.ruta_db) for p in de_pico) if a), None)
             if alerta:
                 alerta["miembros"] = [m["clave"] for m in equipo if m["proveedor"] == alerta["proveedor"]]
-        return self._json(200, dict(e, sensible=sensible, orquestar=orquestar, hora_pico=pico, alerta_pico=alerta))
+        return self._json(200, dict(e, sensible=bool(sensible), orquestar=orquestar, hora_pico=pico, alerta_pico=alerta))
 
     def api_pico(self, con, url, _):
         """Si DeepSeek está ahora en hora pico (tarifa doble), hasta cuándo y qué usar en su lugar."""
@@ -1076,7 +1101,7 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             hermes = self.ejecutor.hermes
             p = self._proyecto_cine(con)   # si el proyecto de películas es sensible, la idea no sale de Anthropic
-            sensible = bool(p) and _proyecto.describir(p["ruta"])[1]
+            sensible = bool(p) and _autorizacion.marca(con, p["ruta"])
             return self._json(200, {"titulos": _cine.pedir_titulos((datos or {}).get("idea"), (datos or {}).get("cuantos") or 8,
                                                                    hermes=hermes, sensible=sensible)})
         except _cine.ErrorCine as e:
@@ -1156,11 +1181,11 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_entrevista(self, con, url, datos):
         p = self._asegurar_modulos(con)
-        sensible = (Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE).exists()
+        sensible = _autorizacion.marca(con, p["ruta"])
         historial = [h for h in (datos.get("historial") or []) if isinstance(h, dict)][:80]
         r = _entrevista.ronda(str(datos.get("idea") or ""), historial, datos.get("ronda") or 1, sensible,
                               cwd=p["ruta"], hermes=self.ejecutor.hermes)
-        return self._json(200, dict(r, sensible=sensible))
+        return self._json(200, dict(r, sensible=bool(sensible)))
 
     def api_modulo_crear(self, con, url, datos):
         p = self._asegurar_modulos(con)
@@ -1290,6 +1315,7 @@ RUTAS = [
     ("GET", r"/api/proyectos", "api_proyectos"),
     ("POST", r"/api/proyectos", "api_proyecto_alta"),
     ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),
+    ("POST", r"/api/proyectos/(\d+)/autorizar", "api_proyecto_autorizar"),
     ("POST", r"/api/proyectos/(\d+)/tests", "api_proyecto_tests"),
     ("POST", r"/api/proyectos/(\d+)/limpiar", "api_proyecto_limpiar"),
     ("POST", r"/api/proyectos/(\d+)/traer", "api_proyecto_traer"),

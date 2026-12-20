@@ -1376,3 +1376,36 @@ Hermes ni un modelo de verdad.
 - **Pendiente.** Las horas pico solo se conocen para DeepSeek. Si otro
   proveedor cobra por franjas, hay que añadirlas a `precios.yaml` y
   generalizar `cola.PROVEEDOR_CON_PICO`.
+
+### 20-12-2026, autorización manual para proyectos sensibles (pedido del usuario)
+
+El usuario pidió poder saltarse a mano la regla de lo sensible. Cambia una
+regla de `AGENTS.md`, que queda reescrita: nada sensible sale de Anthropic
+**sin que el usuario lo autorice a mano**.
+
+- **Qué es.** En `[p] proyectos`, un proyecto sensible tiene «autorizar otro
+  proveedor a mano»: se elige el proveedor (DeepSeek, OpenRouter o cualquier
+  otro de Hermes), se marca la casilla «entiendo que estos datos salen de
+  Anthropic» y se autoriza. Vale para ese proyecto y ese proveedor, hasta
+  revocarlo. También se llega desde el diálogo de modelo (`[p]`).
+- **Alcance.** Autorizado, ese proveedor vale como en un proyecto normal:
+  elección a mano, modelo fijo de ajustes, enrutado automático, equipo del
+  orquestador, escalada, chat y entrevista de módulos. Lo no autorizado sigue
+  cerrado. Los horarios de cron y el banco de pruebas no miran la
+  autorización: siguen siendo solo Anthropic.
+- **Dónde vive.** En la tabla `autorizaciones` de `data/weave.db`
+  (`weave/autorizacion.py`), no en la carpeta del proyecto: un agente puede
+  escribir en la carpeta, y no debe poder concedérsela. Revocar no borra,
+  cierra la fila. La barrera bloquea que un agente llame a
+  `/api/proyectos/N/autorizar` o `/sensible` o escriba en esa tabla; es una
+  expresión regular, no una garantía.
+- **Efectos.** Una llamada autorizada ya no sale como «FUGA» en el gasto; la
+  tarjeta del proyecto dice cuántas llamadas salieron desde que se autorizó.
+  Revocar para la tarea abierta en ese proveedor en su vuelta siguiente
+  (se escala a Claude o se vuelve a autorizar). Quitar la marca o volver a
+  ponerla revoca todo.
+- **Límites.** Las fugas se casan por nombre de proyecto: dos proyectos con
+  la misma carpeta de nombre comparten ese dato del informe (no el permiso,
+  que va por ruta). Lo ya enviado no se puede retirar, y qué hace el
+  proveedor con los datos lo dicen sus condiciones.
+

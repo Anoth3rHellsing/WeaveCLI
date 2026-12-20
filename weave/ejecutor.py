@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 from weave import ajustes as _ajustes
+from weave import autorizacion as _autorizacion
 from weave import catalogo as _catalogo
 from weave import cortar as _cortar
 from weave import chat as _chat
@@ -333,7 +334,7 @@ class Ejecutor:
             p = _tareas.proyecto(con, proyecto_id)
             if p is None:
                 raise ValueError("No existe ese proyecto.")
-            _, sensible = _proyecto.describir(p["ruta"])
+            sensible = _autorizacion.marca(con, p["ruta"])   # con lo que el usuario autorizó a mano, si algo
             aj = self.ajustes()
             if tipo == _chat.TIPO:
                 eleccion = _chat.eleccion(sensible, manual=manual, fijo=aj["modelo_chat"])
@@ -433,10 +434,10 @@ class Ejecutor:
                     raise ValueError(f"No conozco el modelo «{destino}». Prueba: opus, sonnet, haiku, fable, pro, flash, "
                                      "o proveedor:modelo (p. ej. openrouter:casa/modelo).")
             if ref:   # validado igual que una elección a mano (proveedor de Hermes, id seguro, sensible, herramientas)
-                ref = modelo_manual({"proveedor": ref[0], "modelo": ref[1]}, bool(t["sensible"]), datos_precios,
+                ref = modelo_manual({"proveedor": ref[0], "modelo": ref[1]}, _autorizacion.marca_de_tarea(con, t), datos_precios,
                                     con_herramientas=not _chat.es_chat(t), ruta_db=self.ruta_db)[:2]
             self._exigir_sesiones_libres(t)
-            modelo, nuevo_esf = _enrutado.escalar(t["modelo"], t["esfuerzo"], bool(t["sensible"]),
+            modelo, nuevo_esf = _enrutado.escalar(t["modelo"], t["esfuerzo"], _autorizacion.marca_de_tarea(con, t),
                                                   ref[1] if ref else None, esfuerzo, ref[0] if ref else None)
             proveedor = ref[0] if ref else _enrutado._proveedor(datos_precios, modelo)
             antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {nuevo_esf}"
@@ -569,7 +570,7 @@ class Ejecutor:
         tests se corren una vez, al final."""
         t = _tareas.tarea(con, tarea_id)
         aj = self.ajustes()["orquestador"]
-        sensible = bool(t["sensible"])
+        sensible = _autorizacion.marca_de_tarea(con, t)
         miembros = _orquestador.equipo(sensible, aj["equipo"])
         if t["vueltas"]:   # un mensaje posterior: vuelve a dirigir el director
             d = _orquestador.director(sensible, aj["director"])
@@ -676,6 +677,14 @@ class Ejecutor:
         if agotado["agotado"]:   # también las vueltas automáticas: el tope es de la tarea entera
             _tareas.actualizar(con, tarea_id, estado="parada", error=agotado["texto"])
             _tareas.evento(con, tarea_id, "error", agotado["texto"], {"presupuesto": agotado})
+            return "parada", None
+        if not _proveedores.permitido(t["proveedor"], _autorizacion.marca_de_tarea(con, t)):
+            # tarea de un proyecto sensible con un proveedor que el usuario autorizó y luego revocó
+            texto_rev = (f"Proyecto sensible: {_proveedores.nombre(t['proveedor'])} ya no está autorizado para este "
+                         "proyecto. Escala la tarea a un modelo de Claude (/escalar) o vuelve a autorizarlo en "
+                         "[p] proyectos.")
+            _tareas.actualizar(con, tarea_id, estado="parada", error=texto_rev)
+            _tareas.evento(con, tarea_id, "error", texto_rev, {"autorizacion": {"proveedor": t["proveedor"]}})
             return "parada", None
         chat = t["tipo"] == _chat.TIPO; cwd = None
         if chat:  # sin rama ni carpeta de trabajo: la carpeta del chat, donde el plugin bloquea las herramientas
@@ -912,7 +921,7 @@ class Ejecutor:
             return False
         inicio = max((e["id"] for e in evs if (e["datos"] or {}).get("escalada")), default=0)
         eje, motivo = _enrutado.eje_de_escalada([e for e in evs if e["id"] > inicio], comando)
-        destino = _enrutado.escalada_por_tests(t["modelo"], t["esfuerzo"], eje, bool(t["sensible"]))
+        destino = _enrutado.escalada_por_tests(t["modelo"], t["esfuerzo"], eje, _autorizacion.marca_de_tarea(con, t))
         if destino is None:
             _tareas.evento(con, tarea_id, "sistema", f"Escalada automática: {t['modelo']} · {t['esfuerzo']} ya es lo "
                            "más alto de la escalera y los tests siguen en rojo. Decide tú cómo seguir.")
@@ -922,7 +931,7 @@ class Ejecutor:
                 return False
         modelo, esfuerzo, eje = destino
         proveedor = t["proveedor"] if modelo == t["modelo"] else _enrutado._proveedor(_precios.leer(), modelo)
-        _proveedores.exigir(proveedor, bool(t["sensible"]))
+        _proveedores.exigir(proveedor, _autorizacion.marca_de_tarea(con, t))
         fallido = _exito.actual(con, t)
         antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {esfuerzo}"
         _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=esfuerzo, eleccion="tests",

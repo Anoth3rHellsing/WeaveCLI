@@ -32,8 +32,9 @@ def _claude(clase, chat, datos_precios, enrutado):
 
 def _gratis(chat, sensible, ruta_db):
     """Gratuitos de OpenRouter del catálogo (los que admiten herramientas primero). Para una tarea
-    con herramientas no valen los que el catálogo marca sin ellas. Un proyecto sensible, ninguno."""
-    if sensible or not _proveedores.conocido("openrouter") or not _proveedores.permitido("openrouter", sensible):
+    con herramientas no valen los que el catálogo marca sin ellas. Un proyecto sensible, ninguno
+    (salvo que su dueño haya autorizado OpenRouter a mano)."""
+    if not _proveedores.conocido("openrouter") or not _proveedores.permitido("openrouter", sensible):
         return []
     lista = [m for m in _catalogo.gratuitos(ruta_db) if chat or m.get("herramientas") is not False]
     return [{"proveedor": "openrouter", "modelo": m["id"], "nombre": m.get("nombre") or m["id"],

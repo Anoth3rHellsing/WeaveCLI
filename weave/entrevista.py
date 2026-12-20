@@ -114,8 +114,11 @@ def normalizar(d):
 
 
 def modelo_para(sensible):
-    modelo, esfuerzo = BARATO_SENSIBLE if sensible else BARATO
+    modelo, esfuerzo = BARATO
     proveedor = _enrutado._proveedor(_precios.leer(), modelo)
+    if sensible and proveedor not in _proveedores.autorizados(sensible):   # sin autorización a mano, el de Claude
+        modelo, esfuerzo = BARATO_SENSIBLE
+        proveedor = _enrutado._proveedor(_precios.leer(), modelo)
     if not _proveedores.permitido(proveedor, sensible):
         raise ErrorEntrevista("Proyecto sensible: la entrevista solo puede ir a Claude por Anthropic.")
     return proveedor, modelo, esfuerzo

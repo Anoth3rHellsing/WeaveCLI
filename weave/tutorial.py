@@ -6,6 +6,7 @@ el precio del modelo que elegiría Weave para el encargo sugerido, lo que suelen
 parecidas (si hay historial) y lo que lleva gastado la tarea del tutorial. Todo son estimaciones.
 """
 
+from weave import autorizacion as _autorizacion
 from weave import chat as _chat
 from weave import cola as _cola
 from weave import coste as _coste
@@ -43,7 +44,7 @@ def estado(con, ajustes=None, ruta_db=None, datos_precios=None):
     from weave import ejecutor as _ejecutor
     datos_precios = datos_precios or _precios.leer()
     p = _primer_proyecto(con)
-    sensible = bool(p) and _proyecto.describir(p["ruta"])[1]
+    sensible = bool(p) and _autorizacion.marca(con, p["ruta"])
     t = None
     if p:
         fila = con.execute("SELECT id FROM tareas WHERE proyecto_id = ? AND tipo IS NULL ORDER BY id LIMIT 1", (p["id"],)).fetchone()
@@ -99,7 +100,7 @@ def estado(con, ajustes=None, ruta_db=None, datos_precios=None):
     actual = next((x["id"] for x in pasos if not x["hecho"]), None)
     return {
         "pasos": pasos, "actual": actual, "terminado": actual is None, "encargo": ENCARGO,
-        "proyecto": {"id": p["id"], "nombre": p["nombre"], "sensible": sensible} if p else None,
+        "proyecto": {"id": p["id"], "nombre": p["nombre"], "sensible": bool(sensible)} if p else None,
         "tarea": {k: t[k] for k in ("id", "titulo", "estado", "modelo", "esfuerzo", "tests_ok", "vueltas")} if t else None,
         "eleccion": {k: eleccion.get(k) for k in ("proveedor", "modelo", "esfuerzo", "clase", "motivo", "origen")},
         "precio": precio, "prefijo": prefijo, "rango": rango, "coste": gasto, "estimacion": True,
