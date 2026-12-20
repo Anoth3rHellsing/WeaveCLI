@@ -1560,3 +1560,25 @@ regla de `AGENTS.md`, que queda reescrita: nada sensible sale de Anthropic
   animaciones quietas tras actualizar (avisa y se cambia en ajustes); en
   ahorro los cambios de otra ventana o de un agente tardan hasta 10 s en
   verse en reposo.
+
+### 20-12-2026, soporte directo para la API de Google Gemini (pedido del usuario)
+
+- **Motor directo con Gemini** (`weave/directo.py`, `Instructions/proveedores.yaml`):
+  el proveedor `gemini` (`GEMINI_API_KEY`) ya puede atender chats de texto sin
+  Hermes usando la API nativa `v1beta/models/{modelo}:streamGenerateContent?alt=sse`
+  con la clave solo en la cabecera `x-goog-api-key` (nunca en la URL).
+- **Razonamiento y uso:** envía `generationConfig.thinkingConfig.thinkingLevel`
+  en modelos Gemini 3/4 (evita `thinkingLevel` en Gemini 1.x/2.x y `minimal` en
+  Neon/Hydrogen/Carbon para no provocar HTTP 400), filtra partes `thought: true`,
+  conserva `thoughtSignature` entre turnos de la sesión, normaliza
+  `usageMetadata` (`input_tokens` sin caché y `output_tokens` incluyendo
+  `thoughtsTokenCount`) y respeta la barrera de proyectos sensibles.
+- **Endurecimiento del motor directo:** bloquea redirecciones HTTP 3xx para no
+  reenviar cabeceras con claves a otro host, y tacha el secreto también si llega
+  en un evento de error SSE o en un error JSON en lista de Gemini.
+- **Plantillas de `.env`:** `instalar-paquete.ps1` e `instalar-mac.sh` incluyen
+  `GEMINI_API_KEY=` comentado.
+- **Sin probar:** ninguna llamada real contra `generativelanguage.googleapis.com`
+  (solo servidor falso local en `tests/test_directo.py`); el coste sigue saliendo
+  del catálogo diario (`models.dev`) como estimación.
+

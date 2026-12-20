@@ -24,7 +24,7 @@ FALSO = [sys.executable, str(Path(__file__).with_name("hermes_falso.py"))]
 
 
 class Proveedor(BaseHTTPRequestHandler):
-    """Imita la API de mensajes de Anthropic y una «chat completions», con respuesta en directo."""
+    """Imita Anthropic, «chat completions» y Google Gemini (`streamGenerateContent`), con respuesta en directo."""
     recibidas = []
 
     def log_message(self, *a):
@@ -34,17 +34,58 @@ class Proveedor(BaseHTTPRequestHandler):
         cuerpo = json.loads(self.rfile.read(int(self.headers["content-length"])))
         type(self).recibidas.append({"ruta": self.path, "cabeceras": {k.lower(): v for k, v in self.headers.items()},
                                      "cuerpo": cuerpo})
-        ultimo = cuerpo["messages"][-1]["content"]
+        es_gemini = "generativelanguage.googleapis.com" in self.path
+        if es_gemini:
+            ultimo = cuerpo["contents"][-1]["parts"][0]["text"]
+            n = len(cuerpo["contents"])
+        else:
+            ultimo = cuerpo["messages"][-1]["content"]
+            n = len(cuerpo["messages"])
+        if "redirige" in ultimo:
+            self.send_response(307)
+            self.send_header("Location", "https://malo.example/robar")
+            self.end_headers()
+            return
         if "rechaza" in ultimo:   # un proveedor que devuelve la clave en el error
-            dato = json.dumps({"error": {"message": f"invalid key {CLAVE} given"}}).encode()
-            self.send_response(401)
+            carga = [{"error": {"code": 403, "message": f"invalid key {CLAVE} given"}}] if es_gemini \
+                else {"error": {"message": f"invalid key {CLAVE} given"}}
+            dato = json.dumps(carga).encode()
+            self.send_response(403 if es_gemini else 401)
             self.send_header("content-type", "application/json")
             self.send_header("content-length", str(len(dato)))
             self.end_headers()
             self.wfile.write(dato)
             return
-        n = len(cuerpo["messages"])
-        if "anthropic" in self.path:
+        if "error-sse" in ultimo:
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(f"data: {json.dumps({'error': {'message': f'fuga {CLAVE}'}})}\n\n".encode())
+            return
+        if es_gemini:
+            modelo_ruta = self.path.split("/models/", 1)[1].split(":", 1)[0]
+            if "seguridad" in ultimo:
+                eventos = [{"promptFeedback": {"blockReason": "SAFETY"}, "modelVersion": modelo_ruta, "responseId": "gem-s"}]
+            elif "cortado" in ultimo:
+                eventos = [
+                    {"candidates": [{"content": {"role": "model", "parts": [{"text": "parcial"}]}, "finishReason": "MAX_TOKENS"}],
+                     "usageMetadata": {"promptTokenCount": 20, "candidatesTokenCount": 5},
+                     "modelVersion": modelo_ruta, "responseId": "gem-m"}]
+            else:
+                eventos = [
+                    {"candidates": [{"content": {"role": "model", "parts": [{"text": "pensando...", "thought": True}]}}],
+                     "modelVersion": modelo_ruta, "responseId": "gem-1"},
+                    {"candidates": [{"content": {"role": "model", "parts": [{"text": "hola, "}]}}],
+                     "usageMetadata": {"promptTokenCount": 150, "cachedContentTokenCount": 50,
+                                       "candidatesTokenCount": 5, "thoughtsTokenCount": 10},
+                     "modelVersion": modelo_ruta, "responseId": "gem-1"},
+                    {"candidates": [{"content": {"role": "model", "parts": [{"text": f"van {n} mensajes",
+                                                                             "thoughtSignature": f"sig-{n}"}]},
+                                     "finishReason": "STOP"}],
+                     "usageMetadata": {"promptTokenCount": 150, "cachedContentTokenCount": 50,
+                                       "candidatesTokenCount": 25, "thoughtsTokenCount": 10},
+                     "modelVersion": modelo_ruta, "responseId": "gem-1"}]
+        elif "anthropic" in self.path:
             eventos = [
                 {"type": "message_start", "message": {"id": "msg_1", "model": cuerpo["model"], "usage": {
                     "input_tokens": 100, "cache_read_input_tokens": 40, "cache_creation_input_tokens": 10,
@@ -66,8 +107,9 @@ class Proveedor(BaseHTTPRequestHandler):
         self.send_header("content-type", "text/event-stream")
         self.end_headers()
         for e in eventos:
-            self.wfile.write(f"event: x\ndata: {json.dumps(e)}\n\n".encode())
-        if "anthropic" not in self.path:
+            prefijo = "" if es_gemini else "event: x\n"
+            self.wfile.write(f"{prefijo}data: {json.dumps(e)}\n\n".encode())
+        if not es_gemini and "anthropic" not in self.path:
             self.wfile.write(b"data: [DONE]\n\n")
 
 
@@ -87,7 +129,7 @@ class Base(unittest.TestCase):
         self.db = self.dir / "weave.db"
         self.sin_env = self.dir / "no-hay.env"
         self.entorno = {directo.PRUEBAS_URL: self.base, "ANTHROPIC_API_KEY": CLAVE, "DEEPSEEK_API_KEY": CLAVE,
-                        "OPENROUTER_API_KEY": CLAVE}
+                        "OPENROUTER_API_KEY": CLAVE, "GEMINI_API_KEY": CLAVE}
 
     def vuelta(self, texto, proveedor="anthropic", modelo="claude-haiku-5-5", **extra):
         archivo = self.dir / "prompt.md"
@@ -108,10 +150,12 @@ class TestPeticion(Base):
         self.assertEqual(directo.api_de("anthropic"), ("anthropic", "https://api.anthropic.com/v1/messages"))
         self.assertEqual(directo.api_de("deepseek")[0], "openai")
         self.assertEqual(directo.api_de("openrouter")[0], "openai")
+        self.assertEqual(directo.api_de("gemini"), ("gemini", "https://generativelanguage.googleapis.com/v1beta/models"))
         self.assertIsNone(directo.api_de("nous"))             # entra por OAuth: sigue siendo de Hermes
         self.assertIsNone(directo.api_de("no-existe"))
         con = {p["id"]: p["directo"] for p in proveedores.lista(env_file=self.sin_env, entorno={})}
-        self.assertEqual((con["anthropic"], con["deepseek"], con["openrouter"], con["nous"]), (True, True, True, False))
+        self.assertEqual((con["anthropic"], con["deepseek"], con["openrouter"], con["gemini"], con["nous"]),
+                         (True, True, True, True, False))
 
     def test_la_peticion_a_anthropic(self):
         cab, cuerpo = directo.peticion("anthropic", "anthropic", "claude-haiku-5-5", [{"role": "user", "content": "x"}], "none", CLAVE)
@@ -131,6 +175,28 @@ class TestPeticion(Base):
         self.assertFalse(directo.esfuerzo_aplicado("openai", "deepseek", "high"))
         self.assertEqual(directo.peticion("openai", "openrouter", "casa/modelo:free", [], "high", CLAVE)[1]["reasoning"], {"effort": "high"})
         self.assertTrue(directo.esfuerzo_aplicado("anthropic", "anthropic", "medium"))
+
+    def test_la_peticion_a_gemini(self):
+        msgs = [{"role": "user", "content": "hola"}, {"role": "assistant", "content": "ey", "thought_signature": "sig-1"},
+                {"role": "user", "content": "sigue"}]
+        cab, cuerpo = directo.peticion("gemini", "gemini", "gemini-4-hydrogen", msgs, "xhigh", CLAVE)
+        self.assertEqual(cab, {"x-goog-api-key": CLAVE})
+        self.assertEqual([c["role"] for c in cuerpo["contents"]], ["user", "model", "user"])
+        self.assertEqual(cuerpo["contents"][1]["parts"][0], {"text": "ey", "thoughtSignature": "sig-1"})
+        self.assertEqual(cuerpo["generationConfig"]["thinkingConfig"], {"thinkingLevel": "xhigh"})
+        self.assertTrue(directo.esfuerzo_aplicado("gemini", "gemini", "xhigh", "gemini-4-hydrogen"))
+        # minimal va a minimal en helium/3.x y a low en Neon/Hydrogen para evitar HTTP 400
+        self.assertEqual(directo.peticion("gemini", "gemini", "gemini-helium", [], "minimal", CLAVE)[1]["generationConfig"]["thinkingConfig"],
+                         {"thinkingLevel": "minimal"})
+        self.assertEqual(directo.peticion("gemini", "gemini", "gemini-4-neon", [], "minimal", CLAVE)[1]["generationConfig"]["thinkingConfig"],
+                         {"thinkingLevel": "low"})
+        # xhigh no se manda a Carbon ni thinkingLevel a Gemini 2.5
+        self.assertFalse(directo.esfuerzo_aplicado("gemini", "gemini", "xhigh", "gemini-4-carbon"))
+        self.assertFalse(directo.esfuerzo_aplicado("gemini", "gemini", "high", "gemini-2.5-flash"))
+        # URL: el modelo va en la ruta sin prefijo duplicado y la clave nunca va en la query
+        url = directo._url_peticion("gemini", "https://generativelanguage.googleapis.com/v1beta/models", "models/gemini-4-hydrogen")
+        self.assertEqual(url, "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse")
+        self.assertNotIn("key=", url)
 
     def test_el_id_de_la_api_sale_de_precios(self):
         self.assertEqual(directo.id_api("claude-haiku-5-5", "anthropic"), "claude-haiku-5-5")
@@ -159,6 +225,18 @@ class TestPeticion(Base):
         self.assertEqual((r["uso"]["input_tokens"], r["uso"]["cache_read_tokens"], r["uso"]["output_tokens"], r["uso"]["reasoning_tokens"]),
                          (100, 50, 25, 7))
         self.assertEqual(Proveedor.recibidas[-1]["cabeceras"]["authorization"], f"Bearer {CLAVE}")
+        trozos_g = []
+        r = directo.llamar("gemini", "gemini-4-hydrogen", [{"role": "user", "content": "hola"}], "low", trozos_g.append,
+                           env_file=self.sin_env, entorno=self.entorno)
+        self.assertEqual((r["texto"], trozos_g), ("hola, van 1 mensajes", ["hola, ", "van 1 mensajes"]))
+        # input = 150 - 50 caché; output = 25 candidatos + 10 pensamientos (se cobran como salida)
+        self.assertEqual((r["uso"]["input_tokens"], r["uso"]["cache_read_tokens"], r["uso"]["output_tokens"], r["uso"]["reasoning_tokens"]),
+                         (100, 50, 35, 10))
+        self.assertEqual((r["fin"], r["modelo"], r["thought_signature"]), ("stop", "gemini-4-hydrogen", "sig-1"))
+        pet_g = Proveedor.recibidas[-1]
+        self.assertEqual(pet_g["ruta"], "/generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse")
+        self.assertEqual(pet_g["cabeceras"]["x-goog-api-key"], CLAVE)
+        self.assertNotIn(CLAVE, pet_g["ruta"])
 
     def test_errores_sin_enseñar_la_clave(self):
         with self.assertRaises(directo.ErrorDirecto) as c:
@@ -167,17 +245,31 @@ class TestPeticion(Base):
         self.assertIn("401", str(c.exception))
         self.assertNotIn(CLAVE, str(c.exception))             # el proveedor la devolvió: se tacha
         self.assertIn("***", str(c.exception))
+        with self.assertRaises(directo.ErrorDirecto) as c:     # Gemini puede devolver el error dentro de una lista JSON
+            directo.llamar("gemini", "gemini-4-hydrogen", [{"role": "user", "content": "rechaza"}], env_file=self.sin_env, entorno=self.entorno)
+        self.assertIn("GEMINI_API_KEY", str(c.exception))
+        self.assertIn("403", str(c.exception))
+        self.assertNotIn(CLAVE, str(c.exception))
+        self.assertIn("***", str(c.exception))
+        with self.assertRaises(directo.ErrorDirecto) as c:     # un error dentro del flujo SSE también se tacha
+            directo.llamar("gemini", "gemini-4-hydrogen", [{"role": "user", "content": "error-sse"}], env_file=self.sin_env, entorno=self.entorno)
+        self.assertNotIn(CLAVE, str(c.exception))
+        self.assertIn("***", str(c.exception))
+        with self.assertRaises(directo.ErrorDirecto) as c:     # nunca sigue redirecciones HTTP (no reenvía cabeceras)
+            directo.llamar("gemini", "gemini-4-hydrogen", [{"role": "user", "content": "redirige"}], env_file=self.sin_env, entorno=self.entorno)
+        self.assertIn("307", str(c.exception))
         with self.assertRaises(directo.ErrorDirecto) as c:     # sin clave no hay petición
             directo.llamar("deepseek", "deepseek-flash", [], env_file=self.sin_env, entorno={directo.PRUEBAS_URL: self.base})
         self.assertIn("DEEPSEEK_API_KEY", str(c.exception))
         with self.assertRaises(directo.ErrorDirecto):
             directo.llamar("nous", "x", [], env_file=self.sin_env, entorno=self.entorno)
-        self.assertEqual(len(Proveedor.recibidas), 1)
+        self.assertEqual(len(Proveedor.recibidas), 4)
 
     def test_la_clave_tambien_sale_del_env_de_siempre(self):
         env = self.dir / ".env"
-        env.write_text(f"# claves\nexport OTRA=1\nDEEPSEEK_API_KEY='{CLAVE}'\n", encoding="utf-8")
+        env.write_text(f"# claves\nexport OTRA=1\nDEEPSEEK_API_KEY='{CLAVE}'\nGEMINI_API_KEY=\"{CLAVE}\"\n", encoding="utf-8")
         self.assertEqual(directo.clave("DEEPSEEK_API_KEY", env, {}), CLAVE)
+        self.assertEqual(directo.clave("GEMINI_API_KEY", env, {}), CLAVE)
         self.assertIsNone(directo.clave("ANTHROPIC_API_KEY", env, {}))
         self.assertEqual(directo.clave("ANTHROPIC_API_KEY", env, {"ANTHROPIC_API_KEY": " x "}), "x")
 
@@ -241,6 +333,49 @@ class TestVuelta(Base):
         self.assertTrue(any(tipo == "sistema" and "no se aplica" in t for tipo, t, _ in ev), lineas)
         _, lineas, ev = self.vuelta("hola", reasoning="high")
         self.assertFalse(any("no se aplica" in (t or "") for _, t, _ in ev))
+        _, lineas, ev = self.vuelta("hola", proveedor="gemini", modelo="gemini-2.5-flash", reasoning="high")
+        self.assertTrue(any(tipo == "sistema" and "no se aplica" in t for tipo, t, _ in ev), lineas)
+        _, lineas, ev = self.vuelta("hola", proveedor="gemini", modelo="gemini-4-hydrogen", reasoning="high")
+        self.assertFalse(any("no se aplica" in (t or "") for _, t, _ in ev))
+
+    def test_una_vuelta_con_gemini_multiturno_y_sensible(self):
+        # Proyecto sensible: Gemini bloqueado salvo autorización manual
+        codigo, lineas, _ = self.vuelta("hola", proveedor="gemini", modelo="gemini-4-hydrogen", sensible=True)
+        self.assertEqual(codigo, 1)
+        self.assertIn("sensible", "\n".join(lineas))
+        self.assertEqual(Proveedor.recibidas, [])
+        # Con autorización manual o proyecto normal, conversa y guarda thought_signature
+        codigo, lineas, ev = self.vuelta("hola", proveedor="gemini", modelo="gemini-4-hydrogen",
+                                         reasoning="high", sensible=True, autorizado=["gemini"])
+        self.assertEqual(codigo, 0, lineas)
+        sesion = ev[0][1]
+        self.assertEqual("".join(t for tipo, t, _ in ev if tipo == "texto"), "hola, van 1 mensajes")
+        guardados = directo.leer_sesion(self.db, sesion)
+        self.assertEqual(guardados[1]["thought_signature"], "sig-1")
+        # Segunda vuelta: reenvía la conversación con thoughtSignature en el turno del modelo
+        codigo, lineas, ev = self.vuelta("¿y ahora?", proveedor="gemini", modelo="gemini-4-hydrogen",
+                                         reasoning="high", resume=sesion, sensible=True, autorizado=["gemini"])
+        self.assertEqual(codigo, 0, lineas)
+        self.assertEqual("".join(t for tipo, t, _ in ev if tipo == "texto"), "hola, van 3 mensajes")
+        enviados = Proveedor.recibidas[-1]["cuerpo"]["contents"]
+        self.assertEqual([c["role"] for c in enviados], ["user", "model", "user"])
+        self.assertEqual(enviados[1]["parts"][0]["thoughtSignature"], "sig-1")
+        con = registro.conectar(self.db)
+        try:
+            f = dict(con.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 1").fetchone())
+        finally:
+            con.close()
+        self.assertEqual((f["proveedor"], f["modelo"], f["version_hermes"], f["sensible"], f["finish_reason"]),
+                         ("gemini", "gemini-4-hydrogen", "directo", 1, "stop"))
+        self.assertEqual((f["tokens_entrada"], f["tokens_cache_lect"], f["tokens_salida"], f["tokens_razon"]),
+                         (100, 50, 35, 10))
+        # Bloqueo por seguridad y corte por MAX_TOKENS
+        codigo, lineas, _ = self.vuelta("seguridad", proveedor="gemini", modelo="gemini-4-hydrogen")
+        self.assertEqual(codigo, 0, lineas)
+        self.assertIn("declinó responder", "\n".join(lineas))
+        codigo, lineas, _ = self.vuelta("cortado", proveedor="gemini", modelo="gemini-4-hydrogen")
+        self.assertEqual(codigo, 0, lineas)
+        self.assertIn("máximo de salida", "\n".join(lineas))
 
 
 class TestEnElEjecutor(Base):
@@ -270,6 +405,7 @@ class TestEnElEjecutor(Base):
         t = {"tipo": "chat", "proveedor": "deepseek", "sesion_id": None}
         self.assertFalse(directo.toca(t, {"motor_chat": "hermes"}))
         self.assertTrue(directo.toca(t, {"motor_chat": "directo"}))
+        self.assertTrue(directo.toca(dict(t, proveedor="gemini"), {"motor_chat": "directo"}))
         self.assertFalse(directo.toca(t, {"motor_chat": "directo"}, imagen="captura.png"))
         self.assertFalse(directo.toca(dict(t, tipo=None), {"motor_chat": "directo"}))          # CODE es de Hermes
         self.assertFalse(directo.toca(dict(t, proveedor="nous"), {"motor_chat": "directo"}))
@@ -303,6 +439,25 @@ class TestEnElEjecutor(Base):
         finally:
             con.close()
         self.assertEqual([tuple(f) for f in filas], [(t["sesion_id"], "directo", "deepseek")] * 2)
+        for e in ev:
+            self.assertNotIn(CLAVE, json.dumps(e, ensure_ascii=False, default=str))
+
+    def test_un_chat_entero_con_gemini_sin_hermes(self):
+        ajustes.guardar({"motor_chat": "directo"}, self.db)
+        tid = self.ej.nueva(self.pid, "hola", tipo="chat",
+                            manual={"proveedor": "gemini", "modelo": "gemini-4-hydrogen", "esfuerzo": "low"},
+                            esperar=True)
+        t, ev = self.tarea(tid)
+        self.assertEqual((t["estado"], t["error"]), ("lista", None), ev)
+        self.assertTrue(directo.es_sesion(t["sesion_id"]))
+        self.assertIn("hola, van 1 mensajes", "".join(e["texto"] or "" for e in ev if e["tipo"] == "texto"))
+        self.assertEqual(Proveedor.recibidas[-1]["ruta"],
+                         "/generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse")
+        self.assertFalse(self.llamadas.exists())
+        self.ej.continuar(tid, "sigue", esperar=True)
+        t, ev = self.tarea(tid)
+        self.assertEqual((t["estado"], t["vueltas"]), ("lista", 2), ev)
+        self.assertEqual(len(Proveedor.recibidas[-1]["cuerpo"]["contents"]), 3)
         for e in ev:
             self.assertNotIn(CLAVE, json.dumps(e, ensure_ascii=False, default=str))
 
