@@ -14,6 +14,34 @@ DESINSTALAR = CARPETA / "desinstalar.ps1"
 POWERSHELL = shutil.which("powershell") if os.name == "nt" else None
 
 
+class TestCodificacionDeLosScripts(unittest.TestCase):
+    """Corre en cualquier sistema: solo mira bytes. El 20-12-2026 `instalar-paquete.ps1` perdió
+    su BOM en un commit y nadie lo vio, porque los tests de abajo solo corren en Windows."""
+
+    def scripts(self, patron):
+        encontrados = sorted((RAIZ / "instalar").rglob(patron))
+        self.assertTrue(encontrados, patron)
+        return encontrados
+
+    def test_los_ps1_llevan_bom_y_crlf(self):
+        # Sin BOM, PowerShell 5.1 (el de `powershell.exe`, que es el que lanzan INSTALAR.cmd y el
+        # .exe) lee el archivo como ANSI y los acentos de los mensajes salen rotos.
+        for s in self.scripts("*.ps1"):
+            with self.subTest(s=str(s.relative_to(RAIZ))):
+                b = s.read_bytes()
+                self.assertTrue(b.startswith(b"\xef\xbb\xbf"), "falta el BOM de UTF-8")
+                self.assertNotIn(b"\n", b.replace(b"\r\n", b""))
+                b[3:].decode("utf-8")
+
+    def test_los_cmd_van_con_crlf_y_sin_acentos(self):
+        # cmd.exe no entiende UTF-8 sin `chcp`: los .cmd se quedan en ASCII.
+        for s in self.scripts("*.cmd"):
+            with self.subTest(s=str(s.relative_to(RAIZ))):
+                b = s.read_bytes()
+                self.assertNotIn(b"\n", b.replace(b"\r\n", b""))
+                b.decode("ascii")
+
+
 @unittest.skipUnless(POWERSHELL, "solo en Windows, con PowerShell")
 class TestInstaladorWindows(unittest.TestCase):
     @classmethod
