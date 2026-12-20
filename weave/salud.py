@@ -242,16 +242,28 @@ def _zip_de(nombre, raiz=None):
     return z
 
 
-def restaurar(nombre, raiz=None):
+def restaurar(nombre, raiz=None, modulos=None):
     """Devuelve a su sitio lo que el post mortem MOVIÓ. Nunca pisa: lo que ya existe se queda como está."""
     z = _zip_de(nombre, raiz)
     devueltos, saltados = [], []
+    inst = Path(raiz or instalacion()).resolve()
+    raices = [inst, Path(modulos or guardian().modulos_de(inst)).resolve()]
     with zipfile.ZipFile(z) as f:
+        nombres = set(f.namelist())
         m = json.loads(f.read("MANIFIESTO.json"))
         for a in m.get("archivos") or []:
             if "en_zip" not in a:
                 continue
-            destino = Path(a["original"])
+            destino = Path(str(a.get("original") or ""))
+            # El manifiesto viene dentro del ZIP: no se le cree a ciegas. Solo se devuelve a la
+            # instalación o al proyecto de módulos, y nunca dentro de .git (un ZIP dejado en
+            # data/postmortem podía escribir en cualquier ruta del equipo).
+            fijo = destino.resolve() if destino.is_absolute() else None
+            if fijo is None or not any(fijo.is_relative_to(r) for r in raices) or \
+                    any(x.lower() == ".git" for x in fijo.parts) or a["en_zip"] not in nombres:
+                saltados.append(str(destino))
+                continue
+            destino = fijo
             if destino.exists():
                 saltados.append(str(destino))
                 continue

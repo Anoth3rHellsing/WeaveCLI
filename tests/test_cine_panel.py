@@ -52,6 +52,19 @@ class TestLogica(unittest.TestCase):
         self.assertEqual(self.js("D.s.map(cineTiempo)", s=[0, 9.4, 75.4, 599.6, 3725, -3, None, "x"]),
                          ["0:00", "0:09", "1:15", "10:00", "1:02:05", "0:00", "0:00", "0:00"])
 
+    def test_la_ficha_que_contesta_la_pelicula_no_trae_html(self):
+        # la película es HTML de un agente: su ficha se pintaba tal cual en el panel (XSS)
+        malo = {"dur": "12<img src=x onerror=alert(1)>", "ancho": '"><script>x</script>', "alto": 1080.4, "prueba": 1,
+                "capitulos": [['3" onmouseover="alert(1)', "<b>uno</b>"], "roto", [7, None], [None, 5]]}
+        r = self.js("cineFicha(D.m)", m=malo)
+        self.assertEqual(r, {"dur": 0, "ancho": 0, "alto": 1080, "prueba": True,
+                             "capitulos": [[0, "<b>uno</b>"], [7, ""], [0, "5"]]})   # el nombre se escapa al pintarlo
+        self.assertEqual(self.js("[cineFicha(null),cineFicha('x')]")[0], {"dur": 0, "ancho": 0, "alto": 0, "prueba": False, "capitulos": []})
+        t = HTML.read_text(encoding="utf-8")
+        self.assertIn("cineFicha(await cinePedir('ficha'", t)
+        self.assertIn('data-kc="${+t||0}"', t)
+        self.assertNotIn('data-kc="${t}"', t)
+
     def test_la_direccion_de_la_pelicula(self):
         r = self.js("[cineUrl('http://127.0.0.1:8766','t7','la cerilla/dist/la cerilla.html'),cineUrl('http://x','p3','peliculas/a.html',12.345),cineUrl('http://x','p3','a.html',0)]")
         self.assertEqual(r, ["http://127.0.0.1:8766/v/t7/la%20cerilla/dist/la%20cerilla.html",

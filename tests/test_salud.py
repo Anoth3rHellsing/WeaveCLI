@@ -165,6 +165,25 @@ class TestPostMortemYReparacion(Base):
             with self.assertRaises(ValueError):
                 salud.restaurar(malo, self.inst)
 
+    def test_restaurar_no_escribe_fuera_de_la_instalacion(self):
+        # el manifiesto va dentro del ZIP: uno puesto a mano en data/postmortem no decide dónde se escribe
+        import zipfile
+        fuera = self.tmp / "fuera" / "autostart.cmd"
+        hook = self.inst / ".git" / "hooks" / "post-merge"
+        dentro = self.inst / "data" / "vuelve.txt"
+        z = self.inst / "data" / "postmortem" / "trampa.zip"
+        z.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(z, "w") as f:
+            f.writestr("contenido/x", "malo")
+            f.writestr("MANIFIESTO.json", json.dumps({"que": "x", "archivos": [
+                {"original": str(fuera), "en_zip": "contenido/x"}, {"original": str(hook), "en_zip": "contenido/x"},
+                {"original": "relativa/x.txt", "en_zip": "contenido/x"}, {"original": str(dentro), "en_zip": "no-esta"},
+                {"original": str(dentro), "en_zip": "contenido/x"}]}))
+        r = salud.restaurar(z.name, self.inst, self.mods.ruta)
+        self.assertEqual([Path(x).name for x in r["devueltos"]], ["vuelve.txt"])
+        self.assertEqual(len(r["saltados"]), 4)
+        self.assertFalse(fuera.exists() or hook.exists() or Path("relativa/x.txt").exists())
+
     def test_el_encargo_de_reparacion_lleva_el_diagnostico(self):
         git(self.inst, "init", "-q", "-b", "main")
         (self.inst / ".gitignore").write_text("data/\n", encoding="utf-8")

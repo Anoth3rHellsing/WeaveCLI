@@ -220,13 +220,17 @@ class Manejador(BaseHTTPRequestHandler):
         pass
 
     # ---------- respuesta ----------
-    def _enviar(self, codigo, cuerpo, tipo="application/json; charset=utf-8"):
+    def _enviar(self, codigo, cuerpo, tipo="application/json; charset=utf-8", csp=None):
         datos = cuerpo if isinstance(cuerpo, bytes) else cuerpo.encode("utf-8")
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(datos)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        # nadie enmarca el cliente (otra web abierta en el navegador podría ponerlo en un iframe
+        # invisible y llevar los clics del usuario a sus botones)
+        self.send_header("Content-Security-Policy", csp or "frame-ancestors 'self'")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.end_headers()
         self.wfile.write(datos)
 
@@ -320,7 +324,10 @@ class Manejador(BaseHTTPRequestHandler):
         nombre = unquote(nombre).strip("/")
         archivo = Path(self.dir_peliculas) / nombre / "dist" / "pelicula.html"
         if _panel.NOMBRE_VALIDO.match(nombre) and archivo.is_file():
-            return self._enviar(200, archivo.read_bytes(), "text/html; charset=utf-8")
+            # Es HTML que escribió un agente y se sirve en el origen del cliente: va en una caja
+            # (sandbox sin allow-same-origin) para que sus scripts no puedan llamar a la API.
+            return self._enviar(200, archivo.read_bytes(), "text/html; charset=utf-8",
+                                csp="sandbox allow-scripts allow-pointer-lock; frame-ancestors 'self'")
         return self._texto(404, "No hay película para ese proyecto.")
 
     # ---------- gasto y paquete ----------
@@ -790,7 +797,7 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_postmortem_restaurar(self, con, url, datos):
         try:
-            return self._json(200, _salud.restaurar(str((datos or {}).get("nombre") or "")))
+            return self._json(200, _salud.restaurar(str((datos or {}).get("nombre") or ""), modulos=self.modulos.ruta))
         except (ValueError, OSError, KeyError) as e:
             raise ErrorUsuario(str(e))
 
@@ -1069,6 +1076,10 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_modulo_b(self, con, url, cuerpo, mid, ruta):
         """El backend del módulo (solo si el usuario aprobó ese backend.py exacto)."""
+        if self.headers.get("X-Weave") != "1":
+            # también en GET: sin la cabecera, cualquier web abierta en el navegador podía disparar
+            # el backend con una imagen o un enlace (un GET no pide permiso a nadie)
+            raise PermissionError("falta la cabecera X-Weave")
         consulta = {k: v[0] for k, v in parse_qs(url.query).items() if k != "t"}
         peticion = {"metodo": self.command, "ruta": ruta or "/", "consulta": consulta,
                     "cuerpo": cuerpo if self.command != "GET" else None}

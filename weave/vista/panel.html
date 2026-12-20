@@ -426,8 +426,8 @@ const HOVER=[120,200,255];
 
 /* ---------- API ---------- */
 async function api(m,ruta,cuerpo){
- const op={method:m,headers:{}};
- if(m!=='GET'){op.headers={'Content-Type':'application/json','X-Weave':'1'};op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
+ const op={method:m,headers:{'X-Weave':'1'}};
+ if(m!=='GET'){op.headers['Content-Type']='application/json';op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
  const r=await fetch(ruta,op);const ct=r.headers.get('Content-Type')||'';
  const d=ct.includes('json')?await r.json():await r.text();
  if(!r.ok)throw new Error((d&&d.error)||d||('HTTP '+r.status));return d;
@@ -1670,6 +1670,11 @@ function cineFichas(texto,tipo){
    return m?{desde:m[1],hasta:m[2],titulo:m[3]||'',ve:ve||'',oye:oye||'',camara:camara||''}:{titulo:rango||'',ve:ve||'',oye:oye||'',camara:camara||''}}
   const i=l.indexOf(':'),nombre=i>0?l.slice(0,i).trim():l,resto=i>0?l.slice(i+1).trim():'';
   return tipo==='lugares'?{nombre,como:resto}:{nombre,quien:resto}})}
+/* La ficha la contesta la película, que es HTML escrito por un agente: nada de ella llega al
+   panel sin pasar por aquí (números como números, nombres como texto que luego se escapa). */
+function cineFicha(d){d=d&&typeof d==='object'?d:{};const n=x=>{x=+x;return Number.isFinite(x)&&x>0?x:0};
+ return {dur:n(d.dur),ancho:Math.round(n(d.ancho)),alto:Math.round(n(d.alto)),prueba:!!d.prueba,
+  capitulos:(Array.isArray(d.capitulos)?d.capitulos:[]).filter(Array.isArray).slice(0,200).map(c=>[n(c[0]),String(c[1]==null?'':c[1]).slice(0,120)])}}
 /*cine:fin*/
 const CN={e:null,ver:null,o:null,pes:'guion',modo:'ver',ficha:null,t:0,titulos:[],titulo:'',estilo:'tinta',pend:new Map(),n:0,dibujado:''};
 addEventListener('message',e=>{const d=e.data;if(!d||d.weave!==2||!CN.pend.has(d.id))return;const f=$('kframe');if(!f||e.source!==f.contentWindow)return;const ok=CN.pend.get(d.id);CN.pend.delete(d.id);ok(d)});
@@ -1769,12 +1774,12 @@ async function renderEstudio(){
  const f=$('kframe');
  if(f)f.addEventListener('load',async()=>{
   for(let i=0;i<40&&CN.dibujado===vivo;i++){   // la película tarda en precalentar: se le pregunta hasta que contesta
-   try{const d=await cinePedir('ficha',null,3000);if(d.dur>0||d.capitulos.length){CN.ficha=d;break}}catch(x){}
+   try{const d=cineFicha(await cinePedir('ficha',null,3000));if(d.dur>0||d.capitulos.length){CN.ficha=d;break}}catch(x){}
    await sleep(1500)}
   if(CN.dibujado!==vivo||!CN.ficha)return;
   const fi=CN.ficha;
   if($('k-barra')){$('k-barra').max=fi.dur||100;$('k-dur').textContent=cineTiempo(fi.dur)}
-  $('k-caps').innerHTML=(fi.capitulos||[]).map(([t,n])=>`<button data-kc="${t}"${rev?'':' disabled'}>${cineTiempo(t)} ${esc(n)}</button>`).join('');
+  $('k-caps').innerHTML=(fi.capitulos||[]).map(([t,n])=>`<button data-kc="${+t||0}"${rev?'':' disabled'}>${cineTiempo(t)} ${esc(n)}</button>`).join('');
   $$('#k-caps [data-kc]').forEach(b=>b.onclick=()=>cineSaltar(+b.dataset.kc));
   if(CN.pes==='ficha')renderLateral(p);
  });
@@ -1785,7 +1790,7 @@ async function cineSaltar(t,deBarra){CN.t=t;if(!deBarra&&$('k-barra'))$('k-barra
 function renderLateral(p){
  const el=$('k-lat'),o=CN.o||{},ver=CN.ver;if(!el)return;
  if(CN.pes==='guion'){const g=(o.guiones||[]);el.innerHTML=g.length?g.map(x=>`<div class="dim">${esc(x.ruta)}</div><div class="gui">${md(x.texto)}</div>`).join('<hr style="border-color:#4a261b">'):'<div class="dim">sin GUION.md en esta carpeta. el agente lo escribe antes de programar: tabla de tiempos, escenas, diálogos y sonido.</div>'}
- else if(CN.pes==='ficha'){const f=CN.ficha;el.innerHTML=p?`<div class="gui"><b>${esc(p.titulo)}</b>\n${esc(p.descripcion||'')}\n\n<span class="dim">archivo</span>  ${esc(p.ruta)}\n<span class="dim">formato</span>  ${p.formato}\n<span class="dim">peso</span>     ${(p.bytes/1048576).toFixed(2)} MB\n<span class="dim">duración</span> ${f?cineTiempo(f.dur):'…'}\n<span class="dim">lienzo</span>   ${f?f.ancho+'×'+f.alto:'…'}\n<span class="dim">capítulos</span> ${f?(f.capitulos||[]).length:'…'}</div>`:'<div class="dim">sin película todavía.</div>'}
+ else if(CN.pes==='ficha'){const f=CN.ficha;el.innerHTML=p?`<div class="gui"><b>${esc(p.titulo)}</b>\n${esc(p.descripcion||'')}\n\n<span class="dim">archivo</span>  ${esc(p.ruta)}\n<span class="dim">formato</span>  ${esc(p.formato)}\n<span class="dim">peso</span>     ${(p.bytes/1048576).toFixed(2)} MB\n<span class="dim">duración</span> ${f?cineTiempo(f.dur):'…'}\n<span class="dim">lienzo</span>   ${f?(+f.ancho||0)+'×'+(+f.alto||0):'…'}\n<span class="dim">capítulos</span> ${f?(f.capitulos||[]).length:'…'}</div>`:'<div class="dim">sin película todavía.</div>'}
  else if(CN.pes==='titulos'){el.innerHTML=`<div class="dim">propuestas de título con un modelo barato. una llamada corta: gasta muy poco, pero gasta.</div>
   <textarea id="k-idea" style="min-height:6em;margin-top:6px" placeholder="de qué va la película">${esc(CN.idea!=null?CN.idea:(p?.descripcion||''))}</textarea>
   <div class="acc"><button id="k-pedir" class="pri">[ proponer títulos ]</button></div>

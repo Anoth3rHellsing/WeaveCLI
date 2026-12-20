@@ -32,7 +32,7 @@ def _dir_peliculas():
 
 
 DIR_PELICULAS = _dir_peliculas()
-NOMBRE_VALIDO = re.compile(r"^[\w.-]+$")
+NOMBRE_VALIDO = re.compile(r"^(?!\.)[\w.-]+$")   # nunca «.» ni «..»: es parte de una ruta
 
 
 def _f(x):

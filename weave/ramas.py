@@ -334,7 +334,7 @@ def leer_archivo(base, ruta):
     base = Path(base).resolve()
     p = Path(ruta)
     p = (p if p.is_absolute() else base / p).resolve()
-    if not p.is_relative_to(base) or ".git" in p.relative_to(base).parts:
+    if not p.is_relative_to(base) or any(x.lower() == ".git" for x in p.relative_to(base).parts):  # .GIT en macOS y Windows
         raise ErrorGit("Ese archivo está fuera de la carpeta de la tarea.")
     if not p.is_file():
         raise ErrorGit("El archivo ya no existe.")
