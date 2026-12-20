@@ -55,7 +55,7 @@ class TestConexion(unittest.TestCase):
         t = _texto()
         for trozo in ('id="segaj" data-h=","', 'id="aj-auto"', "selModelo('aj-mc'", "selModelo('aj-mh'", 'id="aj-orq"', "selModelo('aj-od'",
                       'id="aj-cr"', 'id="aj-orv"', 'id="aj-esc"', 'id="aj-esm"', "escalada:{activa:ev.target.checked}", "tests:'escalada por tests'", "orquestador:{revisor:ev.target.checked}", "'/api/catalogo/refrescar'", 'id="mdl"', "'/modelo':v=>cmdModelo(v)",
-                      "'/orquestar':v=>cmdOrquestar(v)", "toast(textoEleccion(e),5000)",
+                      "'/orquestar':v=>cmdOrquestar(v)", "toast(textoEleccion(e)+(e.hora_pico?",
                       "manual:S.manual.chat||undefined",                    # el chat también admite modelo a mano
                       "{texto,orquestar:true}",                             # /orquestar en una tarea abierta
                       "nunca su valor"):                                    # de las claves solo se dice si están

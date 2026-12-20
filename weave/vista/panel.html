@@ -283,7 +283,7 @@ select option{background:#120c1e}
 .ops2 b{font-weight:600}.ops2 span{color:var(--dim)}
 .ajs .fila3{display:grid;grid-template-columns:16ch minmax(0,1fr) 12ch;gap:6px 1ch;align-items:center;margin:8px 0}
 .ajs .fila3>span{color:var(--dim)}.ajs select,.ajs input[type=text],.ajs input[type=search],.ajs input[type=number]{max-width:100%}
-.ajs .lin input[type=number]{width:7ch}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
+.ajs .lin input[type=number]{width:10ch}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
 .ajs .lm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1ch;align-items:center;padding:1px 0;border-bottom:1px dashed color-mix(in srgb,var(--dim) 22%,transparent)}
 .ajs .lm button{margin:0;padding:0 1ch;min-height:24px}.ajs .lm .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ajs .lista{max-height:34vh;overflow-y:auto;scrollbar-width:thin;margin:6px 0}
@@ -731,7 +731,7 @@ function renderSb(){
  const item=t=>{
   const nueva=!SBF.vistos.has(t.id);SBF.vistos.add(t.id);
   const ab=t.trabajando||abierta(t.estado);
-  const cola=arch?`archivada ${ago(t.archivada)} · <span class="borra">se borra en ${Math.max(0,DIAS_ARCH-diasArch(t))}d</span>`:`${esc(corto(t.modelo))} · ${ago(t.actualizada)}`;
+  const cola=arch?`archivada ${ago(t.archivada)} · <span class="borra">se borra en ${Math.max(0,DIAS_ARCH-diasArch(t))}d</span>`:`${esc(corto(t.modelo))} · ${t.estado==='en_cola'?'<span class="aviso">en cola</span>':ago(t.actualizada)}`;
   return `<div class="sw${nueva?' nueva':''}${arch?' arch':''}" style="--i:${Math.min(n++,12)}" data-sw="${t.id}"><button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)&&!arch?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.tipo==='chat'&&t.proyecto==='weave-chat'?'libre':t.proyecto)} · ${cola}</span></button>`+
    (arch?`<button class="sa" data-ar="${t.id}" data-des="1" title="sacar del archivo" aria-label="Desarchivar la tarea ${t.id}">[r]</button>`:ab?'':`<button class="sa" data-ar="${t.id}" title="archivar (se borra a los ${DIAS_ARCH} días)" aria-label="Archivar la tarea ${t.id}">[a]</button>`)+`</div>`};
  const grp=txt=>`<div class="grp${entra?' nueva':''}">${txt}</div>`;
@@ -884,13 +884,15 @@ function renderInfo(){
   `diff   <span class="okc">+${num(tt.diff_mas)}</span> <span class="us">-${num(tt.diff_menos)}</span>`,
   `tests  ${tt.tests_ok===1?'<span class="okc">en verde</span>':tt.tests_ok===0?'<span class="er">en rojo</span>':'sin correr'}`,
   `rama   ${esc(tt.rama||'—')}`,`desde  ${esc(tt.base||'—')}`,
-  `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>`,`llam.  ${num(tt.llamadas)}`].join('\n');
+  `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>${tt.tope_usd!=null?` <span class="${tt.coste_usd>=tt.tope_usd?'er':'dim'}">de ${usd(tt.tope_usd)}</span>`:''}`,`llam.  ${num(tt.llamadas)}`,
+  ...(tt.tope_vueltas!=null?[`vuelt. <span class="${tt.vueltas>=tt.tope_vueltas?'er':''}">${num(tt.vueltas)} de ${num(tt.tope_vueltas)}</span>`]:[])].join('\n');
  const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
  const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
-  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+(tt.seccion==='cine'?`<button data-a="cine">[◉] ver la película</button>`:'')+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
+  :cerrada(tt.estado)?'':tt.estado==='en_cola'?B('y','lanzar ya')+B('e','cambiar modelo')+B('x','descartar')+`<button data-ir="cola">[ ver la cola ]</button>`
+  :(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+(tt.seccion==='cine'?`<button data-a="cine">[◉] ver la película</button>`:'')+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
 }
-$('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
+$('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)return accion(b.dataset.a);const ir=e.target.closest('button[data-ir]');if(ir)otraVista(ir.dataset.ir)});
 /* una vuelta que terminó en error o parada puede tener trabajo sin guardar en su carpeta:
    [G] lo guarda en la rama y corre los tests sin gastar otra vuelta del modelo */
 const sinGuardar=t=>!!(t&&t.rama&&(t.estado==='error'||t.estado==='parada')&&!t.trabajando);
@@ -997,6 +999,27 @@ async function vistaGasto(){
  if(!S.preguntado){S.preguntado=true;setTimeout(bugs,700)}
 }
 
+/* ---------- cola ---------- */
+/*cola:ini*/
+/* lo que puede costar una tarea o la cola entera: siempre un rango, nunca una cifra */
+function textoRango(r){return r?`${usd(r.bajo)} – ${usd(r.alto)} · típico ${usd(r.tipico)}`:'sin historial'}
+function filaCola(t,i){
+ return `<tr><td>${i+1}</td><td class="izq"><button data-id="${t.id}">#${t.id} ${esc(t.titulo)}</button></td><td class="izq">${esc(t.proyecto)}</td><td class="izq">${esc(t.modelo)} · ${esc(t.esfuerzo)}</td><td class="izq">${esc(textoRango(t.rango))}</td><td class="izq">${t.retenida?`<span class="aviso">${esc(t.retenida)}</span>`:i===0?'la siguiente':''}</td><td><button data-ya="${t.id}">[lanzar ya]</button></td></tr>`;
+}
+/*cola:fin*/
+async function vistaCola(){
+ retitle($('otp'),'COLA :: estimación');
+ const d=await api('GET','/api/cola'),e=d.estimacion;
+ $('ot').innerHTML=`<div class="dim">las tareas en cola salen ${d.ajustes.a_la_vez===1?'de una en una':'de '+d.ajustes.a_la_vez+' en '+d.ajustes.a_la_vez}; las del mismo proyecto y modelo van seguidas para aprovechar la caché. para encolar: /cola &lt;encargo&gt;. se ajusta en [,] ajustes.</div>
+ ${d.hora_pico?`<div class="aviso">hora pico de deepseek (tarifa doble) hasta las ${esc((d.fin_del_pico_utc||'').slice(11,16))} UTC${d.ajustes.esperar_valle?': su trabajo espera al valle; lo demás sigue saliendo.':': la cola no espera (ajustes).'}</div>`:''}
+ <h2>&gt; en cola <span class="dim">· ${d.tareas.length}</span></h2>
+ ${d.tareas.length?`<div class="tabla"><table><tr><th>#</th><th class="izq">tarea</th><th class="izq">proyecto</th><th class="izq">modelo</th><th class="izq">puede costar (est.)</th><th class="izq"></th><th></th></tr>${d.tareas.map(filaCola).join('')}</table></div>`:'<div class="dim">la cola está vacía.</div>'}
+ <h2>&gt; lo que puede costar la cola</h2><div>${e.tareas-e.sin_historial?`entre <b>${usd(e.bajo)}</b> y <b>${usd(e.alto)}</b>, típico <b>${usd(e.tipico)}</b> <span class="dim">· ${e.tareas-e.sin_historial} tarea(s)</span>`:'<span class="dim">todavía no se puede estimar.</span>'}${e.sin_historial?` <span class="aviso">· ${e.sin_historial} sin historial parecido</span>`:''}</div>
+ <div class="dim">es una estimación y un rango, nunca una cifra: sale de lo que costaron tus tareas ya hechas de la misma clase y modelo (percentiles 25 y 90, y la mediana). con menos de ${d.min_historial} tareas parecidas no se estima. cada tarea respeta además su presupuesto.</div>`;
+ $$('#ot [data-id]').forEach(b=>b.onclick=()=>abrir(+b.dataset.id));
+ $$('#ot [data-ya]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/tareas/${b.dataset.ya}/lanzar`);toast('sale de la cola: empieza ya')}catch(x){toast('⚠ '+x.message,8000)}if(S.vista==='cola')vistaCola()});
+}
+
 /* ---------- modal ---------- */
 let modalRes=null;
 function modal(titulo,html,botones){
@@ -1085,6 +1108,7 @@ function seguirHash(){
  else if(h==='#/workshop'){if(S.vista!=='workshop')otraVista('workshop')}
  else if(h==='#/salud'){if(S.vista!=='salud')otraVista('salud')}
  else if(h==='#/ajustes'){if(S.vista!=='ajustes')otraVista('ajustes')}
+ else if(h==='#/cola'){if(S.vista!=='cola')otraVista('cola')}
  else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
  else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
@@ -1125,7 +1149,7 @@ function renderProy(){
  if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
 }
 $('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
-async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():v==='cola'?await vistaCola():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 /* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
@@ -1181,6 +1205,7 @@ async function accion(k){
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
+  else if(k==='y'){if(tt.estado!=='en_cola')return toast('la tarea no está en cola');await api('POST',`/api/tareas/${tt.id}/lanzar`);toast('sale de la cola: empieza ya');await refrescar(true)}
   else if(k==='g'){
    if(!sinGuardar(tt))return toast('guardar a mano solo hace falta cuando una vuelta acabó en error o parada');
    toast('guardando en la rama y corriendo los tests… (sin llamar al modelo)',600000);
@@ -2142,6 +2167,8 @@ function pintarAjustes(buscando){
   <span>modelo del CHAT</span>${selModelo('aj-mh',claveModelo(a.modelo_chat),{primera:'el barato de siempre'})}${selEsf('aj-eh',a.modelo_chat?.esfuerzo||'medium')}</div>
  <label><input type="checkbox" id="aj-esc"${a.escalada.activa?' checked':''}> escalada por tests: si los tests siguen en rojo tras pedirle el arreglo al modelo, weave sube el esfuerzo (si no miró el código o no corrió los tests) o pasa al modelo siguiente de la escalera (si lo hizo y aun así falló)</label>
  <div class="lin"><span class="dim">como mucho</span><input type="number" id="aj-esm" min="1" max="4" value="${+a.escalada.max||2}"><span class="dim">escaladas por mensaje tuyo. solo en tareas cuyo modelo eligió weave: si lo elegiste tú, se queda con ese. cada escalada es una vuelta más, que se paga.</span></div>
+ <div class="lin"><span>presupuesto de una tarea nueva:</span><input type="number" id="aj-pu" min="0" step="0.5" placeholder="sin tope" value="${a.presupuesto.usd??''}"><span class="dim">dólares (estimados)</span><input type="number" id="aj-pv" min="0" step="1" placeholder="sin tope" value="${a.presupuesto.vueltas??''}"><span class="dim">vueltas. al llegar, la tarea para y pregunta; se cambia en cada tarea con /presupuesto. vacío: sin tope.</span></div>
+ <div class="lin"><span>cola:</span><input type="number" id="aj-cv" min="1" max="6" value="${+a.cola.a_la_vez||1}"><span class="dim">tarea(s) a la vez.</span><label style="margin:0"><input type="checkbox" id="aj-cp"${a.cola.esperar_valle?' checked':''}> en la hora pico de deepseek (tarifa doble) su trabajo en cola espera al valle</label></div>
  <h2>&gt; orquestador</h2>
  <label><input type="checkbox" id="aj-orq"${orq.activo?' checked':''}> orquestar las tareas nuevas: un modelo director reparte el encargo en pasos y cada paso lo hace el modelo de su miembro del equipo, sin preguntar</label>
  <label><input type="checkbox" id="aj-orv"${orq.revisor?' checked':''}> revisor: al acabar los pasos, el director mira si lo hecho cumple el encargo y, si falta algo, reparte hasta 3 correcciones (una vuelta más del director por tarea)</label>
@@ -2199,6 +2226,10 @@ function pintarAjustes(buscando){
  $('aj-mh').onchange=$('aj-eh').onchange=()=>guardarAjustes({modelo_chat:fijo('aj-mh','aj-eh')},'modelo del chat guardado');
  $('aj-esc').onchange=ev=>guardarAjustes({escalada:{activa:ev.target.checked}},ev.target.checked?'escalada por tests encendida':'escalada por tests apagada: con los tests en rojo, decides tú');
  $('aj-esm').onchange=ev=>guardarAjustes({escalada:{max:+ev.target.value||2}});
+ $('aj-pu').onchange=ev=>guardarAjustes({presupuesto:{usd:+ev.target.value>0?+ev.target.value:null}},'tope en dólares de las tareas nuevas guardado');
+ $('aj-pv').onchange=ev=>guardarAjustes({presupuesto:{vueltas:+ev.target.value>0?Math.round(+ev.target.value):null}},'tope de vueltas de las tareas nuevas guardado');
+ $('aj-cv').onchange=ev=>guardarAjustes({cola:{a_la_vez:+ev.target.value||1}});
+ $('aj-cp').onchange=ev=>guardarAjustes({cola:{esperar_valle:ev.target.checked}},ev.target.checked?'la cola espera al valle con lo de deepseek':'la cola no espera a la hora valle');
  $('aj-orq').onchange=ev=>guardarAjustes({orquestador:{activo:ev.target.checked}},ev.target.checked?'orquestador encendido para las tareas nuevas':'orquestador apagado');
  $('aj-orv').onchange=ev=>guardarAjustes({orquestador:{revisor:ev.target.checked}},ev.target.checked?'revisor encendido':'revisor apagado: tras los pasos van directamente los tests');
  $('aj-od').onchange=$('aj-oe').onchange=()=>guardarAjustes({orquestador:{director:fijo('aj-od','aj-oe')}},'director guardado');
@@ -2376,7 +2407,7 @@ async function reiniciarWeave(){
 }
 
 /* ---------- prompt ---------- */
-const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/presupuesto':v=>cmdPresupuesto(v),'/cola':v=>cmdCola(v),'/tope':v=>cmdPresupuesto(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
 /* "/modelo" abre el selector; "/modelo auto" vuelve al automático; "/modelo opus high" o
    "/modelo openrouter:casa/modelo:free" lo fijan para lo siguiente que se pida */
 function cmdModelo(v){
@@ -2384,6 +2415,37 @@ function cmdModelo(v){
  if(/^auto(m[aá]tico)?$/i.test(p[0])){S.manual[modo()]=null;renderChip();return toast('modelo automático')}
  const m=partirEscrito(p[0],ALIAS),e=(p[1]||'').toLowerCase();if(ESF.includes(e))m.esfuerzo=e;
  S.manual[modo()]=m;renderChip();toast(`modelo de lo siguiente: ${m.modelo}${m.esfuerzo?' · '+m.esfuerzo:''}`);
+}
+/* "/cola" enseña la cola; "/cola <encargo>" lo deja en ella: saldrá cuando le toque (y, si es de deepseek, fuera de la hora pico) */
+async function cmdCola(v){
+ const texto=v.replace(/^\/cola\s*/i,'').trim();
+ if(!texto)return otraVista('cola');
+ if(modo()==='chat')return toast('la cola es para tareas de CODE: un chat se contesta en el momento');
+ const pid=+$('proy').value;if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
+ const como={manual:S.manual.code||undefined,orquestar:S.manual.code||S.orq===null?undefined:S.orq};
+ try{const r=await api('POST','/api/tareas',{proyecto_id:pid,texto,en_cola:true,...como});toast(`en cola: tarea #${r.id}. /cola para verla`,6000);await refrescar(true)}catch(e){toast('⚠ '+e.message,8000)}
+}
+/*presupuesto:ini*/
+/* "/presupuesto 2.5" → tope en dólares; "/presupuesto vueltas 30" → en vueltas; "no" lo quita;
+   las dos cosas a la vez también ("/presupuesto 3 vueltas 20"). Devuelve {usd?, vueltas?} o null si no se entiende. */
+function parsearPresupuesto(v){
+ const p=v.trim().split(/\s+/).slice(1),o={},no=x=>/^(no|sin|nada|quitar|off)$/i.test(x),n=x=>/^\$?\d+([.,]\d+)?$/.test(x)?+x.replace('$','').replace(',','.'):NaN;
+ for(let i=0;i<p.length;i++){
+  if(/^(vueltas?|turnos?)$/i.test(p[i])){const x=p[++i]||'';if(no(x))o.vueltas=null;else if(Number.isInteger(n(x))&&n(x)>0)o.vueltas=n(x);else return null}
+  else{const x=/^(usd|d[oó]lares?)$/i.test(p[i])?(p[++i]||''):p[i];if(no(x))o.usd=null;else if(n(x)>0)o.usd=n(x);else return null}
+ }
+ return Object.keys(o).length?o:null;
+}
+function textoPresupuesto(e){
+ const a=e.tope_usd!=null?`${usd(e.usd||0)} est. de ${usd(e.tope_usd)}`:'sin tope en dólares',b=e.tope_vueltas!=null?`${e.vueltas} de ${e.tope_vueltas} vueltas`:'sin tope de vueltas';
+ return `presupuesto: ${a} · ${b}${e.agotado?' · agotado':''}`;
+}
+/*presupuesto:fin*/
+async function cmdPresupuesto(v){
+ const tt=S.vista==='sesion'?S.t:null,o=parsearPresupuesto(v),solo=v.trim().split(/\s+/).length<2;
+ if(!tt)return toast(o?'abre la tarea a la que quieres ponerle tope; el de las tareas nuevas está en ajustes [,]':'/presupuesto 2.5 · /presupuesto vueltas 30 · /presupuesto no — con una tarea abierta',7000);
+ if(!o&&!solo)return toast('no lo entiendo. prueba: /presupuesto 2.5 · /presupuesto vueltas 30 · /presupuesto no',7000);
+ try{const e=await api('POST',`/api/tareas/${tt.id}/presupuesto`,o||{});toast(textoPresupuesto(e),7000);await refrescar(true)}catch(x){toast('⚠ '+x.message,8000)}
 }
 /* "/orquestar" cambia si la tarea nueva se orquesta; "/orquestar <encargo>" la lanza (o sigue la abierta) orquestada */
 async function cmdOrquestar(v){
@@ -2424,7 +2486,7 @@ async function enviar(v){
   if(weave){v=v+NUCLEO_NOTA;cargarProyectos().catch(()=>{})}
   const como={manual:S.manual.code||undefined,orquestar:S.manual.code||S.orq===null?undefined:S.orq};
   const e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v,...como});
-  toast(textoEleccion(e),5000);
+  toast(textoEleccion(e)+(e.hora_pico?` · ojo: ${e.hora_pico}. con /cola espera al valle`:''),e.hora_pico?9000:5000);
   const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v,...como});
   await abrir(r.id);
  }catch(e){toast('⚠ '+e.message,8000)}

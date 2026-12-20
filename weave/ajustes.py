@@ -7,6 +7,10 @@
 - `escalada`: si los tests de una tarea siguen en rojo tras pedirle el arreglo al modelo, Weave
   sube el esfuerzo o pasa al modelo siguiente (regla de dos ejes, weave/enrutado.py), como mucho
   `max` veces por mensaje del usuario. Solo en tareas cuyo modelo eligió Weave.
+- `presupuesto`: los topes con los que nace cada tarea nueva (no los chats): dólares estimados
+  y vueltas. None es sin tope. Cada tarea puede cambiar los suyos (weave/presupuesto.py).
+- `cola`: cuántas tareas de la cola corren a la vez y si el trabajo de un proveedor con tarifa
+  pico espera a la hora valle (weave/cola.py).
 - `favoritos`: modelos de cualquier proveedor de Hermes que el usuario quiere tener a mano.
 - `catalogo_diario`: refrescar una vez al día el catálogo de OpenRouter y models.dev.
 - `interfaz`: el aspecto del cliente. «open-coded» (la terminal de siempre, con olas y marcos) o
@@ -29,6 +33,7 @@ MAX_FAVORITOS = 60
 MAX_EQUIPO = 12
 INTERFACES = ["open-coded", "clean"]
 MAX_ESCALADAS = 4
+MAX_A_LA_VEZ = 6
 
 DEFECTO = {
     "seleccion_automatica": True,
@@ -36,6 +41,8 @@ DEFECTO = {
     "modelo_chat": None,      # el fijo del chat; None: el barato de siempre
     "orquestador": {"activo": False, "director": None, "max_pasos": 6, "equipo": [], "revisor": True},
     "escalada": {"activa": True, "max": 2},
+    "presupuesto": {"usd": None, "vueltas": None},   # topes de fábrica de una tarea nueva
+    "cola": {"a_la_vez": 1, "esperar_valle": True},
     "favoritos": [],          # [{proveedor, modelo, nombre}]
     "catalogo_diario": True,
     "interfaz": "open-coded",
@@ -118,6 +125,20 @@ def _escalada(valor):
             "max": _entero(valor.get("max"), DEFECTO["escalada"]["max"], 1, MAX_ESCALADAS, "escalada.max")}
 
 
+def _cola(valor):
+    if not isinstance(valor, dict):
+        raise ValueError("cola: se esperaba un objeto.")
+    return {"a_la_vez": _entero(valor.get("a_la_vez"), DEFECTO["cola"]["a_la_vez"], 1, MAX_A_LA_VEZ, "cola.a_la_vez"),
+            "esperar_valle": bool(valor.get("esperar_valle", True))}
+
+
+def _presupuesto(valor):
+    from weave import presupuesto as _p   # aquí dentro: presupuesto importa tareas, y tareas no sabe de ajustes
+    if not isinstance(valor, dict):
+        raise ValueError("presupuesto: se esperaba un objeto.")
+    return {"usd": _p.tope_usd(valor.get("usd")), "vueltas": _p.tope_vueltas(valor.get("vueltas"))}
+
+
 def normalizar(crudo):
     """Los ajustes completos y válidos a partir de lo que haya (lo desconocido se ignora)."""
     crudo = crudo if isinstance(crudo, dict) else {}
@@ -127,6 +148,8 @@ def normalizar(crudo):
         "modelo_chat": modelo(crudo.get("modelo_chat"), "modelo_chat"),
         "orquestador": _orquestador(crudo.get("orquestador") or {}),
         "escalada": _escalada(crudo.get("escalada") or {}),
+        "presupuesto": _presupuesto(crudo.get("presupuesto") or {}),
+        "cola": _cola(crudo.get("cola") or {}),
         "favoritos": _favoritos(crudo.get("favoritos") or []),
         "catalogo_diario": bool(crudo.get("catalogo_diario", True)),
         "interfaz": str(crudo.get("interfaz") or DEFECTO["interfaz"]).strip().lower(),

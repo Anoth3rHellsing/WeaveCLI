@@ -26,10 +26,12 @@ from weave import ajustes as _ajustes
 from weave import catalogo as _catalogo
 from weave import cortar as _cortar
 from weave import chat as _chat
+from weave import cola as _cola
 from weave import enrutado as _enrutado
 from weave import exito as _exito
 from weave import orquestador as _orquestador
 from weave import precios as _precios
+from weave import presupuesto as _presupuesto
 from weave import proveedores as _proveedores
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
@@ -268,6 +270,8 @@ def interpretar(linea):
 # se queda con ese modelo.
 ELECCIONES_DE_WEAVE = ("weave", "tests")
 
+INTERVALO_PRESUPUESTO = 5   # s entre dos miradas al gasto de una vuelta en marcha
+
 ESPERA_FIN = 90    # s que se espera a que una vuelta parada termine dentro de Hermes
 ESPERA_CORTE = 8   # s que se espera tras cortarla, antes de rechazar una orden nueva
 
@@ -287,6 +291,7 @@ class Ejecutor:
         self.hilos = {}
         self.parar_pedido = set()
         self.orquestando = set()   # tareas con el orquestador en marcha: sus tests son de varios modelos
+        self.sin_presupuesto = set()   # tareas cuya vuelta se cortó por llegar al tope en dólares
         self.cerrojo = threading.Lock()
 
     def _con(self):
@@ -315,9 +320,14 @@ class Ejecutor:
     def ajustes(self):
         return _ajustes.leer(self.ruta_db)
 
-    def nueva(self, proyecto_id, texto, manual=None, esperar=False, tipo=None, orquestar=None):
+    def nueva(self, proyecto_id, texto, manual=None, esperar=False, tipo=None, orquestar=None, presupuesto=None,
+              en_cola=False):
         """`orquestar`: True/False lo fuerza; None, lo que digan los ajustes (y nunca si el modelo
-        se eligió a mano: quien elige un modelo quiere ese modelo). Un chat no se orquesta."""
+        se eligió a mano: quien elige un modelo quiere ese modelo). Un chat no se orquesta.
+        `presupuesto`: {usd?, vueltas?} de esta tarea; lo que no venga, de ajustes.
+        `en_cola`: no arranca ya; la suelta el despachador cuando le toque (weave/cola.py)."""
+        if en_cola and tipo == _chat.TIPO:
+            raise ValueError("Un chat no se pone en cola: se contesta en el momento.")
         con = self._con()
         try:
             p = _tareas.proyecto(con, proyecto_id)
@@ -338,12 +348,38 @@ class Ejecutor:
                     eleccion["origen"] = "orquestador"
             tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible, tipo=tipo,
                                 modo=_orquestador.MODO if orquestar else None)
+            topes = dict(aj["presupuesto"], **(presupuesto or {})) if tipo is None else (presupuesto or {})
+            if any(v is not None for v in topes.values()):
+                _presupuesto.fijar(con, tid, **{k: topes[k] for k in ("usd", "vueltas") if k in topes})
             _tareas.evento(con, tid, "usuario", texto)
             _tareas.evento(con, tid, "sistema", texto_eleccion(eleccion))
+            if en_cola:
+                _tareas.actualizar(con, tid, estado=_cola.ESTADO)
+                _tareas.evento(con, tid, "sistema", "En cola: saldrá cuando le toque. Para lanzarla ya, [Y].")
         finally:
             con.close()
-        self._lanzar(tid, texto, esperar, orquestar=orquestar)
+        if not en_cola:
+            self._lanzar(tid, texto, esperar, orquestar=orquestar)
         return tid
+
+    def lanzar_de_cola(self, tarea_id, esperar=False):
+        """Saca una tarea de la cola y la pone a trabajar (el despachador, o el usuario con [L])."""
+        con = self._con()
+        try:
+            t = _tareas.tarea(con, tarea_id)
+            if t is None:
+                raise ValueError("No existe esa tarea.")
+            if t["estado"] != _cola.ESTADO:
+                raise ValueError("La tarea no está en cola.")
+            agotado = _presupuesto.estado(con, t)["texto"]
+            if agotado:
+                raise ValueError(agotado)
+            _tareas.actualizar(con, tarea_id, estado="preparando", error=None)
+            _tareas.evento(con, tarea_id, "sistema", "Sale de la cola.")
+        finally:
+            con.close()
+        self._lanzar(tarea_id, t["texto"], esperar, orquestar=t["modo"] == _orquestador.MODO)
+        return tarea_id
 
     def continuar(self, tarea_id, texto, esperar=False, imagen=None, orquestar=False):
         """Otra vuelta con el mensaje del usuario. `orquestar`: el mensaje va al director, que lo
@@ -357,8 +393,13 @@ class Ejecutor:
                 raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
             if t["estado"] in _tareas.CERRADAS:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
+            if t["estado"] == _cola.ESTADO:
+                raise ValueError("La tarea está en cola y aún no ha empezado: espera a que salga o lánzala ya con [Y].")
             if orquestar and _chat.es_chat(t):
                 raise ValueError("Un chat de solo texto no se orquesta: no hay nada que repartir.")
+            agotado = _presupuesto.estado(con, t)["texto"]
+            if agotado:   # paró y preguntó: no sigue hasta que el usuario suba el tope
+                raise ValueError(agotado)
             self._exigir_sesiones_libres(t)
             _vida.quitar_parada(t["sesion_id"], self.ruta_db)  # se retoma: vuelve a poder usar herramientas
             _tareas.evento(con, tarea_id, "usuario", texto, {"imagen": str(imagen)} if imagen else None)
@@ -492,6 +533,7 @@ class Ejecutor:
                 self.hilos.pop(tarea_id, None)
                 self.parar_pedido.discard(tarea_id)
                 self.orquestando.discard(tarea_id)
+                self.sin_presupuesto.discard(tarea_id)
             if con is not None:
                 con.close()
 
@@ -630,6 +672,11 @@ class Ejecutor:
         (el orquestador los corre una vez, tras el último paso); `escalada_de`: la sesión del
         intento que falló, si esta vuelta es una escalada por tests (se anota en el registro)."""
         t = _tareas.tarea(con, tarea_id)
+        agotado = _presupuesto.estado(con, t)
+        if agotado["agotado"]:   # también las vueltas automáticas: el tope es de la tarea entera
+            _tareas.actualizar(con, tarea_id, estado="parada", error=agotado["texto"])
+            _tareas.evento(con, tarea_id, "error", agotado["texto"], {"presupuesto": agotado})
+            return "parada", None
         chat = t["tipo"] == _chat.TIPO; cwd = None
         if chat:  # sin rama ni carpeta de trabajo: la carpeta del chat, donde el plugin bloquea las herramientas
             cwd = str(_chat.preparar(self.ruta_db))
@@ -689,7 +736,12 @@ class Ejecutor:
             nueva = _tareas.tarea(con, tarea_id)["sesion_id"]
             if nueva:
                 self._sin_perder(lambda: _registro.anotar_escalada(con, nueva, escalada_de))
-        if parada:
+        with self.cerrojo:
+            sin_dinero = tarea_id in self.sin_presupuesto
+        if sin_dinero:
+            estado, error = "parada", _presupuesto.estado(con, _tareas.tarea(con, tarea_id))["texto"] or \
+                "Presupuesto agotado: la vuelta se cortó al llegar al tope en dólares."
+        elif parada:
             estado, error = "parada", "Parada por el usuario."
         elif desconectada:
             estado, error = "parada", ("Se perdió la conexión con Hermes a media vuelta y Weave la paró. Lo que "
@@ -924,6 +976,24 @@ class Ejecutor:
 
         threading.Thread(target=vaciar, daemon=True, name=f"weave-t{tarea_id}-salida").start()
         buffer, desde, resultado, desconexion = [], time.monotonic(), None, False
+        mirado = time.monotonic()
+
+        def vigilar_presupuesto():
+            """Con tope en dólares: si la vuelta en marcha ya lo pasó, se para como con [parar]."""
+            nonlocal mirado
+            if time.monotonic() - mirado < INTERVALO_PRESUPUESTO:
+                return
+            mirado = time.monotonic()
+            with self.cerrojo:
+                if tarea_id in self.parar_pedido:
+                    return
+            t = self._sin_perder(lambda: _tareas.tarea(con, tarea_id))
+            if t is None or t["tope_usd"] is None:
+                return
+            if self._sin_perder(lambda: _presupuesto.estado(con, t))["agotado"] == "usd":
+                with self.cerrojo:
+                    self.sin_presupuesto.add(tarea_id)
+                self.parar(tarea_id)
 
         def anotar(tipo, texto, datos=None):
             self._sin_perder(lambda: _tareas.evento(con, tarea_id, tipo, texto, datos))
@@ -935,6 +1005,7 @@ class Ejecutor:
                 buffer = []
 
         while True:
+            vigilar_presupuesto()
             try:
                 linea = cola.get(timeout=JUNTAR_TEXTO_S)
             except queue.Empty:

@@ -81,6 +81,8 @@ NUEVAS = {
     "archivada": "TEXT",  # ISO UTC del momento en que se archivó; NULL: en la lista normal
     "tipo": "TEXT",  # 'chat': conversación de solo texto, sin rama; NULL: tarea normal (code o upgrade)
     "modo": "TEXT",  # 'orquestador': un director reparte el encargo entre otros modelos; NULL: un solo modelo
+    "tope_usd": "REAL",          # presupuesto de la tarea en dólares (estimados); NULL: sin tope
+    "tope_vueltas": "INTEGER",   # y en vueltas de Hermes; al llegar, la tarea para y pregunta
 }
 
 SECCIONES = ("chat", "code", "upgrades", "cine")

@@ -24,6 +24,9 @@ Rutas (JSON salvo las dos primeras):
   GET  /api/tareas/<id>/diff
   POST /api/tareas/<id>/mensaje       {texto}
   POST /api/tareas/<id>/parar | tests | fusionar | descartar
+  POST /api/tareas/<id>/presupuesto   {usd?, vueltas?} (null quita el tope) → cómo va la tarea contra sus topes
+  GET  /api/cola                      la cola en su orden de salida, qué la retiene y cuánto puede costar (rango)
+  POST /api/tareas/<id>/lanzar        saca la tarea de la cola y la arranca ya
   POST /api/paquete                   bugs y valoraciones → bugs/paquete-*.md
 """
 
@@ -46,6 +49,7 @@ from weave import ajustes as _ajustes
 from weave import catalogo as _catalogo
 from weave import chat as _chat
 from weave import cine as _cine
+from weave import cola as _cola
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
 from weave import exito as _exito
@@ -54,6 +58,7 @@ from weave import modulos as _modulos
 from weave import orquestador as _orquestador
 from weave import panel as _panel
 from weave import precios as _precios
+from weave import presupuesto as _presupuesto
 from weave import proveedores as _proveedores
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
@@ -211,6 +216,7 @@ class Manejador(BaseHTTPRequestHandler):
     dir_bugs = _panel.DIR_BUGS
     dir_capturas = DIR_CAPTURAS
     ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
+    despachador = None  # el de la cola (weave/cola.py); se pone en servir()
     modulos = _modulos.Modulos()
     # El propio repo de Weave: el proyecto «núcleo» de la automejora. En una copia de rescate
     # (guardian.py), el núcleo es la instalación rota que hay que reparar, no la copia.
@@ -562,7 +568,9 @@ class Manejador(BaseHTTPRequestHandler):
             e = dict(e, **_orquestador.director(sensible, aj["orquestador"]["director"]))
         if orquestar:
             e["origen"] = "orquestador"
-        return self._json(200, dict(e, sensible=sensible, orquestar=orquestar))
+        # si ese proveedor está en hora pico (tarifa doble), se avisa: la cola puede esperar al valle
+        pico = _cola.retenida(e)
+        return self._json(200, dict(e, sensible=sensible, orquestar=orquestar, hora_pico=pico))
 
     def api_tareas(self, con, url, _):
         """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra;
@@ -610,8 +618,52 @@ class Manejador(BaseHTTPRequestHandler):
         self._proyecto_o_404(con, datos.get("proyecto_id"))
         orquestar = datos.get("orquestar")
         tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual,
-                                  orquestar=None if orquestar is None else bool(orquestar))
-        return self._json(200, {"id": tid})
+                                  orquestar=None if orquestar is None else bool(orquestar),
+                                  presupuesto=self._topes(datos.get("presupuesto")), en_cola=bool(datos.get("en_cola")))
+        return self._json(200, {"id": tid, "en_cola": bool(datos.get("en_cola"))})
+
+    def api_cola(self, con, url, _):
+        """La cola en el orden en que saldrá. Lo que puede costar es un rango, nunca una cifra."""
+        aj = _ajustes.leer(self.ruta_db)["cola"]
+        d = self.despachador
+        en_orden = _cola.ordenar(_cola.pendientes(con), d.ultima if d else None, d.seguidas if d else 0)
+        e = _cola.estimar(con, en_orden)
+        fin = _cola.fin_del_pico()
+        tareas = [{"id": t["id"], "titulo": t["titulo"], "proyecto": t["proyecto"], "clase": t["clase"],
+                   "proveedor": t["proveedor"], "modelo": t["modelo"], "esfuerzo": t["esfuerzo"], "creada": t["creada"],
+                   "tope_usd": t["tope_usd"], "tope_vueltas": t["tope_vueltas"],
+                   "retenida": _cola.retenida(t, esperar_valle=aj["esperar_valle"]), "rango": e["por_tarea"][t["id"]]}
+                  for t in en_orden]
+        return self._json(200, {"tareas": tareas, "ajustes": aj, "trabajando": d.trabajando() if d else None,
+                                "hora_pico": fin is not None, "fin_del_pico_utc": fin.isoformat() if fin else None,
+                                "estimacion": {k: e[k] for k in ("bajo", "tipico", "alto", "tareas", "sin_historial")},
+                                "texto": _cola.texto_estimacion(e), "min_historial": _cola.MIN_HISTORIAL})
+
+    def api_lanzar(self, con, url, _, tid):
+        self._tarea_o_404(con, tid)
+        self.ejecutor.lanzar_de_cola(int(tid))
+        return self._json(200, {"ok": True})
+
+    @staticmethod
+    def _topes(datos):
+        """{usd?, vueltas?} validado, solo con lo que venga; None si no viene nada."""
+        if datos is None:
+            return None
+        if not isinstance(datos, dict):
+            raise ErrorUsuario("presupuesto: se esperaba {usd?, vueltas?}.")
+        topes = {}
+        if "usd" in datos:
+            topes["usd"] = _presupuesto.tope_usd(datos["usd"])
+        if "vueltas" in datos:
+            topes["vueltas"] = _presupuesto.tope_vueltas(datos["vueltas"])
+        return topes
+
+    def api_presupuesto(self, con, url, datos, tid):
+        """Cambia los topes de la tarea (lo que venga; null lo quita) y dice cómo va contra ellos."""
+        t = self._tarea_o_404(con, tid)
+        if t["estado"] in _tareas.CERRADAS:
+            raise ErrorUsuario(f"La tarea ya está {t['estado']}.")
+        return self._json(200, _presupuesto.fijar(con, t["id"], **(self._topes(datos) or {})))
 
     def _tarea_o_404(self, con, tid):
         t = _tareas.tarea(con, int(tid))
@@ -1196,6 +1248,9 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/guardar", "api_guardar"),
     ("POST", r"/api/tareas/(\d+)/archivar", "api_archivar"),
     ("POST", r"/api/tareas/(\d+)/escalar", "api_escalar"),
+    ("POST", r"/api/tareas/(\d+)/presupuesto", "api_presupuesto"),
+    ("POST", r"/api/tareas/(\d+)/lanzar", "api_lanzar"),
+    ("GET", r"/api/cola", "api_cola"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
@@ -1383,6 +1438,9 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
                     print(f"No se pudo limpiar (en uso): {x}")
     finally:
         con.close()
+    # la cola: lo que quedó en ella antes de cerrar sigue ahí y va saliendo cuando le toca
+    Manejador.despachador = _cola.Despachador(Manejador.ejecutor, Manejador.ruta_db)
+    Manejador.despachador.start()
     print(f"Weave en http://127.0.0.1:{puerto}  (Ctrl+C para parar)")
     try:
         srv.serve_forever()
