@@ -1,4 +1,4 @@
-"""Genera weave/vista/weave.ico (y un PNG de 256 px) con la librería estándar.
+"""Genera weave/vista/weave.ico con la librería estándar.
 
     python instalar/icono.py
 
@@ -99,7 +99,6 @@ def ico(pngs):
 def main():
     pngs = [(n, png(n)) for n in TAMANOS]
     SALIDA.write_bytes(ico(pngs))
-    SALIDA.with_suffix(".png").write_bytes(dict(pngs)[256])
     print(f"{SALIDA} ({len(pngs)} tamaños)")
 
 

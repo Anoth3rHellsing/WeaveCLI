@@ -502,8 +502,6 @@ def main(argv=None):
     rc.add_argument("clase")
     pn = sub.add_parser("panel", help="panel web local (solo 127.0.0.1)")
     pn.add_argument("--puerto", type=int, default=8765)
-    pn.add_argument("--peliculas", default=None,
-                    help="carpeta con un subdirectorio por proyecto que tenga dist/pelicula.html")
     pn.add_argument("--esperar", type=float, default=0, metavar="S",
                     help="si el puerto está ocupado, reintentar hasta S segundos (al reiniciar)")
     rn = sub.add_parser("reiniciar", help="reinicia el cliente (carga el código nuevo); nunca con tareas trabajando")
@@ -532,7 +530,7 @@ def main(argv=None):
         return app.abrir(a.puerto)
     if a.cmd == "panel":
         from weave import panel
-        return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS, esperar=a.esperar)
+        return panel.servir(a.puerto, esperar=a.esperar)
     if a.cmd == "reiniciar":
         return cmd_reiniciar(a.puerto)
     if a.cmd == "version":

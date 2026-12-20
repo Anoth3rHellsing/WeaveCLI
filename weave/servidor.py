@@ -5,10 +5,9 @@ Protecciones, porque esta API lanza agentes que gastan dinero y ejecutan código
 - todo POST exige la cabecera `X-Weave: 1` y JSON: una web de otro origen no
   puede mandarla sin un preflight CORS, que aquí nunca se concede.
 
-Rutas (JSON salvo las dos primeras):
+Rutas (JSON salvo la primera):
   GET  /                              la página (weave/vista/panel.html)
-  GET  /peli/<proyecto>               película de la comparativa
-  GET  /api/resumen?excluir=a,b       gasto, comparativa, sombra y fugas
+  GET  /api/resumen?excluir=a,b       gasto, sombra y fugas
   GET  /api/modelos                   modelos, proveedores (con su color) y esfuerzos para elegir a mano
   GET  /api/ajustes                   POST: {seleccion_automatica?, modelo_code?, modelo_chat?, orquestador?, escalada?, favoritos?}
   GET  /api/exito?dias=N              tasa de éxito (tests en verde) por clase, modelo y esfuerzo
@@ -227,7 +226,6 @@ def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=(), costes=None):
 class Manejador(BaseHTTPRequestHandler):
     server_version = "Weave/0.2"
     ruta_db = _registro.RUTA_DB
-    dir_peliculas = _panel.DIR_PELICULAS
     dir_bugs = _panel.DIR_BUGS
     dir_capturas = DIR_CAPTURAS
     ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
@@ -343,20 +341,10 @@ class Manejador(BaseHTTPRequestHandler):
     def pagina(self, con, url, _):
         return self._enviar(200, _panel.VISTA.read_bytes(), "text/html; charset=utf-8")
 
-    def pelicula(self, con, url, _, nombre):
-        nombre = unquote(nombre).strip("/")
-        archivo = Path(self.dir_peliculas) / nombre / "dist" / "pelicula.html"
-        if _panel.NOMBRE_VALIDO.match(nombre) and archivo.is_file():
-            # Es HTML que escribió un agente y se sirve en el origen del cliente: va en una caja
-            # (sandbox sin allow-same-origin) para que sus scripts no puedan llamar a la API.
-            return self._enviar(200, archivo.read_bytes(), "text/html; charset=utf-8",
-                                csp="sandbox allow-scripts allow-pointer-lock; frame-ancestors 'self'")
-        return self._texto(404, "No hay película para ese proyecto.")
-
     # ---------- gasto y paquete ----------
     def api_resumen(self, con, url, _):
         excluir = [p for p in parse_qs(url.query).get("excluir", [""])[0].split(",") if p]
-        return self._json(200, _panel.resumen(con, excluir, self.dir_peliculas))
+        return self._json(200, _panel.resumen(con, excluir))
 
     def api_gasto(self, con, url, _):
         """Gasto por día (hora local), proyecto y modelo de los últimos N días, hoy incluido. Es una estimación."""
@@ -1303,7 +1291,6 @@ def _limpiar_luego(repo, intentos=30, espera=30):
 
 RUTAS = [
     ("GET", r"/(?:index\.html)?", "pagina"),
-    ("GET", r"/peli/(.+)", "pelicula"),
     ("GET", r"/api/resumen", "api_resumen"),
     ("GET", r"/api/gasto", "api_gasto"),
     ("GET", r"/api/exito", "api_exito"),
@@ -1490,12 +1477,11 @@ def enlazar(puerto, esperar=0, manejador=None):
             time.sleep(0.5)
 
 
-def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
+def servir(puerto=8765, esperar=0):
     srv = enlazar(puerto, esperar)  # primero el puerto: si ya hay un cliente abierto, este no toca nada
     if srv is None:
         print(f"Weave ya está abierto en http://127.0.0.1:{puerto} (u otro programa usa el puerto).")
         return 3
-    Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
     for mid, que in _salud.al_arrancar(Manejador.modulos):   # ¿el cliente anterior murió dentro de un módulo?
         print(f"Módulo {mid}: {que}")

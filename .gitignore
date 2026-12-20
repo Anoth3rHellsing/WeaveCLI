@@ -29,3 +29,6 @@ bench/resultados/
 
 # Paquetes para compartir (instalar/empaquetar.py)
 dist/
+
+# Avisos de bugs locales enviados desde el panel
+bugs/
