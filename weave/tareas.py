@@ -65,6 +65,7 @@ NUEVAS = {
     "relevo": "INTEGER DEFAULT 0",  # 1: la próxima vuelta abre sesión nueva con el resumen de lo hecho
     "archivada": "TEXT",  # ISO UTC del momento en que se archivó; NULL: en la lista normal
     "tipo": "TEXT",  # 'chat': conversación de solo texto, sin rama; NULL: tarea normal (code o upgrade)
+    "modo": "TEXT",  # 'orquestador': un director reparte el encargo entre otros modelos; NULL: un solo modelo
 }
 
 SECCIONES = ("chat", "code", "upgrades", "cine")
@@ -141,16 +142,16 @@ def titulo_de(texto, largo=70):
     return linea if len(linea) <= largo else linea[:largo - 1].rstrip() + "…"
 
 
-def crear(con, proyecto_id, texto, eleccion, sensible=False, tipo=None):
+def crear(con, proyecto_id, texto, eleccion, sensible=False, tipo=None, modo=None):
     """`eleccion`: dict con clase, motivo, proveedor, modelo, esfuerzo, origen."""
     t = ahora()
     with con:
         cur = con.execute(
             "INSERT INTO tareas (proyecto_id, creada, actualizada, titulo, texto, clase, motivo, proveedor, "
-            "modelo, esfuerzo, eleccion, sensible, estado, tipo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'preparando', ?)",
+            "modelo, esfuerzo, eleccion, sensible, estado, tipo, modo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?, 'preparando', ?, ?)",
             (proyecto_id, t, t, titulo_de(texto), texto, eleccion.get("clase"), eleccion.get("motivo"),
              eleccion["proveedor"], eleccion["modelo"], eleccion["esfuerzo"], eleccion.get("origen", "weave"),
-             int(bool(sensible)), tipo))
+             int(bool(sensible)), tipo, modo))
     return cur.lastrowid
 
 
@@ -261,6 +262,47 @@ def eventos(con, tarea_id, desde=0):
     filas = con.execute("SELECT id, ts, tipo, texto, datos FROM eventos WHERE tarea_id = ? AND id > ? "
                         "ORDER BY id", (tarea_id, desde)).fetchall()
     return [dict(f, datos=json.loads(f["datos"]) if f["datos"] else None) for f in filas]
+
+
+_SIN_COSTE = {"coste_usd": 0.0, "llamadas": 0, "sin_precio": 0, "tokens": 0, "ultima_llamada": None}
+_LOTE = 400   # sesiones por consulta: lejos del tope de parámetros de SQLite
+
+
+def costes(con, filas):
+    """{id de tarea: {coste_usd, llamadas, sin_precio, tokens, ultima_llamada}} de varias tareas a
+    la vez. Una consulta por cada _LOTE sesiones, en vez de dos por tarea: la lista del cliente se
+    pide cada segundo mientras algo trabaja."""
+    out = {t["id"]: dict(_SIN_COSTE) for t in filas}
+    de = {}   # sesión → tareas que la tienen
+    for t in filas:
+        for s in sesiones(t):
+            de.setdefault(s, set()).add(t["id"])
+    ids, vistos = list(de), set()
+    for i in range(0, len(ids), _LOTE):
+        lote = ids[i:i + _LOTE]
+        marcas = ", ".join("?" for _ in lote)
+        for f in con.execute(
+                "SELECT sesion_id, sesion_madre, COALESCE(SUM(coste_usd), 0), COUNT(*), SUM(coste_usd IS NULL), "
+                "COALESCE(SUM(COALESCE(tokens_entrada, 0) + COALESCE(tokens_cache_lect, 0) "
+                "+ COALESCE(tokens_cache_escr_5m, 0) + COALESCE(tokens_cache_escr_1h, 0) "
+                "+ COALESCE(tokens_salida, 0)), 0), MAX(ts_utc) FROM runs "
+                f"WHERE sesion_id IN ({marcas}) OR sesion_madre IN ({marcas}) GROUP BY sesion_id, sesion_madre",
+                (*lote, *lote)):
+            # cada fila es el total de un par (sesión, madre): si otro lote ya lo trajo por la otra
+            # columna, no se suma dos veces
+            if (f[0], f[1]) in vistos:
+                continue
+            vistos.add((f[0], f[1]))
+            # una llamada es de la tarea dueña de su sesión o de su sesión madre (los subagentes)
+            for tid in de.get(f[0], set()) | de.get(f[1], set()):
+                o = out[tid]
+                o["coste_usd"] += f[2]
+                o["llamadas"] += f[3]
+                o["sin_precio"] += f[4] or 0
+                o["tokens"] += f[5]
+                if f[6] and (o["ultima_llamada"] is None or f[6] > o["ultima_llamada"]):
+                    o["ultima_llamada"] = f[6]
+    return out
 
 
 def coste(con, sesion_ids):

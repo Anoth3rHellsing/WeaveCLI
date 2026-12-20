@@ -4,6 +4,12 @@ Lee la tarea de --query-file y según su texto:
 - "escribe X"  → crea X.txt en la carpeta de trabajo;
 - "falla"      → termina con código 1;
 - "duerme"     → espera 30 s (para probar parar).
+
+Como director del orquestador (el texto trae su nota) contesta con un plan y no escribe nada:
+- "plan: mecanica=escribe uno | dificil=escribe dos" → un paso por trozo, `clave=instrucciones`;
+- "sin plan"   → contesta sin el bloque del plan;
+- lo demás     → el plan vacío.
+Con HERMES_FALSO_LLAMADAS, apunta en ese archivo `proveedor modelo esfuerzo` de cada llamada.
 """
 
 import argparse
@@ -71,6 +77,24 @@ else:
     sid = os.environ.get("HERMES_FALSO_SID") or "local-falsa-" + uuid.uuid4().hex[:8]
     estado[sid] = [a.m, a.reasoning]
     ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+if os.environ.get("HERMES_FALSO_LLAMADAS"):
+    Path(os.environ["HERMES_FALSO_LLAMADAS"]).open("a", encoding="utf-8").write(f"{a.provider} {a.m} {a.reasoning}\n")
+if "En este encargo eres el director" in texto:
+    encargo = texto.rsplit("Encargo del usuario:\n", 1)[1]
+    pasos = []
+    if "plan:" in encargo:
+        for trozo in encargo.split("plan:", 1)[1].split("|"):
+            clave, _, instrucciones = trozo.partition("=")
+            pasos.append({"para": clave.strip(), "titulo": instrucciones.strip(), "instrucciones": instrucciones.strip()})
+    salida = "Lo reparto así."
+    if "sin plan" not in encargo:
+        salida += "\n```weave-plan\n" + json.dumps({"pasos": pasos}, ensure_ascii=False) + "\n```"
+    print(json.dumps({"type": "system", "subtype": "init", "model": a.m, "session_id": ""}), flush=True)
+    print(f"Session: {sid}", flush=True)
+    print(json.dumps({"type": "text", "text": salida}, ensure_ascii=False), flush=True)
+    print(json.dumps({"type": "result", "session_id": sid, "exit_code": 0, "text": salida,
+                      "tokens": {"input": 10, "output": 5}}, ensure_ascii=False), flush=True)
+    sys.exit(0)
 if "desconecta" in texto and "(Weave)" not in texto:
     # Como el Hermes real cuando el cliente pierde al gateway: deja algo hecho, avisa y sale con 1.
     # (La vuelta de verdad seguiría viva dentro del gateway.)
