@@ -119,6 +119,24 @@ class TestModulos(unittest.TestCase):
         self.m.retirar("dos")
         self.assertEqual(self.m.estado_backend("dos"), "pendiente")
 
+    def test_corre_el_codigo_aprobado_y_no_un_pyc_puesto_al_lado(self):
+        # Python da por bueno __pycache__/backend.*.pyc si coinciden el segundo de modificación y
+        # el tamaño del .py: con exec_module corría un bytecode que no era el del hash aprobado.
+        import importlib.util
+        import py_compile
+        self.m.ruta.mkdir(parents=True)
+        d = escribir_modulo(self.m.ruta, "tres", backend="def manejar(peticion):\n    return 200, {'v': 'bueno'}\n")
+        b = d / "backend.py"
+        bueno = b.read_bytes()
+        b.write_bytes(bueno.replace(b"bueno", b"malo!"))   # mismo tamaño
+        py_compile.compile(str(b), cfile=importlib.util.cache_from_source(str(b)))
+        marca = b.stat()
+        b.write_bytes(bueno)
+        import os
+        os.utime(b, ns=(marca.st_atime_ns, marca.st_mtime_ns))   # y misma fecha: el .pyc «vale»
+        self.m.aprobar("tres", self.m.backend("tres")["hash"])
+        self.assertEqual(self.m.llamar_backend("tres", {"metodo": "GET", "ruta": "/"}), (200, {"v": "bueno"}))
+
     def test_datos_propios(self):
         self.assertIsNone(self.m.leer_datos("uno"))
         self.m.guardar_datos("uno", {"filtros": ["opus"], "ñ": 1})

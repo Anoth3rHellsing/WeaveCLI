@@ -374,16 +374,17 @@ class Modulos:
         if error or not m["backend"]:
             raise ErrorModulo(error or f"«{mid}» no tiene backend.")
         b = d / "backend.py"
-        h = hash_archivo(b)
+        codigo = b.read_bytes()   # se aprueba y se ejecuta ESTE texto: una sola lectura
+        h = hashlib.sha256(codigo).hexdigest()
         if h not in self._aprobados().get(mid, []):
             raise PermissionError(f"El backend de «{mid}» espera tu aprobación (cada cambio se vuelve a aprobar).")
         motivo = _salud.congelado(self.datos, mid)
         if motivo:
             raise PermissionError(f"«{mid}» está congelado y su backend no corre. {motivo}")
         with _salud.EnUso(self.datos, mid):   # si el proceso muere aquí dentro, al volver se sabe qué módulo fue
-            return self._correr_backend(mid, peticion, b, h)
+            return self._correr_backend(mid, peticion, b, h, codigo)
 
-    def _correr_backend(self, mid, peticion, b, h):
+    def _correr_backend(self, mid, peticion, b, h, codigo):
         clave = str(b.resolve())
         with self._cerrojo:
             guardado = self._cache.get(clave)
@@ -392,7 +393,10 @@ class Modulos:
             else:
                 spec = importlib.util.spec_from_file_location(f"weave_modulo_{mid.replace('-', '_')}_{h[:8]}", b)
                 modulo = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(modulo)
+                # No exec_module: usaría __pycache__/backend.*.pyc, que Python da por bueno si coinciden
+                # el segundo de modificación y el tamaño del .py. Correría un bytecode que no es el
+                # del hash aprobado (una versión anterior del mismo tamaño, o un .pyc puesto a mano).
+                exec(compile(codigo, str(b), "exec"), modulo.__dict__)
                 self._cache[clave] = (h, modulo)
         manejar = getattr(modulo, "manejar", None)
         if not callable(manejar):
