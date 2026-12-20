@@ -329,6 +329,38 @@ def cmd_cuadre(con, dias):
           "lo primero a mirar son llamadas auxiliares en streaming, que llegan sin tokens.")
 
 
+def _precio(m):
+    if m.get("entrada") is None or m.get("salida") is None:
+        return "sin precio"
+    return "gratis" if m.get("gratis") else f"{m['entrada']:g} / {m['salida']:g} USD por millón (entrada / salida)"
+
+
+def cmd_catalogo(refrescar=False, gratis=False, proveedor=None, buscar="", ruta_db=None, bajar=None, out=print):
+    """El catálogo diario de modelos (OpenRouter y models.dev): su estado y, con --gratis,
+    --proveedor o --buscar, los modelos. Los precios son los que publica cada fuente."""
+    from weave import catalogo
+    if refrescar:
+        r = catalogo.refrescar(ruta_db, **({"bajar": bajar} if bajar else {}))
+        for fuente, x in r.items():
+            out(f"{fuente}: " + (f"{x['modelos']} modelos" if x["ok"] else f"no se pudo ({x['error']})"))
+    for fuente, e in catalogo.estado(ruta_db).items():
+        if not e["ts"]:
+            out(f"{fuente}: sin bajar todavía" + (f" (último intento: {e['error']})" if e["error"] else "")
+                + ". Prueba: python -m weave catalogo --refrescar")
+            continue
+        out(f"{fuente}: {e['modelos']} modelos, {e['gratis']} gratuitos, del {e['ts'][:16].replace('T', ' ')} UTC"
+            + (" (caducado: tiene más de un día)" if e["caducado"] else "")
+            + (f" · el último intento falló: {e['error']}" if e["error"] else ""))
+    if gratis or proveedor or buscar:
+        lista = catalogo.buscar(proveedor or ("openrouter" if gratis else None), buscar, gratis, ruta_db)
+        out("")
+        for m in lista:
+            herr = {True: "", False: " · sin herramientas (solo CHAT)", None: ""}[m.get("herramientas")]
+            out(f"  {m['proveedor']}:{m['id']}  —  {_precio(m)}{herr}")
+        out(f"\n{len(lista)} modelo(s). Precios publicados por la fuente; el coste que muestre Weave es una estimación.")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m weave", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd")
@@ -360,6 +392,11 @@ def main(argv=None):
     ws.add_argument("que", nargs="?", help="id del módulo (en tu proyecto de módulos) o carpeta de la skill")
     ac = sub.add_parser("actualizar", help="trae la última versión de GitHub y reinicia; nunca con tareas trabajando")
     ac.add_argument("--puerto", type=int, default=8765)
+    ct = sub.add_parser("catalogo", help="modelos de OpenRouter y models.dev (se refresca solo una vez al día)")
+    ct.add_argument("--refrescar", action="store_true", help="bajarlo ahora")
+    ct.add_argument("--gratis", action="store_true", help="lista los modelos gratuitos")
+    ct.add_argument("--proveedor", default=None, help="lista los de un proveedor de Hermes (p. ej. openrouter, gemini)")
+    ct.add_argument("--buscar", default="", metavar="TEXTO")
     ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
     ap.add_argument("--puerto", type=int, default=8765)
     a = p.parse_args(argv)
@@ -380,6 +417,8 @@ def main(argv=None):
         return cmd_workshop(a.accion, a.tipo, a.que)
     if a.cmd == "actualizar":
         return cmd_actualizar(a.puerto)
+    if a.cmd == "catalogo":
+        return cmd_catalogo(a.refrescar, a.gratis, a.proveedor, a.buscar)
     aviso = aviso_precios(_precios.leer())
     if aviso:
         print(aviso + "\n")

@@ -86,6 +86,13 @@ def fila(evento, datos_precios, proyecto=_proyecto.DESCONOCIDO, sensible=False,
     modelo = evento.get("response_model") or evento.get("model") or "desconocido"
     ts = _ts(evento)
     c = _coste.coste(datos_precios, proveedor, modelo, usage, ts)
+    pedido = evento.get("model")
+    if c["coste_usd"] is None and pedido and pedido != modelo:
+        # algunos proveedores (OpenRouter) contestan con el nombre del modelo que sirvió la
+        # llamada, que no es el que se pidió: el precio que se conoce es el del pedido
+        c_pedido = _coste.coste(datos_precios, proveedor, pedido, usage, ts)
+        if c_pedido["coste_usd"] is not None:
+            c = c_pedido
     duracion = evento.get("api_duration")
     clase = clase or CLASE_SIN_CLASIFICAR
     s = None

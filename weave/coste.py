@@ -17,6 +17,7 @@ Todo lo que devuelve es una ESTIMACIÓN.
 
 from datetime import datetime, timezone
 
+from weave import catalogo as _catalogo
 from weave import precios as _precios
 
 MILLON = 1_000_000
@@ -69,9 +70,26 @@ def tarifa(datos, proveedor, modelo, tokens_prompt):
     return None
 
 
-def coste(datos, proveedor, modelo, usage, ts=None):
-    """Devuelve {coste_usd, hora_pico, tarifa}. coste_usd es None si el
-    modelo no está en la tabla (no se inventa un precio)."""
+def _del_catalogo(proveedor, modelo, catalogo):
+    """(origen, precios) del catálogo diario para un modelo que no está en precios.yaml, o None.
+    OpenRouter nombra sus modelos «casa/modelo»: se busca el id entero antes que el recortado."""
+    if catalogo is None:
+        return None
+    for mid in dict.fromkeys([(modelo or "").strip(), id_limpio(modelo)]):
+        try:
+            t = catalogo(proveedor, mid) if mid else None
+        except Exception:   # un catálogo dañado no puede tumbar el registro de una llamada
+            t = None
+        if t:
+            return t
+    return None
+
+
+def coste(datos, proveedor, modelo, usage, ts=None, catalogo=_catalogo.tarifa):
+    """Devuelve {coste_usd, hora_pico, tarifa}. Los precios salen de precios.yaml; si el modelo
+    no está ahí, del catálogo diario (OpenRouter o models.dev), y entonces `tarifa` dice de
+    dónde: «openrouter» o «models.dev». coste_usd es None si no está en ninguno de los dos
+    (no se inventa un precio). `catalogo=None` deja solo precios.yaml."""
     ts = ts or datetime.now(timezone.utc)
     u = usage or {}
     entrada = int(u.get("input_tokens") or 0)
@@ -84,6 +102,10 @@ def coste(datos, proveedor, modelo, usage, ts=None):
 
     pico = proveedor == "deepseek" and es_hora_pico(datos, ts)
     t = tarifa(datos, proveedor, modelo, entrada + lect + escr)
+    if t is None:
+        t = _del_catalogo(proveedor, modelo, catalogo)
+        if t is not None:
+            pico = False   # la tarifa de hora pico solo está en precios.yaml
     if t is None:
         return {"coste_usd": None, "hora_pico": pico, "tarifa": None,
                 "escr_5m": escr_5m, "escr_1h": escr_1h}
