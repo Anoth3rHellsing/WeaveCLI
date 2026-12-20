@@ -702,6 +702,27 @@ y Linux en Debian y Arch), armado por GitHub Actions.
       los cuatro instaladores adjuntos por el flujo.
 - [ ] Del usuario: instalar de verdad con cada uno en una máquina real.
 
+## Fase 8 — Términos de Nous Research e independencia de Hermes
+
+Pedida por el usuario el 20-12-2026, como última fase: comprobar si Weave choca
+con alguna política de Nous Research (los creadores de Hermes) e intentar que
+Weave no dependa de Hermes.
+
+- [x] Leer la licencia de Hermes Agent y los términos y la privacidad de Nous
+      Research, y contrastarlos con lo que hace Weave
+      (`docs/hermes-terminos.md`). No es asesoría legal.
+- [x] Primer paso de independencia: el chat de solo texto sin Hermes
+      (`weave/directo.py`, ajuste `motor_chat`), con tests contra un proveedor
+      de mentira.
+- [ ] Del usuario: probar el motor directo con claves de verdad (Anthropic,
+      DeepSeek y OpenRouter) y comparar el coste registrado con la factura.
+- [ ] Del usuario: elegir la licencia de Weave antes de hacer público el repo.
+- [ ] Llevar al motor directo lo que no usa herramientas: los títulos de las
+      películas y la entrevista de módulos.
+- [ ] Decidir, con el chat directo ya probado, si se escribe un agente propio
+      para CODE (bucle de herramientas con la barrera dentro, sesiones y
+      compresión) o se sigue sobre Hermes. Ver la recomendación en el informe.
+
 ## Aparcado a propósito
 
 No se empieza nada de esto hasta que las fases 1 a 3 demuestren ahorro:
@@ -1456,3 +1477,39 @@ regla de `AGENTS.md`, que queda reescrita: nada sensible sale de Anthropic
   etiqueta se usa el ZIP de la release, que sí los lleva. Los cuatro trabajos
   que adjuntan tienen permiso de escritura sobre el contenido del repo: el
   token no se guarda en el clon y solo se entrega al paso que sube.
+
+### 20-12-2026, fase 8: términos de Nous Research y motor directo (pedido del usuario)
+
+- **Términos.** Hermes Agent es MIT («Copyright (c) 2025 Nous Research»), con
+  una sección añadida que prohíbe a forks y redistribuciones reutilizar el
+  cliente OAuth de Google de Nous. Weave no copia, no modifica y no redistribuye
+  Hermes: no se encontró conflicto. Los términos del Portal de Nous (10-11-2026)
+  solo cuentan si el usuario elige el proveedor `nous`; ahí queda una zona gris
+  sin confirmar (peticiones automáticas, 10.2(3)). Todo, con citas y con lo que
+  no se pudo leer, en `docs/hermes-terminos.md`. No es asesoría legal.
+- **Cambios por la revisión:** el LÉEME del paquete dice que Weave no está
+  afiliado a Nous Research. Weave sigue sin licencia propia: es decisión del
+  usuario antes de publicarlo.
+- **Motor directo** (`weave/directo.py`). El chat de solo texto puede ir a la
+  API del proveedor sin Hermes. Es un proceso aparte que imita la salida de
+  `hermes chat --format stream-json`, así el ejecutor no cambia: lo lee, lo
+  para y lo presupuesta igual. Vale para los proveedores con `api` y `url` en
+  `proveedores.yaml` (Anthropic, DeepSeek y OpenRouter). Una conversación
+  sigue con el motor con el que empezó. De fábrica manda Hermes.
+- **Sin SDK.** La guía de Anthropic recomienda su SDK para Python; aquí se usa
+  `urllib` porque la regla del proyecto es librería estándar y no añadir
+  dependencias sin preguntar. Si el usuario aprueba la dependencia, el motor de
+  Anthropic se puede pasar al SDK (reintentos y tipos hechos).
+- **Esfuerzo.** A Anthropic va como `output_config.effort` («none» de Weave es
+  `low`: en los Claude 5 el razonamiento no se apaga). A OpenRouter, como
+  `reasoning.effort`, solo low, medium y high. A DeepSeek no se le manda nada
+  porque no se comprobó cómo lo pide su API: el chat avisa de que no se aplica.
+- **Sin probar:** ninguna llamada a una API de verdad (los tests usan un
+  servidor de mentira en este equipo); que DeepSeek acepte el identificador de
+  `precios.yaml` tal cual y devuelva los tokens en la respuesta en directo; un
+  rechazo del modelo (`refusal`) solo se avisa, no se reintenta con otro modelo.
+- **Riesgos:** el coste de un chat directo se calcula con los tokens que dice
+  el proveedor; si no los devuelve, la llamada queda sin coste y el tope en
+  dólares no la ve. El historial de cada chat directo queda en claro en
+  `data/directo/` (como el de Hermes en su base). El motor no reintenta: un
+  corte de red es un error y se vuelve a escribir.

@@ -65,6 +65,7 @@ Después marca la casilla correspondiente en `PLAN.md`.
 | `bench/` | Banco de tareas propio para medir cambios |
 | `data/` | Base SQLite del registro. No se versiona |
 | `docs/investigacion.md` | Informe de investigación del 24 de noviembre de 2026 |
+| `docs/hermes-terminos.md` | Licencia de Hermes y términos de Nous Research frente a Weave; plan de independencia |
 
 Las carpetas que aún no existen se crean en la fase que las necesita.
 
@@ -104,5 +105,6 @@ Las carpetas que aún no existen se crean en la fase que las necesita.
 - Instalar en Windows: doble clic en `instalar\windows\instalar.cmd` (`instalar.ps1 -Simular` para ver qué haría). Deja gateway y cliente arrancando con Windows; los lanzadores van en `%USERPROFILE%\.weave`, no en AppData (la app MSIX desvía esas carpetas).
 - Paquete para pasárselo a otra persona (Windows y macOS): `python instalar/empaquetar.py` → `dist/Weave-AAAAMMDD.zip` (en Windows, `INSTALAR.cmd`; en macOS, `bash instalar-mac.sh`). Lleva el último commit de Weave y de los módulos; nunca `data/`, claves ni nada de Hermes, y sin `PLAN.md`, `docs/` ni `bugs/` salvo con `--con-notas`. Si un valor del `.env` aparece dentro, no se escribe.
 - Instalar en macOS: `bash instalar/macos/instalar.sh` (`--simular` para ver qué haría)
+- Motor directo (`weave/directo.py`; AJUSTES → «chat sin hermes», `motor_chat`): el chat de solo texto contra la API del proveedor, sin Hermes, para los proveedores con `api` y `url` en `proveedores.yaml`. Solo `urllib`. La clave va en la cabecera y nunca se imprime. CODE, orquestador, skills y horarios siguen siendo de Hermes: no los pases al motor directo sin sus tests. Sus tests no salen a internet (`tests/test_directo.py`).
 - Instaladores nativos (`instalar/instaladores.py`, flujo `Instaladores` de GitHub Actions): `.exe`, `.dmg`, `.deb` y paquete de Arch con el mismo paquete dentro; al publicar una release el flujo se los adjunta. Son instaladores, no binarios congelados: Weave sigue siendo un repo git por usuario que se actualiza solo. El flujo no usa secretos: no le añadas ninguno.
 - Pruebas con Hermes en `-z` (aprueba todo solo): siempre en un clon del repo, nunca en `E:\Weave`. Nunca con DeepSeek en un proyecto `.weave-sensible`.
