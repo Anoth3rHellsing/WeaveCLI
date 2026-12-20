@@ -27,6 +27,13 @@ def _repo(dir_):
 class TestRamas(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
+        # Sin la configuración global de git del equipo: si trae identidad (user.name/email),
+        # preparar_repo no tiene que poner la del repo y da un paso menos.
+        vacio = self.dir / "gitconfig-vacio"
+        vacio.write_text("", encoding="utf-8")
+        entorno = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": str(vacio), "GIT_CONFIG_NOSYSTEM": "1"})
+        entorno.start()
+        self.addCleanup(entorno.stop)
         self.repo = _repo(self.dir)
 
     def tearDown(self):
@@ -208,6 +215,52 @@ class TestRamas(unittest.TestCase):
         self.assertTrue(ramas.guardar(ruta, "vuelta"))
         seguidos = set(ramas.git("ls-files", cwd=ruta).stdout.split())
         self.assertEqual(seguidos, {"app.py", "bueno.py"})
+        ramas.descartar(self.repo, ruta, rama)
+
+    def test_codigo_con_nombre_parecido_a_un_secreto_no_se_pierde(self):
+        # «secret*» y «credentials*» a secas dejaban fuera de la rama, sin avisar, código como
+        # secretaria.py: se perdía al borrar la carpeta de la tarea.
+        ruta, rama, base = ramas.crear(self.repo, 21)
+        (ruta / "src").mkdir()
+        codigo = ["secretaria.py", "src/secretos.py", "src/credentials_form.tsx", "secret_santa.js"]
+        secretos = ["secret.json", "secrets.yaml", "src/credentials", "credentials.json", "secret_key.txt",
+                    "credentials-prod.json", "id_rsa", "id_rsa.pub", "id_ed25519_viejo", "sub.pem"]
+        for rel in codigo + secretos:
+            (ruta / rel).write_text("x", encoding="utf-8")
+        self.assertTrue(ramas.guardar(ruta, "vuelta"))
+        seguidos = set(ramas.git("ls-files", cwd=ruta).stdout.split())
+        for rel in codigo:
+            self.assertIn(rel, seguidos)
+        for rel in secretos:
+            self.assertNotIn(rel, seguidos)
+        ramas.descartar(self.repo, ruta, rama)
+
+    def test_archivos_ignorados_con_tildes_y_espacios_llegan_a_la_rama(self):
+        # sin core.quotepath=false git escribe «pel\303\255cula.html» y esa ruta no existe en disco
+        ruta, rama, base = ramas.crear(self.repo, 22)
+        (ruta / ".gitignore").write_text("dist/\n", encoding="utf-8")
+        (ruta / "dist").mkdir()
+        (ruta / "dist" / "película.html").write_text("<html>", encoding="utf-8")
+        (ruta / "dist" / "año 2026.pdf").write_bytes(b"%PDF")
+        self.assertEqual(sorted(r for r, _ in ramas.ignorados(ruta)), ["dist/año 2026.pdf", "dist/película.html"])
+        self.assertTrue(ramas.guardar(ruta, "build"))
+        self.assertIn(ramas.ultimo_cambiado(ruta, base), ("dist/película.html", "dist/año 2026.pdf", ".gitignore"))
+        seguidos = ramas.git("ls-files", cwd=ruta).stdout.splitlines()
+        self.assertIn("dist/película.html", seguidos)
+        self.assertIn("dist/año 2026.pdf", seguidos)
+        ramas.descartar(self.repo, ruta, rama)
+
+    def test_ignorados_no_recorre_las_caches(self):
+        ruta, rama, base = ramas.crear(self.repo, 23)
+        (ruta / ".gitignore").write_text("node_modules/\nsalida/\n", encoding="utf-8")
+        (ruta / "node_modules" / "paquete").mkdir(parents=True)
+        (ruta / "node_modules" / "paquete" / "index.js").write_text("x", encoding="utf-8")
+        (ruta / "salida").mkdir()
+        (ruta / "salida" / "app.bin").write_bytes(b"12")
+        with mock.patch.object(Path, "rglob", side_effect=lambda self_, patron: iter(sorted(self_.glob("**/" + patron))),
+                               autospec=True) as recorrido:
+            self.assertEqual(ramas.ignorados(ruta), [("salida/app.bin", 2)])
+        self.assertFalse(any("node_modules" in str(c.args[0]) for c in recorrido.call_args_list))
         ramas.descartar(self.repo, ruta, rama)
 
     def test_merge_aunque_no_haya_cambios_y_conservando_la_rama(self):

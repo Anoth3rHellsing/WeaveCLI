@@ -35,7 +35,8 @@ def git(*args, cwd, check=True, timeout=120):
     # GIT_OPTIONAL_LOCKS=0: las lecturas (status, diff) no toman index.lock. El panel las
     # lanza cada segundo; un candado suyo huérfano impediría guardar la rama. add y commit
     # siguen tomando el suyo, que es obligatorio.
-    r = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True, text=True,
+    # core.quotepath=false: sin él, git escribe «pel\303\255cula.html» y esas rutas no se encuentran en disco
+    r = subprocess.run(["git", "-c", "core.quotepath=false", *args], cwd=str(cwd), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=timeout,
                        env=dict(os.environ, GIT_OPTIONAL_LOCKS="0"))
     if check and r.returncode != 0:
@@ -450,6 +451,8 @@ _CACHES = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_m
 # Lo que NUNCA se mete a la fuerza: secretos (regla de AGENTS.md) y archivos enormes.
 _SECRETO = re.compile(r"(^|/)(\.env(\..*)?|.*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|"
                       r"credentials(\..*)?|secrets?(\..*)?)$", re.IGNORECASE)
+# con «secret…» o «credentials…» delante, estas extensiones son datos (claves, tokens), no código
+_DATOS_SECRETOS = ("json", "txt", "yml", "yaml", "ini", "cfg", "toml", "env", "csv", "xml", "properties")
 MAX_BYTES_FORZADO = 50 * 1024 * 1024
 # Intermedios de compilación: se regeneran solos y no son el entregable. El ejecutable
 # final (dist/App.exe, target/release/…) sí va a la rama; esto no. Caso real: la tarea 6
@@ -473,7 +476,12 @@ EXCLUSIONES_ADD = [f":(exclude,glob)**/{c}/**" for c in _CACHES] + [
     ":(exclude,glob)**/*.pyc", ":(exclude,glob)**/*.pyo",
     ":(exclude,glob)**/.env", ":(exclude,glob)**/.env.*", ":(exclude,glob)**/*.key", ":(exclude,glob)**/*.pem",
     ":(exclude,glob)**/*.p12", ":(exclude,glob)**/*.pfx", ":(exclude,glob)**/id_rsa*", ":(exclude,glob)**/id_ed25519*",
-    ":(exclude,glob)**/id_ecdsa*", ":(exclude,glob)**/credentials*", ":(exclude,glob)**/secret*"] + [
+    ":(exclude,glob)**/id_ecdsa*"] + [
+    # «secret*» y «credentials*» a secas dejaban fuera de la rama, sin avisar, código como
+    # secretaria.py o credentials_form.tsx (y se perdía al borrar la carpeta de la tarea). Se quedan
+    # fuera los nombres exactos de _SECRETO y, con cualquier cola, solo los archivos de datos.
+    f":(exclude,glob)**/{n}{cola}" for n in ("credentials", "secret", "secrets") for cola in ("", ".*")] + [
+    f":(exclude,glob)**/{n}*.{e}" for n in ("credentials", "secret") for e in _DATOS_SECRETOS] + [
     f":(exclude,glob)**/{d}/**" for d in _INTERMEDIOS_DIRS] + [
     f":(exclude,glob)**/*{e}" for e in _INTERMEDIOS_EXT] + [
     f":(exclude,glob)**/build/**/{n}" for n in ("*.toc", "*.pyz", "*.pkg", "base_library.zip", "xref-*.html",
@@ -491,6 +499,8 @@ def ignorados(ruta, limite=500):
         if not linea.startswith("!! "):
             continue
         rel = linea[3:].strip().strip('"')
+        if any(parte in _CACHES for parte in Path(rel).parts):
+            continue  # node_modules/, .venv/…: decenas de miles de archivos que se recorrían para descartarlos uno a uno
         p = ruta / rel
         candidatos = [p] if p.is_file() else (sorted(x for x in p.rglob("*") if x.is_file()) if p.is_dir() else [])
         for f in candidatos:
