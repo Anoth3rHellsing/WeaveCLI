@@ -168,6 +168,18 @@ def cmd_exito(con, dias):
     return 0
 
 
+def cmd_progreso(ruta_db=None, out=print):
+    """Progreso por proyecto, contado sobre tareas verificadas por tests (weave/progreso.py)."""
+    from weave import chat, progreso, tareas
+    con = tareas.conectar(ruta_db)
+    try:
+        chats = [p["id"] for p in tareas.proyectos(con) if chat.es_carpeta_de_chat(p["ruta"])]
+        out(progreso.tabla(progreso.de_proyectos(con, chats)))
+    finally:
+        con.close()
+    return 0
+
+
 def cmd_horarios(aplicar=False, ruta=None, hermes=None, hermes_home=None, correr=None, out=print):
     """Valida Instructions/horarios.yaml y enseña los `hermes cron` que haría; con `aplicar`, los ejecuta."""
     from weave import ejecutor, horarios
@@ -466,6 +478,7 @@ def main(argv=None):
                    help="deja fuera un proyecto (repetible), p. ej. weave-pruebas")
     ex = sub.add_parser("exito", help="tasa de éxito (tests en verde) por clase, modelo y esfuerzo")
     ex.add_argument("--dias", type=int, default=0, help="solo los últimos N días (por defecto, todo)")
+    sub.add_parser("progreso", help="por proyecto: tareas verificadas por tests (lo único que cuenta como hecho)")
     ho = sub.add_parser("horarios", help="Instructions/horarios.yaml → jobs de cron de Hermes (sin --aplicar, solo lo enseña)")
     ho.add_argument("--aplicar", action="store_true", help="ejecuta los `hermes cron` que hagan falta")
     bn = sub.add_parser("banco", help="banco de pruebas (bench/): lista | correr | informe [ARCHIVO] | importar TAREA")
@@ -537,6 +550,8 @@ def main(argv=None):
             return cmd_cuadre(con, a.dias)
         if a.cmd == "sombra":
             return cmd_sombra(con, a.dias, a.excluir)
+        if a.cmd == "progreso":
+            return cmd_progreso()
         if a.cmd == "exito":
             return cmd_exito(con, a.dias)
         if a.cmd == "reclasificar":

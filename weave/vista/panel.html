@@ -284,6 +284,7 @@ select option{background:#120c1e}
 .ajs .fila3{display:grid;grid-template-columns:16ch minmax(0,1fr) 12ch;gap:6px 1ch;align-items:center;margin:8px 0}
 .ajs .fila3>span{color:var(--dim)}.ajs select,.ajs input[type=text],.ajs input[type=search],.ajs input[type=number]{max-width:100%}
 .ajs .lin input[type=number]{width:10ch}
+.prog{white-space:pre-wrap}.tpaso{margin:8px 0;padding-left:1.5ch;border-left:1px solid var(--dim)}.tpaso.act{border-left:2px solid var(--acc)}.tpaso button{margin-top:4px}
 .tabl{display:grid;grid-template-columns:repeat(auto-fit,minmax(22ch,1fr));gap:12px;align-items:start}.tcol h2{margin-top:0}.tarj{border:1px solid var(--dim);padding:4px 8px;margin:6px 0;overflow-wrap:anywhere}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
 .ajs .lm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1ch;align-items:center;padding:1px 0;border-bottom:1px dashed color-mix(in srgb,var(--dim) 22%,transparent)}
 .ajs .lm button{margin:0;padding:0 1ch;min-height:24px}.ajs .lm .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -782,7 +783,7 @@ function renderPend(){
  const P=S.tareas.filter(viva);
  const n=P.filter(t=>!(t.trabajando||abierta(t.estado))).length,w=P.length-n;
  const head=P.length?`<div class="dbf"><span class="a">debrief</span> <span class="dim">::</span> ${n} ${n===1?'tarea espera':'tareas esperan'} por ti${w?`, ${w} trabajando`:''}. última actividad ${ago(P.map(t=>t.actualizada).sort().pop())}.</div>`
-  :`<div class="dbf dim">${S.proyectos.length?'nada pendiente. elige proyecto arriba y describe una tarea abajo.':'primero da de alta un proyecto: pulsa [p] o escribe /proyectos.'}</div>`;
+  :`<div class="dbf dim">${S.proyectos.length?'nada pendiente. elige proyecto arriba y describe una tarea abajo.':'primero da de alta un proyecto: pulsa [p] o escribe /proyectos. ¿primera vez? escribe /tutorial y te guío paso a paso, con el coste a la vista.'}</div>`;
  $('pd').innerHTML=head+P.map(t=>`<button data-id="${t.id}"><span>${mark(t)}</span><span class="w">${esc(t.titulo)} <span class="dim">${esc(t.proyecto)}</span></span><span class="x dim">${esc(debrief(t))}</span></button>`).join('');
  frame($('pd').closest('.pnl'));
 }
@@ -929,7 +930,8 @@ function renderTr(){
 
 /* ---------- otras vistas: proyectos y gasto ---------- */
 async function vistaProyectos(){
- S.proyectos=await api('GET','/api/proyectos');retitle($('otp'),'PROYECTOS');
+ const[pp,pg]=await Promise.all([api('GET','/api/proyectos'),api('GET','/api/progreso').catch(()=>null)]);
+ S.proyectos=pp;retitle($('otp'),'PROYECTOS');const prog=Object.fromEntries(((pg&&pg.proyectos)||[]).map(f=>[f.proyecto_id,f]));
  $('ot').innerHTML=`<div class="dim">elige cualquier carpeta: si hace falta, weave la crea, hace git init, pone tu identidad de git, un .gitignore básico, el commit inicial y detecta el comando de tests. cada tarea trabaja en su rama, en .weave-ramas junto al repo.</div>
  <h2>&gt; añadir</h2><div class="campo"><label for="p-ruta">carpeta del proyecto</label><input id="p-ruta" placeholder="E:\\mis-proyectos\\app (o usa el explorador)"></div>
  <div><button id="p-expl">[e] explorar carpetas</button><label><input type="checkbox" id="p-crear" checked> crearla si no existe</label></div>
@@ -938,10 +940,12 @@ async function vistaProyectos(){
  <div class="campo"><label for="p-tests">comando de tests (vacío = detectarlo)</label><input id="p-tests" placeholder="se detecta solo: unittest, pytest, npm test, cargo test…"></div><button id="p-alta">[enter] añadir proyecto</button>
  <h2>&gt; dados de alta</h2>${S.proyectos.map(p=>`<div class="pr"><b>${esc(p.nombre)}</b> <span class="dim">${p.existe?'rama actual '+esc(p.rama_actual||'?'):'NO SE ENCUENTRA LA CARPETA'}</span>
   <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
+  ${prog[p.id]?`<div class="prog" title="solo cuentan las tareas que terminaron con los tests en verde">progreso ${esc(barraProgreso(prog[p.id]))} <span class="dim">${esc(prog[p.id].texto)}</span></div>`:''}
   <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
   <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: solo claude (anthropic), nunca otro proveedor</label><br>
   ${p.con_remoto?`<div class="dim">${p.github?'github: '+esc(p.github):'con remoto (origin)'}${p.remoto?(p.remoto.delante||p.remoto.detras?` · <span class="aviso">${p.remoto.delante?p.remoto.delante+' sin subir':''}${p.remoto.delante&&p.remoto.detras?' · ':''}${p.remoto.detras?p.remoto.detras+' sin traer':''}</span>`:' · al día con lo último que se trajo'):' · esta rama aún no está en github'}</div>`:''}
-  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía.</div>'}`;
+  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía. ¿primera vez? <button data-vista="tutorial">[ tutorial: tu primer proyecto ]</button></div>'}`;
+ $$('#ot [data-vista]').forEach(b=>b.onclick=()=>otraVista(b.dataset.vista));
  $$('[data-traer]').forEach(b=>b.onclick=async()=>{b.disabled=true;toast('trayendo de github…',120000);
   try{const r=await api('POST',`/api/proyectos/${b.dataset.traer}/traer`,{});toast('traído: '+r.nota,6000)}catch(x){toast('⚠ '+x.message,12000)}vistaProyectos()});
  $$('[data-subir]').forEach(b=>b.onclick=async()=>{
@@ -1041,6 +1045,43 @@ async function vistaTablero(){
  $('tbc').onclick=crear;$('tbn').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();crear()}};
 }
 
+/* progreso: solo cuentan las tareas terminadas con los tests en verde. tutorial: los pasos y, siempre, lo que cuesta */
+/*progreso:ini*/
+function barraProgreso(f,ancho=20){
+ if(!f||!f.total)return '['+'░'.repeat(ancho)+'] sin tareas';
+ const n=Math.round(ancho*f.verificadas/f.total);
+ return '['+'█'.repeat(n)+'░'.repeat(ancho-n)+'] '+f.porcentaje+'%';
+}
+function costeTutorial(d){
+ const e=d.eleccion||{},l=[];
+ l.push(`modelo ${d.tarea?'de tu tarea':'que elegiría weave para el encargo sugerido'}: ${e.modelo||'?'} · ${e.esfuerzo||'?'}${e.clase?' (clase '+e.clase+')':''}`);
+ l.push(d.precio?`precio (precios.yaml), por millón de tokens: ${usd(d.precio.entrada)} entrada · ${usd(d.precio.salida)} salida · ${usd(d.precio.cache_lect)} lectura de caché`:'ese modelo no está en precios.yaml: no invento su precio (mira /catalogo o ajustes)');
+ if(d.prefijo)l.push(`cada llamada paga un prefijo fijo de unos ${d.prefijo.tokens[0].toLocaleString('es')}–${d.prefijo.tokens[1].toLocaleString('es')} tokens (herramientas e instrucciones): entre ${usd(d.prefijo.bajo)} y ${usd(d.prefijo.alto)} a precio de entrada, y unos ${usd(d.prefijo.en_cache)} cuando ya está en caché`);
+ l.push(d.rango?`tus tareas parecidas han costado entre ${usd(d.rango.bajo)} y ${usd(d.rango.alto)} (típico ${usd(d.rango.tipico)})`:'todavía no hay historial tuyo para estimar cuánto costará una tarea así');
+ l.push(d.coste?(d.coste.llamadas?`la tarea del tutorial lleva ${usd(d.coste.coste_usd)} en ${d.coste.llamadas} llamada(s)${d.coste.sin_precio?' ('+d.coste.sin_precio+' sin precio conocido: cuentan cero)':''}`:'la tarea del tutorial aún no tiene gasto anotado'):'aún no has gastado nada: dar de alta un proyecto no llama a ningún modelo');
+ return l;
+}
+function pasoTutorial(p,i,actual){
+ const marca=p.hecho?'[✓]':p.id===actual?'[→]':'[ ]';
+ return `<div class="tpaso${p.id===actual?' act':''}${p.hecho?' hecho':''}"><b>${marca} ${i+1}. ${esc(p.titulo)}</b><div class="${p.id===actual?'':'dim'}">${esc(p.texto)}</div>${p.id===actual&&p.accion?`<button data-paso="${esc(p.id)}">[ ${esc(p.accion.etiqueta)} ]</button>`:''}</div>`;
+}
+/*progreso:fin*/
+async function vistaTutorial(){
+ retitle($('otp'),'TUTORIAL :: tu primer proyecto');
+ const d=await api('GET','/api/tutorial');
+ $('ot').innerHTML=`<div class="dim">seis pasos para crear un proyecto, pedir una tarea, ver sus tests y saber lo que costó. lo que cuesta dinero se dice antes de gastarlo; todos los importes son estimaciones.</div>
+ <h2>&gt; lo que cuesta <span class="dim">· estimación</span></h2>${costeTutorial(d).map(x=>`<div>· ${esc(x)}</div>`).join('')}
+ <h2>&gt; pasos${d.terminado?' <span class="dim">· completado</span>':''}</h2>${d.pasos.map((p,i)=>pasoTutorial(p,i,d.actual)).join('')}
+ ${d.actual==='encargo'?`<div class="pr"><div class="dim">encargo sugerido (puedes cambiarlo antes de enviarlo):</div><div style="white-space:pre-wrap">${esc(d.encargo)}</div></div>`:''}
+ <div class="dim" style="margin-top:8px">esta página se actualiza sola al volver a ella: /tutorial.</div>`;
+ $$('#ot [data-paso]').forEach(b=>b.onclick=()=>{
+  const a=(d.pasos.find(x=>x.id===b.dataset.paso)||{}).accion||{};
+  if(a.tipo==='vista')return otraVista(a.destino);
+  if(a.tipo==='tarea'&&d.tarea)return abrir(d.tarea.id);
+  if(a.tipo==='encargo'){nueva('code');if(d.proyecto)$('proy').value=String(d.proyecto.id);$('q').value=a.texto;$('q').focus();toast('revisa el encargo y pulsa enter: weave te dirá qué modelo usa',7000)}
+ });
+}
+
 /* ---------- modal ---------- */
 let modalRes=null;
 function modal(titulo,html,botones){
@@ -1131,6 +1172,7 @@ function seguirHash(){
  else if(h==='#/ajustes'){if(S.vista!=='ajustes')otraVista('ajustes')}
  else if(h==='#/cola'){if(S.vista!=='cola')otraVista('cola')}
  else if(h==='#/tablero'){if(S.vista!=='tablero')otraVista('tablero')}
+ else if(h==='#/tutorial'){if(S.vista!=='tutorial')otraVista('tutorial')}
  else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
  else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
@@ -1171,7 +1213,7 @@ function renderProy(){
  if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
 }
 $('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
-async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():v==='cola'?await vistaCola():v==='tablero'?await vistaTablero():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():v==='cola'?await vistaCola():v==='tablero'?await vistaTablero():v==='tutorial'?await vistaTutorial():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 /* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
@@ -2429,7 +2471,7 @@ async function reiniciarWeave(){
 }
 
 /* ---------- prompt ---------- */
-const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/presupuesto':v=>cmdPresupuesto(v),'/cola':v=>cmdCola(v),'/tablero':()=>otraVista('tablero'),'/kanban':()=>otraVista('tablero'),'/tope':v=>cmdPresupuesto(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/presupuesto':v=>cmdPresupuesto(v),'/cola':v=>cmdCola(v),'/tablero':()=>otraVista('tablero'),'/tutorial':()=>otraVista('tutorial'),'/progreso':()=>otraVista('proyectos'),'/kanban':()=>otraVista('tablero'),'/tope':v=>cmdPresupuesto(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
 /* "/modelo" abre el selector; "/modelo auto" vuelve al automático; "/modelo opus high" o
    "/modelo openrouter:casa/modelo:free" lo fijan para lo siguiente que se pida */
 function cmdModelo(v){
