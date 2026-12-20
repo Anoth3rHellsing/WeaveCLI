@@ -168,6 +168,31 @@ def cmd_exito(con, dias):
     return 0
 
 
+def cmd_horarios(aplicar=False, ruta=None, hermes=None, hermes_home=None, correr=None, out=print):
+    """Valida Instructions/horarios.yaml y enseña los `hermes cron` que haría; con `aplicar`, los ejecuta."""
+    from weave import ejecutor, horarios
+    try:
+        jobs = horarios.leer(ruta or horarios.RUTA)
+    except horarios.ErrorHorarios as e:
+        out(f"horarios.yaml no vale: {e}")
+        return 2
+    cmds = horarios.comandos(jobs, horarios.existentes(hermes_home), hermes or ejecutor.HERMES)
+    out(horarios.texto_plan(jobs, cmds))
+    if not cmds:
+        return 0
+    if not aplicar:
+        out("\nNo he cambiado nada. Para aplicarlo en Hermes: python -m weave horarios --aplicar")
+        return 0
+    hechos = horarios.aplicar(cmds, **({"correr": correr} if correr else {}))
+    for c, codigo, salida in hechos:
+        out(f"{'hecho' if codigo == 0 else 'FALLÓ'}: {' '.join(c[c.index('cron'):][:3])}" + (f"\n  {salida}" if codigo else ""))
+    if len(hechos) < len(cmds) or hechos[-1][1] != 0:
+        out("Me he parado en el primer fallo: lo que venía detrás no se ha tocado.")
+        return 1
+    out("Los jobs los corre el gateway de Hermes: tiene que estar arrancado (`hermes gateway start`).")
+    return 0
+
+
 def cmd_reclasificar(con, proyecto, clase):
     from weave import enrutado as _enrutado
     e, d = _enrutado.leer(), _precios.leer()
@@ -392,6 +417,8 @@ def main(argv=None):
                    help="deja fuera un proyecto (repetible), p. ej. weave-pruebas")
     ex = sub.add_parser("exito", help="tasa de éxito (tests en verde) por clase, modelo y esfuerzo")
     ex.add_argument("--dias", type=int, default=0, help="solo los últimos N días (por defecto, todo)")
+    ho = sub.add_parser("horarios", help="Instructions/horarios.yaml → jobs de cron de Hermes (sin --aplicar, solo lo enseña)")
+    ho.add_argument("--aplicar", action="store_true", help="ejecuta los `hermes cron` que hagan falta")
     rc = sub.add_parser("reclasificar", help="corrige a mano la clase de un proyecto y recalcula su sombra")
     rc.add_argument("proyecto")
     rc.add_argument("clase")
@@ -437,6 +464,8 @@ def main(argv=None):
         return cmd_actualizar(a.puerto)
     if a.cmd == "catalogo":
         return cmd_catalogo(a.refrescar, a.gratis, a.proveedor, a.buscar)
+    if a.cmd == "horarios":
+        return cmd_horarios(a.aplicar)
     aviso = aviso_precios(_precios.leer())
     if aviso:
         print(aviso + "\n")
