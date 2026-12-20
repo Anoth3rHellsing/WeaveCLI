@@ -38,13 +38,14 @@ class TestMarca(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no está marcado como sensible"):
             autorizacion.autorizar(self.con, self.app, "deepseek")
 
-    def test_la_marca_sola_sigue_siendo_solo_anthropic(self):
+    def test_la_marca_sola_sigue_siendo_solo_los_permitidos(self):
         self.marcar()
         m = autorizacion.marca(self.con, self.app)
         self.assertTrue(m)
         self.assertEqual(m.autorizados, frozenset())
-        self.assertTrue(proveedores.permitido("anthropic", m))
-        for p in ("deepseek", "openrouter", "gemini"):
+        for p in ("anthropic", "gemini"):   # Gemini (API con clave), por decisión del usuario del 20-12-2026
+            self.assertTrue(proveedores.permitido(p, m), p)
+        for p in ("deepseek", "openrouter", "vertex", "google-ai-ultra"):
             self.assertFalse(proveedores.permitido(p, m), p)
         with self.assertRaisesRegex(ValueError, "autorízalo a mano en \\[p\\] proyectos"):
             proveedores.exigir("deepseek", m)
@@ -267,7 +268,7 @@ class TestCliente(unittest.TestCase):
         bloque = t[t.index("/*autorizacion:ini*/"):t.index("/*autorizacion:fin*/")]
         codigo = ("const esc=x=>String(x).replace(/</g,'&lt;');\n"
                   "const PROV={anthropic:{nombre:'Anthropic (Claude)',sensible_ok:true},zai:{nombre:'Alfa'},openrouter:{nombre:'OpenRouter'},"
-                  "deepseek:{nombre:'DeepSeek'},gemini:{nombre:'Beta'}};\n"
+                  "deepseek:{nombre:'DeepSeek'},gemini:{nombre:'Beta'},kimi:{nombre:'Kimi',sensible_ok:true}};\n"
                   "const sensibleOk=p=>PROV[p]?!!PROV[p].sensible_ok:p==='anthropic';\n" + bloque +
                   "\nconst p={id:7,nombre:'mi <app>',sensible:true,autorizados:[{proveedor:'deepseek',nombre:'DeepSeek',desde_utc:'2026-12-20T11:00:00.000+00:00',llamadas:3}]};"
                   "const limpio={id:8,nombre:'otro',sensible:true,autorizados:[]};"
@@ -285,8 +286,8 @@ class TestCliente(unittest.TestCase):
         self.assertEqual((no, vacia, con, nulo), (False, [], ["deepseek"], False))
         self.assertEqual((v1, v2, v3, v4, v5, v6), (True, False, False, True, True, False))
         self.assertEqual(t0, "")
-        self.assertEqual(t1, "proyecto sensible: solo claude (anthropic).")
-        self.assertEqual(t2, "proyecto sensible: solo claude (anthropic) y lo que autorizaste a mano (deepseek, openrouter).")
+        self.assertEqual(t1, "proyecto sensible: solo anthropic (claude) o kimi.")   # los nombres salen de la lista del servidor
+        self.assertEqual(t2, "proyecto sensible: solo anthropic (claude) o kimi y lo que autorizaste a mano (deepseek, openrouter).")
         self.assertEqual(cand, ["deepseek", "openrouter", "zai", "gemini"])          # los dos de siempre primero; el resto, por nombre
         self.assertEqual(cand_p, ["openrouter", "zai", "gemini"])                    # lo ya autorizado no se vuelve a ofrecer
         self.assertIn("«mi &lt;app>», un proyecto sensible, salga de anthropic", cuerpo)

@@ -551,8 +551,8 @@ class Manejador(BaseHTTPRequestHandler):
         if datos.get("sensible"):
             if not marca.exists():   # marcarlo empieza de cero: lo autorizado en otra época no vuelve solo
                 _autorizacion.revocar(con, p["ruta"])
-            marca.write_text("Proyecto sensible: Weave solo lo envía a Claude por Anthropic, salvo a los proveedores "
-                             "que su dueño autorice a mano en el cliente.\n", encoding="utf-8")
+            marca.write_text(f"Proyecto sensible: Weave solo lo envía a {_proveedores.nombres_sensibles()}, salvo a "
+                             "los proveedores que su dueño autorice a mano en el cliente.\n", encoding="utf-8")
         elif marca.exists():
             marca.unlink()
             _autorizacion.revocar(con, p["ruta"])

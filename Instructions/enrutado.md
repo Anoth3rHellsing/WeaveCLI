@@ -87,7 +87,7 @@ reparte en pasos entre las clases de la tabla y los miembros que el usuario
 haya añadido al equipo. Al acabar los pasos, ese mismo modelo revisa si lo
 hecho cumple el encargo y puede repartir hasta tres correcciones.
 
-Un proyecto sensible solo sale a Anthropic, lo elija quien lo elija: la
+Un proyecto sensible solo sale a Anthropic o a Gemini (API con clave), lo elija quien lo elija: la
 tabla, el modelo fijo, la elección a mano, el director, cada paso del
 orquestador y la escalada por tests pasan por la misma comprobación.
 

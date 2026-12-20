@@ -146,7 +146,7 @@ class TestCliente(unittest.TestCase):
              "claude": {"proveedor": "anthropic", "modelo": "claude-sonnet-5-5", "esfuerzo": "medium"}, "sensible": False,
              "gratis": [{"proveedor": "openrouter", "modelo": "casa/<m>:free", "nombre": "Casa M", "contexto": 128000, "herramientas": True},
                         {"proveedor": "openrouter", "modelo": "casa/n:free", "nombre": "Casa N", "contexto": 1000000, "herramientas": None}]}
-        codigo = ("const esc=x=>String(x).replace(/</g,'&lt;');\n" + bloque + "\nconst a=" + json.dumps(a) + ";console.log(JSON.stringify(["
+        codigo = ("const esc=x=>String(x).replace(/</g,'&lt;');\nconst nombresSensibles=()=>'anthropic (claude) o beta';\n" + bloque + "\nconst a=" + json.dumps(a) + ";console.log(JSON.stringify(["
                   "cuerpoPico(a,false),cuerpoPico({...a,gratis:[],sensible:true},true),cuerpoPico({...a,gratis:[]},false),"
                   "cuerpoPico({...a,miembros:['mecanica']},false),"
                   "botonesPico(a,false),botonesPico({...a,gratis:[]},true),"
@@ -167,7 +167,7 @@ class TestCliente(unittest.TestCase):
         self.assertIn("dejarla en la cola", cuerpo)
         self.assertNotIn("orquestador", cuerpo)
         self.assertIn("miembros del equipo: mecanica", orquestada)
-        self.assertIn("solo puede usar claude (anthropic), no openrouter", sensible)
+        self.assertIn("solo puede usar anthropic (claude) o beta, no openrouter", sensible)
         self.assertNotIn("dejarla en la cola", sensible)                      # un chat no se encola
         self.assertIn("no hay gratuitos de openrouter en el catálogo", sin_cat)
         self.assertEqual([b[0] for b in botones], ["enter", "o", "q", "d", "esc"])    # claude primero: es el de por defecto

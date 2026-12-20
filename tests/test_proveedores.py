@@ -41,10 +41,9 @@ class TestProveedores(unittest.TestCase):
 
     def test_lo_sensible_es_una_lista_de_permitidos(self):
         # no «todo menos DeepSeek»: cualquier proveedor nuevo queda fuera sin tocar nada
-        self.assertTrue(proveedores.permitido("anthropic", True))
+        self.assertEqual(proveedores.SENSIBLES, ("anthropic", "gemini"))   # cambiarla es decisión del usuario
         for pid in proveedores.leer():
-            if pid != "anthropic":
-                self.assertFalse(proveedores.permitido(pid, True), pid)
+            self.assertEqual(proveedores.permitido(pid, True), pid in ("anthropic", "gemini"), pid)
             self.assertTrue(proveedores.permitido(pid, False))
         self.assertFalse(proveedores.permitido("custom:local", True))
         with self.assertRaises(ValueError) as e:

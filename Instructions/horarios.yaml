@@ -11,7 +11,7 @@
 #     esfuerzo: none           none, low, medium, high o max (obligatorio: nada de razonar por defecto)
 #     cron: 0 13 * * 1-5       cinco campos (minuto hora día mes día-de-semana), o «every 2h»
 #     prompt: Qué tiene que hacer, en una línea.
-#     carpeta: E:\mi-proyecto  opcional: dónde trabaja. Si es un proyecto sensible, solo Anthropic.
+#     carpeta: E:\mi-proyecto  opcional: dónde trabaja. Si es un proyecto sensible, solo Anthropic o Gemini.
 #     zona: Europe/Madrid      opcional: la zona de este job (si no, la de abajo)
 #
 # En Hermes los jobs se llaman `weave-<nombre>`. Los `weave-*` que ya no estén

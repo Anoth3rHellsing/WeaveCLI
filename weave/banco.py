@@ -231,7 +231,7 @@ def correr_una(tarea, brazo, n=1, hermes=None, ruta_db=None, trabajo=None, tiemp
                espera_registro=5.0, conservar=False):
     """Una ejecución: copia de trabajo nueva, Hermes, tests de verificación y medidas. Devuelve la fila."""
     from weave import ejecutor as _ejecutor
-    _proveedores.exigir(brazo["proveedor"], tarea["sensible"])   # lo sensible, solo por Anthropic
+    _proveedores.exigir(brazo["proveedor"], tarea["sensible"])   # lo sensible, solo a los permitidos
     if brazo["falta"]:
         raise ErrorBanco(f"brazo «{brazo['nombre']}»: {brazo['falta']}")
     fila = {"tarea": tarea["id"], "clase": tarea["clase"], "brazo": brazo["nombre"], "n": n,
@@ -301,7 +301,7 @@ def plan(lista_tareas, lista_brazos, veces=1, semilla=None):
             if b["falta"]:
                 saltadas.append((t["id"], b["nombre"], b["falta"]))
             elif not _proveedores.permitido(b["proveedor"], t["sensible"]):
-                saltadas.append((t["id"], b["nombre"], "tarea sensible: solo sale a Claude por Anthropic"))
+                saltadas.append((t["id"], b["nombre"], f"tarea sensible: solo sale a {_proveedores.nombres_sensibles()}"))
             else:
                 hacer += [(t, b, n) for n in range(1, veces + 1)]
     random.Random(semilla).shuffle(hacer)

@@ -814,3 +814,18 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
   la nueva es «Interactions»). El tope de salida del motor directo (16 000 tokens) incluye el
   razonamiento en Gemini y en Claude: una respuesta larga con esfuerzo alto puede cortarse.
   DeepSeek por el motor directo sigue sin recibir el esfuerzo (ya se avisa en pantalla).
+
+### 20-12-2026, Gemini entre los permitidos para proyectos sensibles (decisión del usuario)
+
+- `registro.PROVEEDORES_SENSIBLES` pasa a `("anthropic", "gemini")`: un proyecto
+  `.weave-sensible` puede usar Gemini por la API de Google con clave sin autorizarlo a mano.
+  Solo ese proveedor: Vertex, Google AI Ultra y los Gemini que sirve OpenRouter siguen fuera.
+- Los mensajes ya no dicen «solo Claude»: salen de la lista (`proveedores.nombres_sensibles`,
+  `nombresSensibles` en el cliente). El enrutado automático no cambia: la tabla no tiene
+  modelos de Gemini, así que solo llega a él quien lo elige a mano o lo pone en el equipo.
+- **Riesgo que queda a cargo del usuario:** con la cuota gratuita de la API de Gemini, Google
+  usa lo que recibe para mejorar sus productos y puede leerlo una persona; sus términos piden
+  no mandar ahí nada sensible (https://aistudio.google.com/docs/terms, leídos el 20-12-2026).
+  Con facturación activa en el proyecto de Google Cloud, no lo usa. Weave no sabe qué cuota
+  tiene la clave. Para volver atrás: quitar `"gemini"` de esa tupla.
+

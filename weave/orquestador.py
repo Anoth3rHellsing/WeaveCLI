@@ -54,7 +54,7 @@ class ErrorPlan(ValueError):
 
 def equipo(sensible=False, extra=(), enrutado=None, datos_precios=None):
     """[{clave, proveedor, modelo, esfuerzo, para}]: quién puede recibir un paso. En un proyecto
-    sensible solo quedan los de Anthropic."""
+    sensible solo quedan los de los proveedores permitidos."""
     enrutado = enrutado or _enrutado.leer()
     datos_precios = datos_precios or _precios.leer()
     out, vistas = [], set()

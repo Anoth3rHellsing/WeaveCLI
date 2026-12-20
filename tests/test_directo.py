@@ -367,14 +367,14 @@ class TestVuelta(Base):
         self.assertFalse(any("no se aplica" in (t or "") for _, t, _ in ev))
 
     def test_una_vuelta_con_gemini_multiturno_y_sensible(self):
-        # Proyecto sensible: Gemini bloqueado salvo autorización manual
-        codigo, lineas, _ = self.vuelta("hola", proveedor="gemini", modelo="gemini-4-hydrogen", sensible=True)
+        # Proyecto sensible: Gemini (API con clave) está entre los permitidos desde el 20-12-2026 y
+        # no necesita autorización a mano; un proveedor que no lo está sigue sin salir
+        codigo, lineas, _ = self.vuelta("hola", proveedor="openrouter", modelo="casa/modelo:free", sensible=True)
         self.assertEqual(codigo, 1)
         self.assertIn("sensible", "\n".join(lineas))
         self.assertEqual(Proveedor.recibidas, [])
-        # Con autorización manual o proyecto normal, conversa y guarda thought_signature
         codigo, lineas, ev = self.vuelta("hola", proveedor="gemini", modelo="gemini-4-hydrogen",
-                                         reasoning="high", sensible=True, autorizado=["gemini"])
+                                         reasoning="high", sensible=True)
         self.assertEqual(codigo, 0, lineas)
         sesion = ev[0][1]
         self.assertEqual("".join(t for tipo, t, _ in ev if tipo == "texto"), "hola, van 1 mensajes")
@@ -382,7 +382,7 @@ class TestVuelta(Base):
         self.assertEqual(guardados[1]["thought_signature"], "sig-1")
         # Segunda vuelta: reenvía la conversación con thoughtSignature en el turno del modelo
         codigo, lineas, ev = self.vuelta("¿y ahora?", proveedor="gemini", modelo="gemini-4-hydrogen",
-                                         reasoning="high", resume=sesion, sensible=True, autorizado=["gemini"])
+                                         reasoning="high", resume=sesion, sensible=True)
         self.assertEqual(codigo, 0, lineas)
         self.assertEqual("".join(t for tipo, t, _ in ev if tipo == "texto"), "hola, van 3 mensajes")
         enviados = Proveedor.recibidas[-1]["cuerpo"]["contents"]

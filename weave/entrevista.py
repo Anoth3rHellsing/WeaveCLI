@@ -120,7 +120,7 @@ def modelo_para(sensible):
         modelo, esfuerzo = BARATO_SENSIBLE
         proveedor = _enrutado._proveedor(_precios.leer(), modelo)
     if not _proveedores.permitido(proveedor, sensible):
-        raise ErrorEntrevista("Proyecto sensible: la entrevista solo puede ir a Claude por Anthropic.")
+        raise ErrorEntrevista(f"Proyecto sensible: la entrevista solo puede ir a {_proveedores.nombres_sensibles()}.")
     return proveedor, modelo, esfuerzo
 
 

@@ -296,7 +296,11 @@ def anotar_escalada(con, sesion_nueva, sesion_anterior):
                            (f[0], sesion_nueva)).rowcount
 
 
-PROVEEDORES_SENSIBLES = ("anthropic",)  # los únicos permitidos para proyectos .weave-sensible
+# Los únicos permitidos para proyectos .weave-sensible sin autorización a mano. Gemini (la API con
+# clave, no OpenRouter ni Vertex) entró por decisión del usuario el 20-12-2026. Ojo: con la cuota
+# gratuita de la API de Gemini, Google usa lo que recibe para mejorar sus productos
+# (https://aistudio.google.com/docs/terms); con facturación activa, no.
+PROVEEDORES_SENSIBLES = ("anthropic", "gemini")
 
 
 def fugas_sensibles(con, desde_utc, hasta_utc=None):

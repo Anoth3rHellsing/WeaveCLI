@@ -532,12 +532,14 @@ function ponerProveedores(lista){_colores.clear();for(const p of lista||[])PROV[
 /* en un proyecto sensible solo valen los proveedores que el servidor marca; sin lista todavía, solo anthropic */
 const sensibleOk=p=>PROV[p]?PROV[p].sensible_ok:p==='anthropic';
 /*autorizacion:ini*/
-/* un proyecto sensible solo sale a claude (anthropic) y a los proveedores que su dueño autorizó a mano.
+/* un proyecto sensible solo sale a los proveedores que el servidor marca (sensible_ok) y a los que su dueño autorizó a mano.
    la «marca» que se pasa a los selectores: false (no es sensible) o la lista de proveedores autorizados */
 const idsAutorizados=p=>((p&&p.autorizados)||[]).map(a=>typeof a==='string'?a:a.proveedor);
 const marcaSensible=p=>p&&p.sensible?idsAutorizados(p):false;
+/* los que valen sin autorizar, con el nombre de proveedores.yaml: «anthropic (claude) o google gemini (clave de api)» */
+const nombresSensibles=()=>{const n=Object.keys(PROV).filter(p=>PROV[p].sensible_ok).map(p=>String(PROV[p].nombre||p).toLowerCase());return n.length>1?n.slice(0,-1).join(', ')+' o '+n[n.length-1]:n[0]||'anthropic (claude)'};
 const valeSensible=(prov,s)=>!s||sensibleOk(prov)||(Array.isArray(s)&&s.includes(prov));
-const textoSensible=s=>!s?'':'proyecto sensible: solo claude (anthropic)'+(Array.isArray(s)&&s.length?' y lo que autorizaste a mano ('+s.join(', ')+')':'')+'.';
+const textoSensible=s=>!s?'':'proyecto sensible: solo '+nombresSensibles()+(Array.isArray(s)&&s.length?' y lo que autorizaste a mano ('+s.join(', ')+')':'')+'.';
 /* a quién se puede autorizar: lo que aún no vale para ese proyecto; deepseek y openrouter, primero */
 function candidatosAutorizar(p){
  const ya=idsAutorizados(p),orden=['deepseek','openrouter'];
@@ -1021,7 +1023,7 @@ async function vistaProyectos(){
   <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
   ${prog[p.id]?`<div class="prog" title="solo cuentan las tareas que terminaron con los tests en verde">progreso ${esc(barraProgreso(prog[p.id]))} <span class="dim">${esc(prog[p.id].texto)}</span></div>`:''}
   <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
-  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: solo claude (anthropic), salvo lo que autorices a mano</label><br>
+  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: solo ${esc(nombresSensibles())}, salvo lo que autorices a mano</label><br>
   ${filaAutorizados(p)}
   ${p.con_remoto?`<div class="dim">${p.github?'github: '+esc(p.github):'con remoto (origin)'}${p.remoto?(p.remoto.delante||p.remoto.detras?` · <span class="aviso">${p.remoto.delante?p.remoto.delante+' sin subir':''}${p.remoto.delante&&p.remoto.detras?' · ':''}${p.remoto.detras?p.remoto.detras+' sin traer':''}</span>`:' · al día con lo último que se trajo'):' · esta rama aún no está en github'}</div>`:''}
   <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía. ¿primera vez? <button data-vista="tutorial">[ tutorial: tu primer proyecto ]</button></div>'}`;
@@ -1173,7 +1175,7 @@ function cuerpoPico(a,chat){
   <div style="margin-top:8px">en su lugar:</div>
   <div>· <b>claude</b> (por defecto): ${esc(a.claude.modelo)} · ${esc(a.claude.esfuerzo)}</div>
   ${g.length?`<div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="pk-g">· un modelo gratuito de openrouter (del catálogo de hoy)</label><select id="pk-g">${g.map(m=>`<option value="${esc(m.modelo)}">${esc(m.nombre)}${m.contexto?' · '+ctxCorto(m.contexto):''}${m.abierto===true?' · pesos abiertos':''}${m.herramientas===true?'':' · herramientas sin confirmar'}</option>`).join('')}</select></div>`
-   :`<div class="dim">· ${a.sensible?'proyecto sensible: solo puede usar claude (anthropic), no openrouter.':'no hay gratuitos de openrouter en el catálogo (se baja una vez al día: ajustes → refrescar catálogo).'}</div>`}
+   :`<div class="dim">· ${a.sensible?'proyecto sensible: solo puede usar '+esc(nombresSensibles())+', no openrouter.':'no hay gratuitos de openrouter en el catálogo (se baja una vez al día: ajustes → refrescar catálogo).'}</div>`}
   ${chat?'':'<div>· o dejarla en la cola: sale sola cuando acabe la hora pico.</div>'}
   <div class="dim" style="margin-top:6px">los gratuitos de openrouter necesitan tu clave de openrouter en hermes y tienen límites de uso; su calidad no está medida aquí.</div>`;
 }

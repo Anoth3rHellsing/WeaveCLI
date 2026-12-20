@@ -1,6 +1,6 @@
 """Autorización manual para proyectos sensibles.
 
-Un proyecto `.weave-sensible` solo sale a Claude por Anthropic. El usuario puede autorizar a
+Un proyecto `.weave-sensible` solo sale a los proveedores de `registro.PROVEEDORES_SENSIBLES`. El usuario puede autorizar a
 mano, proyecto por proyecto y proveedor por proveedor, que salga también a otro (DeepSeek,
 OpenRouter…). Nunca lo decide Weave ni un agente.
 

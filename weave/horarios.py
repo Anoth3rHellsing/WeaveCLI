@@ -158,7 +158,7 @@ def _job(nombre, j, zona_comun, datos_precios):
         if carpeta.startswith("-"):
             raise ValueError("la carpeta no puede empezar por «-»")
         if Path(carpeta).is_dir():
-            _proveedores.exigir(proveedor, _proyecto.describir(carpeta)[1])   # sensible: solo Anthropic
+            _proveedores.exigir(proveedor, _proyecto.describir(carpeta)[1])   # sensible: solo los permitidos
         else:
             avisos.append(f"la carpeta {carpeta} no existe en este equipo: no pude mirar si es un proyecto sensible")
     if proveedor == _cola.PROVEEDOR_CON_PICO:   # el único con tarifa pico en precios.yaml

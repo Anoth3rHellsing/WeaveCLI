@@ -34,8 +34,9 @@ y, más adelante, un panel web.
   se imprimen.
 - **Nada marcado como sensible sale a DeepSeek ni a ningún otro proveedor
   sin que el usuario lo autorice a mano.** Si un proyecto o carpeta lleva la
-  marca `sensible`, solo se usa Claude por Anthropic
-  (`registro.PROVEEDORES_SENSIBLES`) y los proveedores que su dueño autorizó
+  marca `sensible`, solo se usa Claude por Anthropic o Gemini por la API de
+  Google con clave (`registro.PROVEEDORES_SENSIBLES`; Gemini, por decisión
+  del usuario del 20-12-2026) y los proveedores que su dueño autorizó
   para ese proyecto en el cliente (`weave/autorizacion.py`, `[p] proyectos`).
   Se comprueba con `proveedores.permitido`, nunca comparando con "deepseek".
   Un agente nunca autoriza ni quita la marca: lo hace el usuario.

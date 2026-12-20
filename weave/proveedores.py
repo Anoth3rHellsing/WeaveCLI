@@ -87,10 +87,16 @@ def permitido(proveedor, sensible):
     return not sensible or proveedor in SENSIBLES or proveedor in autorizados(sensible)
 
 
+def nombres_sensibles(datos=None):
+    """Para los mensajes: «Anthropic (Claude) o Google Gemini (clave de API)»."""
+    nombres = [nombre(p, datos) for p in SENSIBLES]
+    return nombres[0] if len(nombres) == 1 else ", ".join(nombres[:-1]) + " o " + nombres[-1]
+
+
 def exigir(proveedor, sensible):
     if not permitido(proveedor, sensible):
         mas = autorizados(sensible)
-        raise ValueError("Este proyecto es sensible: solo puede usar Claude por Anthropic"
+        raise ValueError(f"Este proyecto es sensible: solo puede usar {nombres_sensibles()}"
                          + (f" y lo que autorizaste ({', '.join(sorted(mas))})" if mas else "")
                          + f", no {nombre(proveedor)}. Si quieres que {nombre(proveedor)} lo reciba, "
                          "autorízalo a mano en [p] proyectos.")
