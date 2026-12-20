@@ -696,7 +696,7 @@ y Linux en Debian y Arch), armado por GitHub Actions.
 - [x] Generador de instaladores nativos a partir del paquete para compartir
       (`instalar/instaladores.py`): `.exe` de Windows (Inno Setup), `.dmg` de
       macOS, `.deb` y paquete de Arch (`weave-cli`).
-- [ ] Flujo `Instaladores` (`.github/workflows/instaladores.yml`) en verde:
+- [x] Flujo `Instaladores` (`.github/workflows/instaladores.yml`) en verde:
       arma los cuatro, cada uno en su sistema, y simula la instalación.
 - [ ] Del usuario: una release de verdad (`instalar/publicar.py X.Y.Z`) con
       los cuatro instaladores adjuntos por el flujo.
@@ -1423,3 +1423,36 @@ regla de `AGENTS.md`, que queda reescrita: nada sensible sale de Anthropic
   que va por ruta). Lo ya enviado no se puede retirar, y qué hace el
   proveedor con los datos lo dicen sus condiciones.
 
+### 20-12-2026, fase 7: instaladores nativos por GitHub Actions (pedido del usuario)
+
+- **Instaladores, no binarios congelados.** Weave vive como un repo git por
+  usuario: se actualiza solo (`weave actualizar`), se mejora en ramas y guarda
+  sus datos dentro. Un binario de PyInstaller rompería las tres cosas. Cada
+  instalador lleva dentro el paquete de `instalar/empaquetar.py` y lanza el
+  instalador de siempre (`instalar-paquete.ps1` o `instalar-mac.sh`).
+- **Qué sale:** `Weave-Setup-X.Y.Z.exe` (Inno Setup, sin permisos de
+  administrador), `Weave-X.Y.Z.dmg` (con `Instalar Weave.command`),
+  `weave-cli_X.Y.Z_all.deb` y `weave-cli-X.Y.Z-1-any.pkg.tar.zst`. En Linux el
+  paquete se llama `weave-cli` y deja `weave` y `weave-instalar` en `/usr/bin`:
+  el paquete del sistema solo trae los archivos; Weave se instala por usuario
+  la primera vez que se lanza.
+- **Comprobado en GitHub** (ejecución 50670468604, rama de trabajo): los cuatro
+  trabajos en verde. Cada uno arma su instalador en su sistema, lo instala
+  (`apt-get install`, `pacman -U`, el `.exe` en silencio, la imagen montada) y
+  corre la instalación de Weave en modo simulación.
+- **La cuota de artefactos de la cuenta está llena** (no es de este repo, que
+  no guarda ninguno). La primera ejecución falló por eso. Ahora ningún trabajo
+  depende del almacén: cada uno consigue el paquete con
+  `.github/scripts/paquete.sh` y, con etiqueta, sube su instalador directo a la
+  release. Sin etiqueta el artefacto es opcional: mientras la cuota siga llena
+  no habrá descarga de las ejecuciones de prueba, solo el visto bueno.
+- **Sin probar:** adjuntar a una release de verdad (los pasos `gh release
+  upload` y el trabajo de las sumas no han corrido nunca); una instalación real
+  (no simulada) con cada instalador; el `.exe` con ventana.
+- **Riesgos:** el `.exe` y el `.dmg` van sin firmar, así que SmartScreen y
+  Gatekeeper avisarán al abrirlos; firmarlos exige certificados de pago y
+  secretos en el flujo. El repo es privado: los minutos de macOS cuentan por 10
+  y los de Windows por 2. Sin etiqueta el paquete se arma sin módulos; con
+  etiqueta se usa el ZIP de la release, que sí los lleva. Los cuatro trabajos
+  que adjuntan tienen permiso de escritura sobre el contenido del repo: el
+  token no se guarda en el clon y solo se entrega al paso que sube.
