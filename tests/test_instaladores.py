@@ -4,8 +4,10 @@ import hashlib
 import importlib.util
 import io
 import os
+import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -226,14 +228,56 @@ class TestFlujo(unittest.TestCase):
                 self.assertIn(trozo, t)
         self.assertNotIn("secrets.", t)                                   # ni claves ni tokens guardados
         self.assertNotIn("pull_request_target", t)
-        # de fábrica solo lee; escribir, únicamente el trabajo que adjunta a la release
-        self.assertEqual(t.count("contents: write"), 1)
-        self.assertIn("permissions:\n  contents: read\n", t)
-        self.assertLess(t.index("  adjuntar:"), t.index("contents: write"))
         # nada de lo que escribe una persona (etiqueta, entradas) se pega en un script: va por variables de entorno
         for linea in t.splitlines():
             if "${{" in linea and ("inputs." in linea or "github.event." in linea):
                 self.assertRegex(linea, r"^\s+[A-Z_]+: \$\{\{ [^}]+ \}\}$", linea)
+
+    def test_el_token_solo_llega_a_quien_baja_o_sube_de_la_release(self):
+        t = FLUJO.read_text(encoding="utf-8")
+        self.assertIn("permissions:\n  contents: read\n", t)              # de fábrica solo lee
+        # escriben los cuatro que adjuntan su instalador y el de las sumas; el de los tests, no
+        self.assertEqual(t.count("contents: write"), 5)
+        self.assertLess(t.index("  debian:"), t.index("contents: write"))
+        # el token no se queda en el clon, donde lo leería cualquier cosa que se instale después
+        self.assertEqual(t.count("actions/checkout@"), t.count("\n          persist-credentials: false\n"))
+        self.assertGreater(t.count("actions/checkout@"), 4)
+        # y solo lo reciben pasos que hablan con la release
+        pasos = re.split(r"\n      - ", t)
+        con_token = [p for p in pasos if "GH_TOKEN" in p]
+        self.assertTrue(con_token)
+        for paso in con_token:
+            self.assertRegex(paso, r"gh release (upload|download)|scripts/paquete\.sh", paso)
+
+    def test_no_depende_del_almacen_de_artefactos(self):
+        """La cuota de artefactos es de la cuenta y puede estar llena: ningún trabajo espera un artefacto de otro."""
+        t = FLUJO.read_text(encoding="utf-8")
+        self.assertNotIn("download-artifact", t)
+        pasos = [p for p in re.split(r"\n      - ", t) if "upload-artifact" in p]
+        self.assertEqual(len(pasos), 4)
+        for paso in pasos:
+            self.assertIn("continue-on-error: true", paso)                # sin sitio, el trabajo sigue en verde
+            self.assertIn("if: env.ETIQUETA == ''", paso)                 # con release, va directo a la release
+        self.assertEqual(t.count("bash .github/scripts/paquete.sh"), 4)
+
+    def test_el_script_del_paquete(self):
+        guion = FLUJO.parent.parent / "scripts" / "paquete.sh"
+        t = guion.read_text(encoding="utf-8")
+        self.assertNotIn("\r", t)
+        self.assertIn("set -euo pipefail", t)
+        self.assertIn("gh release download", t)
+        self.assertIn("instalar/empaquetar.py --sin-modulos", t)
+        if not BASH or not shutil.which("git"):
+            self.skipTest("hace falta bash y git")
+        with tempfile.TemporaryDirectory() as d:
+            # sin etiqueta arma el paquete del código, y el generador lo reconoce
+            entorno = {**os.environ, "VERSION": "9.9.9", "ETIQUETA": "", "PYTHON": sys.executable, "DIST": d}
+            r = subprocess.run([BASH, str(guion)], cwd=RAIZ, env=entorno, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(instaladores.leer_paquete(Path(d) / "Weave-9.9.9.zip"))
+            sin_version = {k: v for k, v in entorno.items() if k != "VERSION"}
+            r = subprocess.run([BASH, str(guion)], cwd=RAIZ, env=sin_version, capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0)                          # sin versión no hace nada
 
 
 if __name__ == "__main__":

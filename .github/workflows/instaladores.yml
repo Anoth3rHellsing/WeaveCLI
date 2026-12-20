@@ -6,11 +6,15 @@ name: Instaladores
 # - Al publicar una release (instalar/publicar.py): usa el ZIP que trae la release y le
 #   adjunta los cuatro instaladores y sus sumas SHA-256.
 # - A mano (Actions → Instaladores → Run workflow): con una etiqueta, lo mismo para esa
-#   release; sin etiqueta, arma el paquete del código y deja los instaladores como artefactos.
+#   release; sin etiqueta, arma el paquete del código y deja los instaladores como artefactos
+#   (si la cuenta tiene sitio: sin él, el trabajo sigue en verde y solo falta la descarga).
 # - Al cambiar instalar/ o este archivo: los arma y los prueba, sin publicar nada.
 #
-# No usa ningún secreto: solo el token de la propia ejecución, y con permiso de escritura
-# únicamente en el trabajo que adjunta a la release.
+# Cada trabajo consigue el paquete por su cuenta (.github/scripts/paquete.sh) y, con etiqueta,
+# sube su instalador directo a la release: nada pasa por el almacén de artefactos.
+#
+# No usa ningún secreto: solo el token de la propia ejecución, que no se deja guardado en el
+# clon (persist-credentials: false) y solo se entrega a los pasos que bajan o suben de la release.
 
 on:
   release:
@@ -26,6 +30,7 @@ on:
       - "instalar/**"
       - "tests/test_instaladores.py"
       - ".github/workflows/instaladores.yml"
+      - ".github/scripts/**"
 
 permissions:
   contents: read
@@ -35,15 +40,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  paquete:
-    name: Paquete
+  preparar:
+    name: Versión y tests
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
       etiqueta: ${{ steps.version.outputs.etiqueta }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Versión
@@ -70,68 +77,70 @@ jobs:
           echo "Versión $version${etiqueta:+ (release $etiqueta)}"
       - name: Tests de los instaladores
         run: python -m unittest tests.test_instaladores tests.test_empaquetar tests.test_instalador
-      - name: Paquete
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
-          ETIQUETA: ${{ steps.version.outputs.etiqueta }}
-        run: |
-          mkdir -p dist
-          if [ -n "$ETIQUETA" ]; then
-            # el mismo ZIP que publicó instalar/publicar.py: ya pasó su revisión de claves
-            gh release download "$ETIQUETA" --repo "$GITHUB_REPOSITORY" --pattern "Weave-$VERSION.zip" --dir dist
-          else
-            python instalar/empaquetar.py --sin-modulos --salida "dist/Weave-$VERSION.zip"
-          fi
-          test -s "dist/Weave-$VERSION.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: paquete
-          path: dist/Weave-*.zip
-          if-no-files-found: error
-          retention-days: 7
 
   debian:
     name: Debian (.deb)
-    needs: paquete
+    needs: preparar
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # solo para adjuntar a la release, en el último paso
     env:
-      VERSION: ${{ needs.paquete.outputs.version }}
+      VERSION: ${{ needs.preparar.outputs.version }}
+      ETIQUETA: ${{ needs.preparar.outputs.etiqueta }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
         with:
-          name: paquete
-          path: dist
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Paquete
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/paquete.sh
       - name: Armar
-        run: python3 instalar/instaladores.py deb "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
+        run: python instalar/instaladores.py deb "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
       - name: Probar (instalar el paquete y simular la instalación de Weave)
         run: |
           sudo apt-get install -y "./dist/instaladores/weave-cli_${VERSION}_all.deb"
           dpkg -s weave-cli | head -n 12
           weave-instalar --simular --si
-      - uses: actions/upload-artifact@v4
+      - name: Artefacto (si la cuenta tiene sitio)
+        if: env.ETIQUETA == ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
         with:
           name: instalador-debian
           path: dist/instaladores/*.deb
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+      - name: Adjuntar a la release
+        if: env.ETIQUETA != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$ETIQUETA" dist/instaladores/*.deb --repo "$GITHUB_REPOSITORY" --clobber
 
   arch:
     name: Arch (.pkg.tar.zst)
-    needs: paquete
+    needs: preparar
     runs-on: ubuntu-latest
     container: archlinux:base-devel
+    permissions:
+      contents: write   # solo para adjuntar a la release, en el último paso
     env:
-      VERSION: ${{ needs.paquete.outputs.version }}
+      VERSION: ${{ needs.preparar.outputs.version }}
+      ETIQUETA: ${{ needs.preparar.outputs.etiqueta }}
     steps:
       - name: Herramientas
-        run: pacman -Syu --noconfirm --needed git python curl
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+        run: pacman -Syu --noconfirm --needed git python curl github-cli
+      - uses: actions/checkout@v5
         with:
-          name: paquete
-          path: dist
+          persist-credentials: false
+      - name: Paquete
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"   # el clon es de otro usuario que el del contenedor
+          bash .github/scripts/paquete.sh
       - name: Armar
         run: |
           python instalar/instaladores.py arch "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
@@ -143,28 +152,41 @@ jobs:
           pacman -U --noconfirm dist/instaladores/arch/weave-cli-*.pkg.tar.zst
           pacman -Qi weave-cli | head -n 12
           su constructor -c "weave-instalar --simular --si"
-      - uses: actions/upload-artifact@v4
+      - name: Artefacto (si la cuenta tiene sitio)
+        if: env.ETIQUETA == ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
         with:
           name: instalador-arch
           path: dist/instaladores/arch/*.pkg.tar.zst
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+      - name: Adjuntar a la release
+        if: env.ETIQUETA != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$ETIQUETA" dist/instaladores/arch/*.pkg.tar.zst --repo "$GITHUB_REPOSITORY" --clobber
 
   windows:
     name: Windows (.exe)
-    needs: paquete
+    needs: preparar
     runs-on: windows-latest
+    permissions:
+      contents: write   # solo para adjuntar a la release, en el último paso
     env:
-      VERSION: ${{ needs.paquete.outputs.version }}
+      VERSION: ${{ needs.preparar.outputs.version }}
+      ETIQUETA: ${{ needs.preparar.outputs.etiqueta }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v4
-        with:
-          name: paquete
-          path: dist
+      - name: Paquete
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/paquete.sh
       - name: Armar (Inno Setup)
         shell: pwsh
         run: |
@@ -191,31 +213,44 @@ jobs:
           $p = Start-Process -FilePath $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/ARGUMENTOS="-Simular -Si"', "/LOG=$env:RUNNER_TEMP\setup.log" -Wait -PassThru
           Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 25
           if ($p.ExitCode -ne 0) { exit 1 }
-      - uses: actions/upload-artifact@v4
+      - name: Artefacto (si la cuenta tiene sitio)
+        if: env.ETIQUETA == ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
         with:
           name: instalador-windows
           path: dist/instaladores/windows/Weave-Setup-*.exe
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+      - name: Adjuntar a la release
+        if: env.ETIQUETA != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$ETIQUETA" dist/instaladores/windows/Weave-Setup-*.exe --repo "$GITHUB_REPOSITORY" --clobber
 
   macos:
     name: macOS (.dmg)
-    needs: paquete
+    needs: preparar
     runs-on: macos-latest
+    permissions:
+      contents: write   # solo para adjuntar a la release, en el último paso
     env:
-      VERSION: ${{ needs.paquete.outputs.version }}
+      VERSION: ${{ needs.preparar.outputs.version }}
+      ETIQUETA: ${{ needs.preparar.outputs.etiqueta }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v4
-        with:
-          name: paquete
-          path: dist
+      - name: Paquete
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/paquete.sh
       - name: Armar (hdiutil)
         run: |
-          python3 instalar/instaladores.py macos "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
+          python instalar/instaladores.py macos "dist/Weave-$VERSION.zip" --version "$VERSION" --salida dist/instaladores
           hdiutil create -volname "Weave $VERSION" -srcfolder dist/instaladores/macos/dmg -ov -format UDZO "dist/instaladores/macos/Weave-$VERSION.dmg"
       - name: Probar (montar la imagen y simular la instalación de Weave)
         run: |
@@ -223,32 +258,39 @@ jobs:
           ls -la "$RUNNER_TEMP/weave-dmg"
           bash "$RUNNER_TEMP/weave-dmg/Instalar Weave.command" --simular --si
           hdiutil detach "$RUNNER_TEMP/weave-dmg"
-      - uses: actions/upload-artifact@v4
+      - name: Artefacto (si la cuenta tiene sitio)
+        if: env.ETIQUETA == ''
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
         with:
           name: instalador-macos
           path: dist/instaladores/macos/Weave-*.dmg
-          if-no-files-found: error
-          retention-days: 14
+          retention-days: 7
+      - name: Adjuntar a la release
+        if: env.ETIQUETA != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$ETIQUETA" dist/instaladores/macos/Weave-*.dmg --repo "$GITHUB_REPOSITORY" --clobber
 
-  adjuntar:
-    name: Adjuntar a la release
-    if: needs.paquete.outputs.etiqueta != ''
-    needs: [paquete, debian, arch, windows, macos]
+  sumas:
+    name: Sumas SHA-256 de la release
+    if: needs.preparar.outputs.etiqueta != ''
+    needs: [preparar, debian, arch, windows, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: instalador-*
-          path: salida
-          merge-multiple: true
-      - name: Sumas y subida
+      - name: Bajar lo adjuntado, sumar y subir las sumas
         env:
           GH_TOKEN: ${{ github.token }}
-          ETIQUETA: ${{ needs.paquete.outputs.etiqueta }}
+          ETIQUETA: ${{ needs.preparar.outputs.etiqueta }}
+          VERSION: ${{ needs.preparar.outputs.version }}
         run: |
-          cd salida
+          mkdir salida && cd salida
+          gh release download "$ETIQUETA" --repo "$GITHUB_REPOSITORY" \
+            --pattern "Weave-$VERSION.zip" --pattern "Weave-Setup-$VERSION.exe" --pattern "Weave-$VERSION.dmg" \
+            --pattern "weave-cli_${VERSION}_all.deb" --pattern "weave-cli-$VERSION-*.pkg.tar.zst"
+          test "$(ls | wc -l)" -eq 5   # el paquete y los cuatro instaladores
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          gh release upload "$ETIQUETA" * --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "$ETIQUETA" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
