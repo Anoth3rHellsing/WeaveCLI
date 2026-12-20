@@ -56,13 +56,15 @@ class TestConexion(unittest.TestCase):
         for trozo in ('id="segaj" data-h=","', 'id="aj-auto"', "selModelo('aj-mc'", "selModelo('aj-mh'", 'id="aj-orq"', "selModelo('aj-od'",
                       'id="aj-cr"', 'id="aj-orv"', 'id="aj-esc"', 'id="aj-esm"', "escalada:{activa:ev.target.checked}", "tests:'escalada por tests'", "orquestador:{revisor:ev.target.checked}", "'/api/catalogo/refrescar'", 'id="mdl"', "'/modelo':v=>cmdModelo(v)",
                       "'/orquestar':v=>cmdOrquestar(v)", "toast(textoEleccion(e)+(e.hora_pico?",
-                      "manual:S.manual.chat||undefined",                    # el chat también admite modelo a mano
+                      "let manual=S.manual.chat||undefined;",               # el chat también admite modelo a mano
                       "{texto,orquestar:true}",                             # /orquestar en una tarea abierta
                       "nunca su valor"):                                    # de las claves solo se dice si están
             with self.subTest(trozo=trozo):
                 self.assertIn(trozo, t)
         envio = t[t.index("async function enviar(v){"):t.index("function cicloSec()")]
-        self.assertEqual(envio.count("...como"), 2)       # lo que se enseña al enrutar es lo mismo que se lanza
+        # lo que se enseña al enrutar es lo mismo que se lanza: enrutar, lanzar y, si hay alerta de hora
+        # pico, encolar o volver a enrutar con el modelo elegido en su lugar
+        self.assertEqual(envio.count("...como"), 4)
         self.assertIn("'bmnpg!wok,'.includes(k)", t)       # la coma y la k también son atajos de teclado
 
     def test_con_la_ventana_oculta_no_se_anima_ni_se_pregunta_tanto(self):

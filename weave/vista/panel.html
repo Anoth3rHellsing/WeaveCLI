@@ -284,6 +284,8 @@ select option{background:#120c1e}
 .ajs .fila3{display:grid;grid-template-columns:16ch minmax(0,1fr) 12ch;gap:6px 1ch;align-items:center;margin:8px 0}
 .ajs .fila3>span{color:var(--dim)}.ajs select,.ajs input[type=text],.ajs input[type=search],.ajs input[type=number]{max-width:100%}
 .ajs .lin input[type=number]{width:10ch}
+.alerta{border:1px solid #ffcf6a;border-left-width:4px;color:#ffcf6a;padding:6px 1.5ch;margin:6px 0;white-space:pre-wrap;font-weight:bold}
+html[data-ui=clean] .alerta{border-color:#d9bd7a;color:#d9bd7a}
 .prog{white-space:pre-wrap}.tpaso{margin:8px 0;padding-left:1.5ch;border-left:1px solid var(--dim)}.tpaso.act{border-left:2px solid var(--acc)}.tpaso button{margin-top:4px}
 .tabl{display:grid;grid-template-columns:repeat(auto-fit,minmax(22ch,1fr));gap:12px;align-items:start}.tcol h2{margin-top:0}.tarj{border:1px solid var(--dim);padding:4px 8px;margin:6px 0;overflow-wrap:anywhere}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
 .ajs .lm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1ch;align-items:center;padding:1px 0;border-bottom:1px dashed color-mix(in srgb,var(--dim) 22%,transparent)}
@@ -1016,7 +1018,7 @@ async function vistaCola(){
  retitle($('otp'),'COLA :: estimación');
  const d=await api('GET','/api/cola'),e=d.estimacion;
  $('ot').innerHTML=`<div class="dim">las tareas en cola salen ${d.ajustes.a_la_vez===1?'de una en una':'de '+d.ajustes.a_la_vez+' en '+d.ajustes.a_la_vez}; las del mismo proyecto y modelo van seguidas para aprovechar la caché. para encolar: /cola &lt;encargo&gt;. se ajusta en [,] ajustes.</div>
- ${d.hora_pico?`<div class="aviso">hora pico de deepseek (tarifa doble) hasta las ${esc((d.fin_del_pico_utc||'').slice(11,16))} UTC${d.ajustes.esperar_valle?': su trabajo espera al valle; lo demás sigue saliendo.':': la cola no espera (ajustes).'}</div>`:''}
+ ${d.hora_pico?`<div class="alerta">⚠ hora pico de deepseek (tarifa doble) hasta las ${esc((d.fin_del_pico_utc||'').slice(11,16))} UTC${d.ajustes.esperar_valle?': su trabajo espera al valle; lo demás sigue saliendo.':': la cola no espera (ajustes).'}</div>`:''}
  <h2>&gt; en cola <span class="dim">· ${d.tareas.length}</span></h2>
  ${d.tareas.length?`<div class="tabla"><table><tr><th>#</th><th class="izq">tarea</th><th class="izq">proyecto</th><th class="izq">modelo</th><th class="izq">puede costar (est.)</th><th class="izq"></th><th></th></tr>${d.tareas.map(filaCola).join('')}</table></div>`:'<div class="dim">la cola está vacía.</div>'}
  <h2>&gt; lo que puede costar la cola</h2><div>${e.tareas-e.sin_historial?`entre <b>${usd(e.bajo)}</b> y <b>${usd(e.alto)}</b>, típico <b>${usd(e.tipico)}</b> <span class="dim">· ${e.tareas-e.sin_historial} tarea(s)</span>`:'<span class="dim">todavía no se puede estimar.</span>'}${e.sin_historial?` <span class="aviso">· ${e.sin_historial} sin historial parecido</span>`:''}</div>
@@ -1036,8 +1038,8 @@ function tarjetaTablero(t){return `<div class="tarj"><b>${esc(t.titulo)}</b><div
 /*tablero:fin*/
 async function vistaTablero(){
  retitle($('otp'),'TABLERO :: kanban de hermes');
- const d=await api('GET','/api/kanban');
- const cab=`<div class="dim">este es el kanban de hermes, no uno propio de weave: aquí se mira y se apuntan tarjetas; moverlas, asignarlas y despacharlas se hace en hermes (\`hermes kanban\`). las tareas de weave que esperan turno están en /cola.</div>`;
+ const[d,pk]=await Promise.all([api('GET','/api/kanban'),api('GET','/api/pico').catch(()=>null)]);S.pico=pk;
+ const cab=avisoPico(pk)+`<div class="dim">este es el kanban de hermes, no uno propio de weave: aquí se mira y se apuntan tarjetas; moverlas, asignarlas y despacharlas se hace en hermes (\`hermes kanban\`). las tareas de weave que esperan turno están en /cola.</div>`;
  if(!d.disponible){$('ot').innerHTML=cab+`<div class="aviso" style="margin-top:8px">no se pudo leer el tablero: ${esc(d.error||'')}</div>`;return}
  $('ot').innerHTML=cab+`<div class="fila" style="margin:8px 0"><input id="tbn" maxlength="200" placeholder="título de una tarjeta nueva" aria-label="título de la tarjeta" style="flex:1"><button id="tbc">[+ tarjeta]</button></div>
  <div class="tabl">${columnasTablero(d).map(c=>`<div class="tcol"><h2>&gt; ${esc(c.nombre)} <span class="dim">· ${c.tarjetas.length}</span></h2>${c.tarjetas.map(tarjetaTablero).join('')||'<div class="dim">—</div>'}</div>`).join('')}</div>`;
@@ -1080,6 +1082,57 @@ async function vistaTutorial(){
   if(a.tipo==='tarea'&&d.tarea)return abrir(d.tarea.id);
   if(a.tipo==='encargo'){nueva('code');if(d.proyecto)$('proy').value=String(d.proyecto.id);$('q').value=a.texto;$('q').focus();toast('revisa el encargo y pulsa enter: weave te dirá qué modelo usa',7000)}
  });
+}
+
+/* hora pico de deepseek (tarifa doble): una alerta que detiene el envío y propone qué usar en su lugar.
+   por defecto, claude; si el proyecto no es sensible, un gratuito de openrouter; una tarea puede esperar en la cola */
+/*pico:ini*/
+function ctxCorto(n){return n?(n>=1e6?(n/1e6).toFixed(n%1e6?1:0)+'M':Math.round(n/1e3)+'k')+' de contexto':''}
+function cuerpoPico(a,chat){
+ const g=a.gratis||[];
+ return `<div class="alerta">⚠ ${esc(a.texto)}</div>
+  <div style="margin-top:8px">en su lugar:</div>
+  <div>· <b>claude</b> (por defecto): ${esc(a.claude.modelo)} · ${esc(a.claude.esfuerzo)}</div>
+  ${g.length?`<div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="pk-g">· un modelo gratuito de openrouter (del catálogo de hoy)</label><select id="pk-g">${g.map(m=>`<option value="${esc(m.modelo)}">${esc(m.nombre)}${m.contexto?' · '+ctxCorto(m.contexto):''}${m.herramientas===true?'':' · herramientas sin confirmar'}</option>`).join('')}</select></div>`
+   :`<div class="dim">· ${a.sensible?'proyecto sensible: solo puede usar claude (anthropic), no openrouter.':'no hay gratuitos de openrouter en el catálogo (se baja una vez al día: ajustes → refrescar catálogo).'}</div>`}
+  ${chat?'':'<div>· o dejarla en la cola: sale sola cuando acabe la hora pico.</div>'}
+  <div class="dim" style="margin-top:6px">los gratuitos de openrouter necesitan tu clave de openrouter en hermes y tienen límites de uso; su calidad no está medida aquí.</div>`;
+}
+function botonesPico(a,chat){
+ const b=[['enter','usar claude']];
+ if((a.gratis||[]).length)b.push(['o','usar el gratuito elegido']);
+ if(!chat)b.push(['q','a la cola hasta el valle']);
+ b.push(['d','seguir con deepseek (tarifa doble)'],['esc','cancelar']);
+ return b;
+}
+/* la respuesta del modal → qué hacer: null (cancelar) o {manual} / {en_cola:true} / {seguir:true} */
+function decisionPico(r,a,gratis){
+ if(r==='enter')return {manual:{proveedor:a.claude.proveedor,modelo:a.claude.modelo,esfuerzo:a.claude.esfuerzo}};
+ if(r==='o'&&gratis)return {manual:{proveedor:'openrouter',modelo:gratis}};
+ if(r==='q')return {en_cola:true};
+ if(r==='d')return {seguir:true};
+ return null;
+}
+function avisoPico(d){
+ if(!d||!d.activo)return '';
+ const g=d.gratis||[];
+ return `<div class="alerta">⚠ ${esc(d.texto)} en su lugar: claude${g.length?` o un gratuito de openrouter (${g.length} en el catálogo de hoy)`:''}. al pedir algo con deepseek, weave te lo pregunta antes de lanzarlo.</div>`;
+}
+/*pico:fin*/
+async function decidirPico(a,chat){
+ const r=await modal('HORA PICO :: DEEPSEEK COBRA EL DOBLE',cuerpoPico(a,chat),botonesPico(a,chat));
+ return decisionPico(r,a,$('pk-g')?$('pk-g').value:null);
+}
+/* al elegir un modelo a mano: si es de deepseek y está en hora pico, se avisa en el momento */
+async function revisarPicoElegido(){
+ const m=S.manual[modo()],chat=modo()==='chat';if(!m)return;
+ try{
+  const e=await api('POST','/api/enrutar',chat?{tipo:'chat',manual:m,...($('proy').value?{proyecto_id:+$('proy').value}:{})}:{proyecto_id:+$('proy').value,texto:'',manual:m});
+  if(!e.alerta_pico)return;
+  const d=await decidirPico(e.alerta_pico,true);
+  if(d&&d.manual){S.manual[modo()]=d.manual;renderChip();toast('modelo de lo siguiente: '+d.manual.modelo)}
+  else if(!d){S.manual[modo()]=null;renderChip();toast('modelo automático')}
+ }catch(x){}
 }
 
 /* ---------- modal ---------- */
@@ -2203,7 +2256,7 @@ async function dialogoModelo(){
  const escrito=partirEscrito($('md-o').value,ALIAS),elegido=escrito||partirModelo($('md-m').value),esf=$('md-e').value;
  S.manual[modo()]=elegido?Object.assign(elegido,esf?{esfuerzo:esf}:{}):null;
  if(!chat)S.orq=$('md-q').checked===!!a?.orquestador?.activo?null:$('md-q').checked;
- renderChip();
+ renderChip();revisarPicoElegido();
  toast(elegido?`modelo de lo siguiente: ${elegido.modelo}`:'modelo automático'+(S.orq?' · con orquestador':''));
 }
 async function vistaAjustes(buscando){
@@ -2268,7 +2321,7 @@ function pintarAjustes(buscando){
  <h2>&gt; sonido</h2>
  <label><input type="checkbox" id="aj-arr"${WV.sonido?' checked':''}> sonido al entrar en upgrades</label>
  <label><input type="checkbox" id="aj-tnd"${WS.mudo?'':' checked'}> música en la tienda (workshop)</label></div>`;
- $('ot').innerHTML=h;$('ot').scrollTop=arriba;
+ $('ot').innerHTML=avisoPico(S.pico)+h;$('ot').scrollTop=arriba;
  $('aj-buscar').onclick=async()=>{
   pintarAjustes(true);
   const r=await mirarActualizacion(true);
@@ -2478,7 +2531,7 @@ function cmdModelo(v){
  const p=v.trim().split(/\s+/).slice(1);if(!p.length)return dialogoModelo();
  if(/^auto(m[aá]tico)?$/i.test(p[0])){S.manual[modo()]=null;renderChip();return toast('modelo automático')}
  const m=partirEscrito(p[0],ALIAS),e=(p[1]||'').toLowerCase();if(ESF.includes(e))m.esfuerzo=e;
- S.manual[modo()]=m;renderChip();toast(`modelo de lo siguiente: ${m.modelo}${m.esfuerzo?' · '+m.esfuerzo:''}`);
+ S.manual[modo()]=m;renderChip();toast(`modelo de lo siguiente: ${m.modelo}${m.esfuerzo?' · '+m.esfuerzo:''}`);revisarPicoElegido();
 }
 /* "/cola" enseña la cola; "/cola <encargo>" lo deja en ella: saldrá cuando le toque (y, si es de deepseek, fuera de la hora pico) */
 async function cmdCola(v){
@@ -2538,10 +2591,16 @@ async function enviar(v){
     if(r==='esc')return;
     if(r==='s')return escalar(destino,null,v);
    }
+   if(tt.proveedor===(S.pico&&S.pico.activo&&S.pico.proveedor))toast(`⚠ ${S.pico.texto} para pasar esta tarea a claude: /escalar ${S.pico.claude.modelo}`,12000);
    await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;S.verMsg=false;await refrescar(true);return}
   if(!tt&&S.sec==='chat'){  // chat: solo texto, sin rama; proyecto libre salvo que se elija uno
    const sel=$('proy').value;
-   const r=await api('POST','/api/tareas',{tipo:'chat',texto:v,manual:S.manual.chat||undefined,...(sel?{proyecto_id:+sel}:{})});
+   let manual=S.manual.chat||undefined;
+   const ec=await api('POST','/api/enrutar',{tipo:'chat',manual,...(sel?{proyecto_id:+sel}:{})});
+   if(ec.alerta_pico){const d=await decidirPico(ec.alerta_pico,true);
+    if(!d){$('q').value=$('q').value||v;return toast('no se ha enviado nada')}
+    if(d.manual)manual=d.manual}
+   const r=await api('POST','/api/tareas',{tipo:'chat',texto:v,manual,...(sel?{proyecto_id:+sel}:{})});
    await abrir(r.id);return}
   const weave=!tt&&esWeave();
   if(weave&&WV.modo==='modulo')return nuevoModulo(v);
@@ -2549,7 +2608,13 @@ async function enviar(v){
   if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
   if(weave){v=v+NUCLEO_NOTA;cargarProyectos().catch(()=>{})}
   const como={manual:S.manual.code||undefined,orquestar:S.manual.code||S.orq===null?undefined:S.orq};
-  const e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v,...como});
+  let e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v,...como});
+  if(e.alerta_pico){   // deepseek en hora pico: no se lanza sin preguntar
+   const d=await decidirPico(e.alerta_pico,false);
+   if(!d){$('q').value=$('q').value||v;return toast('no se ha lanzado nada')}
+   if(d.en_cola){const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v,en_cola:true,...como});toast(`en cola: tarea #${r.id}. sale cuando acabe la hora pico. /cola para verla`,7000);return refrescar(true)}
+   if(d.manual){como.manual=d.manual;como.orquestar=undefined;e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v,...como})}
+  }
   toast(textoEleccion(e)+(e.hora_pico?` · ojo: ${e.hora_pico}. con /cola espera al valle`:''),e.hora_pico?9000:5000);
   const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v,...como});
   await abrir(r.id);
@@ -2615,6 +2680,7 @@ async function boot(){
  ruta('');show();await recargarTareas();  // siempre en un chat nuevo: la app no reabre la última tarea ni el último hash
  bucle();
  setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
+ const mirarPico=()=>api('GET','/api/pico').then(d=>{S.pico=d}).catch(()=>{});mirarPico();setInterval(()=>{if(!document.hidden)mirarPico()},60000);
  mirarSalud();setInterval(()=>{if(!document.hidden)mirarSalud()},60000);$('sos').onclick=()=>otraVista('salud');
  mirarActualizacion();setTimeout(mirarActualizacion,20000);setInterval(()=>{if(!document.hidden)mirarActualizacion()},1800000);
  $('upd').onclick=actualizarWeave;$('mdl').onclick=()=>S.vista==='sesion'&&S.t&&!cerrada(S.t.estado)?dialogoEscalar():dialogoModelo();

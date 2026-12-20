@@ -55,8 +55,10 @@ class TestConexion(unittest.TestCase):
         t = _texto()
         i = t.index("if(!tt&&S.sec==='chat')")
         trozo = t[i:t.index("const weave=!tt&&esWeave()")]
-        self.assertIn("tipo:'chat'", trozo)
-        self.assertNotIn("/api/enrutar", trozo)
+        self.assertIn("api('POST','/api/tareas',{tipo:'chat'", trozo)
+        # no pasa por la tabla de enrutado: solo pregunta, como chat, si su modelo está en hora pico
+        self.assertEqual(trozo.count("/api/enrutar"), 1)
+        self.assertIn("api('POST','/api/enrutar',{tipo:'chat'", trozo)
 
     def test_las_listas_piden_su_seccion(self):
         t = _texto()

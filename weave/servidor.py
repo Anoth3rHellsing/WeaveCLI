@@ -27,6 +27,7 @@ Rutas (JSON salvo las dos primeras):
   POST /api/tareas/<id>/presupuesto   {usd?, vueltas?} (null quita el tope) → cómo va la tarea contra sus topes
   GET  /api/cola                      la cola en su orden de salida, qué la retiene y cuánto puede costar (rango)
   POST /api/tareas/<id>/lanzar        saca la tarea de la cola y la arranca ya
+  GET  /api/pico                      ¿hora pico de DeepSeek ahora?: hasta cuándo y qué usar en su lugar (Claude, gratuitos de OpenRouter)
   GET  /api/progreso                  por proyecto: tareas verificadas por tests (lo único que cuenta), sin tests, en rojo y pendientes
   GET  /api/tutorial                  los pasos de «crea tu primer proyecto», cuál toca y lo que cuesta (estimación)
   GET  /api/kanban                    el tablero de Hermes (su kanban); POST: {titulo, cuerpo?, asignado?} crea una tarjeta
@@ -61,6 +62,7 @@ from weave import kanban as _kanban
 from weave import modulos as _modulos
 from weave import orquestador as _orquestador
 from weave import panel as _panel
+from weave import pico as _pico
 from weave import precios as _precios
 from weave import presupuesto as _presupuesto
 from weave import progreso as _progreso
@@ -562,10 +564,21 @@ class Manejador(BaseHTTPRequestHandler):
     def api_enrutar(self, con, url, datos):
         """Lo que se usaría para ese encargo, sin lanzarlo: la elección a mano si viene, el modelo
         fijo si la selección automática está apagada, o lo que elija Weave."""
-        p = self._proyecto_o_404(con, datos.get("proyecto_id"))
-        _, sensible = _proyecto.describir(p["ruta"])
         aj = _ajustes.leer(self.ruta_db)
         manual = datos.get("manual") or None
+        if datos.get("tipo") == _chat.TIPO:   # un chat nuevo: sin proyecto, el interno (que no es sensible)
+            sensible = False
+            if datos.get("proyecto_id"):
+                sensible = _proyecto.describir(self._proyecto_o_404(con, datos["proyecto_id"])["ruta"])[1]
+            try:
+                e = _chat.eleccion(sensible, manual, fijo=aj.get("modelo_chat"))
+            except ValueError as err:
+                raise ErrorUsuario(str(err))
+            return self._json(200, dict(e, sensible=sensible, orquestar=False, hora_pico=_cola.retenida(e),
+                                        alerta_pico=_pico.alerta(e["proveedor"], sensible=sensible, chat=True,
+                                                                 ruta_db=self.ruta_db)))
+        p = self._proyecto_o_404(con, datos.get("proyecto_id"))
+        _, sensible = _proyecto.describir(p["ruta"])
         e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible, manual=manual, ajustes=aj,
                                     ruta_db=self.ruta_db)
         orquestar = (aj["orquestador"]["activo"] and not manual) if datos.get("orquestar") is None else bool(datos["orquestar"])
@@ -575,7 +588,13 @@ class Manejador(BaseHTTPRequestHandler):
             e["origen"] = "orquestador"
         # si ese proveedor está en hora pico (tarifa doble), se avisa: la cola puede esperar al valle
         pico = _cola.retenida(e)
-        return self._json(200, dict(e, sensible=sensible, orquestar=orquestar, hora_pico=pico))
+        # y la alerta con lo que usar en su lugar: Claude por defecto, o un gratuito de OpenRouter
+        alerta = _pico.alerta(e["proveedor"], e.get("clase"), sensible, ruta_db=self.ruta_db)
+        return self._json(200, dict(e, sensible=sensible, orquestar=orquestar, hora_pico=pico, alerta_pico=alerta))
+
+    def api_pico(self, con, url, _):
+        """Si DeepSeek está ahora en hora pico (tarifa doble), hasta cuándo y qué usar en su lugar."""
+        return self._json(200, _pico.estado(self.ruta_db))
 
     def api_tareas(self, con, url, _):
         """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra;
@@ -1283,6 +1302,7 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/presupuesto", "api_presupuesto"),
     ("POST", r"/api/tareas/(\d+)/lanzar", "api_lanzar"),
     ("GET", r"/api/cola", "api_cola"),
+    ("GET", r"/api/pico", "api_pico"),
     ("GET", r"/api/progreso", "api_progreso"),
     ("GET", r"/api/tutorial", "api_tutorial"),
     ("GET", r"/api/kanban", "api_kanban"),
