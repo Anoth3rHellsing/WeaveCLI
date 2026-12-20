@@ -145,6 +145,18 @@ class TestProyectosGitHub(unittest.TestCase):
         self.assertEqual(github.remoto_github(self.otro), None)        # su origin es una carpeta, no GitHub
 
 
+class TestGitEnIngles(unittest.TestCase):
+    def test_los_mensajes_de_git_no_dependen_del_idioma_del_sistema(self):
+        import os
+        import unittest.mock
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        with unittest.mock.patch.dict(os.environ, {"LC_ALL": "es_ES.UTF-8", "LANGUAGE": "es", "LANG": "es_ES.UTF-8"}):
+            r = github.git("rev-parse", "--verify", "no-existe-esta-rama", cwd=d, check=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("not a git repository", (r.stderr or "").lower())   # en inglés, que es lo que lee `explicar`
+
+
 class TestPanel(unittest.TestCase):
     def test_el_panel_tiene_actualizaciones_tienda_y_github(self):
         t = HTML.read_text(encoding="utf-8")

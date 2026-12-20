@@ -71,3 +71,19 @@ lo anterior. Un proyecto sensible salta los peldaños de DeepSeek.
 Escalera (de barato a caro): deepseek-flash → claude-haiku-5-5 →
 deepseek-v4-pro → claude-sonnet-5-5 → claude-opus-5-5. Fable 5.2 solo a mano
 (`/escalar fable`).
+
+Fuera de la escalera vale cualquier proveedor de Hermes
+(`Instructions/proveedores.yaml`), escrito `proveedor:modelo`:
+`/escalar openrouter:casa/modelo:free`. Lo mismo para una tarea nueva con
+`/modelo` o el botón de modelo del prompt.
+
+Quién decide el modelo de una tarea nueva, por este orden: lo que el usuario
+elige a mano para esa tarea; el modelo fijo de ajustes, si la selección
+automática está apagada; esta tabla. Con el orquestador encendido, el encargo
+va primero a un director (el de ajustes o el de la clase `principal`), que lo
+reparte en pasos entre las clases de la tabla y los miembros que el usuario
+haya añadido al equipo.
+
+Un proyecto sensible solo sale a Anthropic, lo elija quien lo elija: la
+tabla, el modelo fijo, la elección a mano, el director y cada paso del
+orquestador pasan por la misma comprobación.

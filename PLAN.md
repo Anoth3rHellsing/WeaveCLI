@@ -1100,3 +1100,68 @@ ramas, vista previa, guion, títulos y miniaturas, y un fondo distinto.
   desde el tiquete (es una tarea larga y cara), los títulos con el modelo
   real, una película vertical y todo en macOS. En `E:` crear el proyecto y
   traer la película tardó más de dos minutos (el disco).
+
+### 20-12-2026, QA, todos los proveedores de Hermes, catálogo diario, orquestador y ajustes (adelantado por el usuario)
+
+Pedido directo del usuario, fuera de la fase activa (la 2 sigue abierta: nada
+de esto cambia qué anota la sombra). Rama `claude/zen-cray-a09683`.
+
+- **Proveedores.** `Instructions/proveedores.yaml` lista los 47 que Hermes
+  admite con `--provider` (nombre de la variable de clave, nunca la clave).
+  `weave/proveedores.py` valida proveedor y modelo antes de que lleguen a la
+  línea de comandos de Hermes. Un modelo de fuera de `precios.yaml` se
+  escribe `proveedor:modelo`.
+- **Sensible = solo Anthropic.** Antes se comparaba con "deepseek"; con 47
+  proveedores eso dejaba salir un proyecto sensible por cualquier otro. Ahora
+  es una lista de permitidos (`PROVEEDORES_SENSIBLES`) y la pasan la tabla, el
+  modelo fijo, la elección a mano, el chat, la entrevista de módulos, los
+  títulos de cine, el director y cada paso del orquestador.
+- **Catálogo diario** (`weave/catalogo.py`): OpenRouter (su API pública de
+  modelos) y models.dev, una vez al día, en `data/catalogo/`. De ahí salen los
+  gratuitos de OpenRouter, que se pueden usar tal cual, y el precio de lo que
+  no está en `precios.yaml` (se etiqueta como estimación del catálogo).
+  **Cambia una regla del proyecto:** los precios ya no salen solo de
+  `precios.yaml`. Los de Claude y DeepSeek siguen saliendo de ahí.
+- **Ajustes** (`data/ajustes.json`): la selección automática se puede apagar
+  (manda el modelo fijo de CODE); modelo del chat; favoritos; interfaz.
+- **Orquestador** (`weave/orquestador.py`): un director devuelve un bloque
+  `weave-plan` con pasos y cada paso lo ejecuta, sin preguntar, el modelo del
+  miembro del equipo que le toca. Tests una vez, al final. Si el director no
+  deja plan, queda como una vuelta normal.
+- **Cliente:** pestaña AJUSTES, botón de modelo en el prompt (`/modelo`,
+  `/orquestar`, `/interfaz`), color por modelo (el del proveedor con un matiz
+  por modelo; en OpenRouter manda la casa del modelo) y dos interfaces: «Open
+  Coded» (la de siempre) y «Clean» (sin olas, marcos ni fondos animados;
+  colores suaves). Con la ventana oculta no se anima nada y se pregunta al
+  servidor cada 6-30 s.
+- **QA y seguridad, lo arreglado:** el guardián ya no da por bueno el arranque
+  cuando contesta otro cliente viejo; rutas con espacios o tildes en las URI
+  de SQLite; nombres con tildes en `git status`; el `.env` de Hermes en macOS;
+  XSS desde la ficha de una película; el visor ya no sirve `.git` ni archivos
+  con pinta de secreto; los tests de un módulo de la tienda no se ejecutan
+  solos; la aprobación de un backend cubre todos sus `.py`; la barrera cierra
+  `send-pack`, `-C`, `--git-dir`, alias y escrituras en `.git`; el panel no se
+  deja enmarcar por otra web; `/peli` va en un sandbox sin origen;
+  `salud.restaurar` no escribe fuera de la instalación; los mensajes de git se
+  leen en inglés aunque el sistema esté en otro idioma. El coste de la lista
+  de tareas sale de una consulta por lote (antes, una por tarea cada 1,2 s).
+- **Riesgo que queda (el más serio):** todos los módulos y las webs del visor
+  comparten un mismo origen (puerto del cliente + 1). El frontend de un módulo
+  malicioso o una web de un proyecto puede leer archivos no secretos de otros
+  proyectos por `/v/pN/…` y hablar con el backend aprobado de otro módulo.
+  La solución es un origen (puerto) por módulo y por proyecto; es un cambio de
+  diseño y no está hecho.
+- **Sin probar:** nada de esto con el Hermes real (solo con `hermes_falso.py`),
+  ni en Windows ni en macOS; un proveedor de verdad distinto de Anthropic y
+  DeepSeek; que cada modelo gratuito de OpenRouter admita de verdad las
+  herramientas que dice el catálogo; la captura de coste del plugin con
+  modelos de OpenRouter (depende de qué nombre de modelo devuelva Hermes).
+- **Pendiente:** el origen por módulo; `leer_archivo` lee el archivo entero
+  aunque enseñe un trozo; `modulos.listar()` vuelve a calcular hashes cada 4 s.
+- Dependencia de Hermes, medida: el bucle de agente, las herramientas, las
+  sesiones (`--resume`), las skills, la compresión de contexto y los 47
+  proveedores son de Hermes; de Weave son el enrutado, las ramas, los tests,
+  el registro de coste, la barrera y el cliente. Llamar a las API sin Hermes
+  solo es barato para el CHAT (ya va sin herramientas); para CODE habría que
+  reescribir el agente. Recomendación: no independizarse; como mucho, una vía
+  directa opcional para el chat y el director del orquestador.
