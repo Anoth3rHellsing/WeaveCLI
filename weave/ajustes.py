@@ -30,7 +30,7 @@ DEFECTO = {
     "seleccion_automatica": True,
     "modelo_code": None,      # {proveedor, modelo, esfuerzo}: el fijo de CODE, UPGRADES y CINE
     "modelo_chat": None,      # el fijo del chat; None: el barato de siempre
-    "orquestador": {"activo": False, "director": None, "max_pasos": 6, "equipo": []},
+    "orquestador": {"activo": False, "director": None, "max_pasos": 6, "equipo": [], "revisor": True},
     "favoritos": [],          # [{proveedor, modelo, nombre}]
     "catalogo_diario": True,
     "interfaz": "open-coded",
@@ -93,7 +93,9 @@ def _orquestador(valor):
         claves.add(clave)
         equipo.append(dict(modelo(m, f"equipo «{clave}»"), clave=clave, para=str(m.get("para") or "").strip()[:160]))
     return {"activo": bool(valor.get("activo")), "director": modelo(valor.get("director"), "director"),
-            "max_pasos": max(1, min(pasos, MAX_PASOS)), "equipo": equipo}
+            "max_pasos": max(1, min(pasos, MAX_PASOS)), "equipo": equipo,
+            # tras el último paso, el director mira si lo hecho cumple el encargo (una vuelta más)
+            "revisor": bool(valor.get("revisor", True))}
 
 
 def normalizar(crudo):

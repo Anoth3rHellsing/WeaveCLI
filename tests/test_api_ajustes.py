@@ -132,11 +132,12 @@ class TestAPIAjustes(unittest.TestCase):
                                                    "texto": "plan: mecanica=escribe alfa | exploracion=escribe beta"})
         self.assertEqual(st, 200, r)
         t = self.esperar(r["id"])
-        self.assertEqual((t["estado"], t["modo"], t["modelo"]), ("lista", "orquestador", "claude-haiku-5-5"), t)
+        self.assertEqual((t["estado"], t["modo"], t["modelo"]), ("lista", "orquestador", "claude-sonnet-5-5"), t)   # acaba el revisor
         st, ev = self.pedir("GET", f"/api/tareas/{r['id']}/eventos?desde=0")
         planes = [e["datos"]["orquestador"] for e in ev if e["tipo"] == "sistema" and (e["datos"] or {}).get("orquestador")]
         self.assertEqual([p["clave"] for p in planes[0]["plan"]], ["mecanica", "exploracion"])
-        self.assertEqual([(p["paso"], p["de"], p["proveedor"]) for p in planes[1:]], [(1, 2, "deepseek"), (2, 2, "anthropic")])
+        self.assertEqual([(p["paso"], p["de"], p["proveedor"]) for p in planes[1:3]], [(1, 2, "deepseek"), (2, 2, "anthropic")])
+        self.assertEqual((planes[3]["revisor"]["modelo"], planes[4]["revision"]["cumple"]), ("claude-sonnet-5-5", True))
         # la lista trae el coste de todas en una consulta, con las mismas claves de antes
         st, lista = self.pedir("GET", "/api/tareas")
         fila = next(x for x in lista if x["id"] == r["id"])

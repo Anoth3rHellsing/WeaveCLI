@@ -536,30 +536,81 @@ class Ejecutor:
             pasos = []
         else:
             _tareas.evento(con, tarea_id, "sistema", _orquestador.texto_plan(pasos), {"orquestador": {"plan": pasos}})
-        for paso in pasos:
-            with self.cerrojo:
-                if tarea_id in self.parar_pedido:
-                    return
-            # el primer paso abre sesión siempre, aunque le toque al mismo modelo que dirigió: la del
-            # director empezó con «no cambies archivos» y sin las reglas de quien programa
-            self._cambiar_modelo(con, tarea_id, paso, sesion_nueva=paso["n"] == 1)
-            _tareas.evento(con, tarea_id, "sistema",
-                           f"Orquestador: paso {paso['n']}/{len(pasos)} → {paso['modelo']} · {paso['esfuerzo']}: {paso['titulo']}",
-                           {"orquestador": {"paso": paso["n"], "de": len(pasos), "modelo": paso["modelo"],
-                                            "proveedor": paso["proveedor"]}})
-            pedido = _orquestador.texto_paso(paso, len(pasos))
-            _tareas.evento(con, tarea_id, "usuario", pedido, {"automatico": True, "orquestador": paso["n"]})
-            _tareas.actualizar(con, tarea_id, estado="trabajando")
-            estado, _ = self._vuelta_con(con, tarea_id, pedido, automatica=True, con_tests=False)
-            if estado != "lista":
-                _tareas.evento(con, tarea_id, "sistema", f"Orquestador: el paso {paso['n']} no terminó bien; "
-                               f"quedan {len(pasos) - paso['n']} sin hacer. Escribe para seguir desde aquí.")
-                return
+        if not self._hacer_pasos(con, tarea_id, pasos):
+            return
         if pasos:
             _tareas.evento(con, tarea_id, "sistema", f"Orquestador: los {len(pasos)} paso(s) están hechos.")
+            if aj["revisor"] and not self._revisar(con, tarea_id, pasos, miembros, aj["director"], sensible):
+                return
             self._tests_tras_vuelta(con, tarea_id, automatica=False)
         elif _tareas.tarea(con, tarea_id)["ultimo_commit"]:   # el director cambió algo por su cuenta
             self._tests_tras_vuelta(con, tarea_id, automatica=False)
+
+    def _hacer_pasos(self, con, tarea_id, pasos, arreglo=False):
+        """Lanza cada paso, en orden y sin preguntar, con el modelo de su miembro del equipo.
+        `arreglo`: son las correcciones que pidió el revisor. False si lo pararon o un paso no acabó bien."""
+        que = "corrección" if arreglo else "paso"
+        for paso in pasos:
+            with self.cerrojo:
+                if tarea_id in self.parar_pedido:
+                    return False
+            # el primero abre sesión siempre, aunque le toque al mismo modelo que dirigió o revisó: esa
+            # sesión empezó con «no cambies archivos» y sin las reglas de quien programa
+            self._cambiar_modelo(con, tarea_id, paso, sesion_nueva=paso["n"] == 1)
+            _tareas.evento(con, tarea_id, "sistema",
+                           f"Orquestador: {que} {paso['n']}/{len(pasos)} → {paso['modelo']} · {paso['esfuerzo']}: {paso['titulo']}",
+                           {"orquestador": {"arreglo" if arreglo else "paso": paso["n"], "de": len(pasos),
+                                            "modelo": paso["modelo"], "proveedor": paso["proveedor"]}})
+            pedido = _orquestador.texto_paso(paso, len(pasos), arreglo)
+            _tareas.evento(con, tarea_id, "usuario", pedido,
+                           {"automatico": True, "orquestador": f"arreglo-{paso['n']}" if arreglo else paso["n"]})
+            _tareas.actualizar(con, tarea_id, estado="trabajando")
+            estado, _ = self._vuelta_con(con, tarea_id, pedido, automatica=True, con_tests=False)
+            if estado != "lista":
+                _tareas.evento(con, tarea_id, "sistema",
+                               f"Orquestador: {'la' if arreglo else 'el'} {que} {paso['n']} no terminó bien; "
+                               f"quedan {len(pasos) - paso['n']} sin hacer. Escribe para seguir desde aquí.")
+                return False
+        return True
+
+    def _revisar(self, con, tarea_id, pasos, miembros, fijado, sensible):
+        """Tras el último paso, el modelo director mira si lo hecho cumple el encargo. Si falta algo
+        reparte las correcciones (pocas, una sola ronda) y se hacen como los pasos del plan.
+        False si la tarea se paró o falló por el camino: entonces no toca correr los tests."""
+        with self.cerrojo:
+            if tarea_id in self.parar_pedido:
+                return False
+        d = _orquestador.director(sensible, fijado)
+        self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)   # sesión propia: no hereda la de quien programó
+        _tareas.evento(con, tarea_id, "sistema", f"Orquestador: revisa {d['modelo']} · {d['esfuerzo']}.",
+                       {"orquestador": {"revisor": d}})
+        pedido = _orquestador.texto_revision(pasos, miembros)
+        # en el registro va una línea, no el pedido entero: quien haga después una corrección recibe la
+        # conversación en su relevo y no debe leer ahí «no cambies ningún archivo» como si fuera para él
+        _tareas.evento(con, tarea_id, "usuario", _orquestador.AVISO_REVISION, {"automatico": True, "orquestador": "revision"})
+        _tareas.actualizar(con, tarea_id, estado="trabajando")
+        estado, resultado = self._vuelta_con(con, tarea_id, pedido, automatica=True, con_tests=False,
+                                             nota=nota_director_rama)
+        if estado != "lista":
+            _tareas.evento(con, tarea_id, "sistema", "Orquestador: la revisión no terminó bien. Los pasos del plan sí "
+                           "están hechos y guardados en la rama: [T] corre los tests.")
+            return False
+        try:
+            cumple, motivo, arreglos = _orquestador.leer_revision((resultado or {}).get("texto"), miembros)
+        except _orquestador.ErrorPlan as e:
+            _tareas.evento(con, tarea_id, "sistema", f"Orquestador: el revisor no dejó un veredicto que seguir ({e}). "
+                           "Lee su respuesta.")
+            self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)
+            return True
+        _tareas.evento(con, tarea_id, "sistema", _orquestador.texto_veredicto(cumple, motivo, arreglos),
+                       {"orquestador": {"revision": {"cumple": cumple, "motivo": motivo, "arreglos": arreglos}}})
+        if not self._hacer_pasos(con, tarea_id, arreglos, arreglo=True):
+            return False
+        if arreglos:
+            _tareas.evento(con, tarea_id, "sistema", f"Orquestador: las {len(arreglos)} corrección(es) están hechas.")
+        else:   # lo siguiente que escriba el usuario no sigue en la sesión del revisor («no cambies ningún archivo»)
+            self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)
+        return True
 
     def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None, con_tests=True, nota=nota_rama):
         """Una vuelta de Hermes con `texto`. Devuelve (estado final, resultado de Hermes).

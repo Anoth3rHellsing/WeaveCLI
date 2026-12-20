@@ -8,7 +8,10 @@ trabaja en cada vuelta:
 2. Weave lanza cada paso, en orden y sin preguntar, con el modelo de ese miembro. Cada paso
    abre sesión con un relevo (el encargo, lo hecho hasta entonces y las instrucciones del
    director), igual que al escalar.
-3. Al acabar el último paso se corren los tests, como en cualquier tarea.
+3. Al acabar el último paso, el revisor (el mismo modelo que dirigió, en una sesión nueva) mira
+   si lo hecho cumple el encargo. Si falta algo reparte los arreglos, pocos y en una sola ronda,
+   y se hacen como los pasos. Se apaga en ajustes (`orquestador.revisor`).
+4. Después se corren los tests, como en cualquier tarea.
 
 El equipo sale de la tabla de enrutado.md (una entrada por clase, con el modelo que Weave
 usaría para ella) más los miembros que el usuario añada en ajustes. El director elige por
@@ -30,6 +33,9 @@ SIN_PASOS = ("auxiliar",)        # clases que no hacen pasos de trabajo (título
 MAX_INSTRUCCIONES = 8000
 MAX_TITULO = 90
 BLOQUE = "weave-plan"
+BLOQUE_REVISION = "weave-revision"
+MAX_ARREGLOS = 3       # los pasos que puede pedir el revisor; no hay segunda revisión
+AVISO_REVISION = "(Weave · orquestador) Revisión: ¿lo hecho cumple el encargo original?"   # lo que queda en el registro
 MODO = "orquestador"   # tareas.modo de una tarea orquestada
 MARCA = "[Weave · orquestador]"
 # Para qué sirve cada clase, dicho sin las palabras clave del clasificador: la nota del director
@@ -104,23 +110,23 @@ def nota_director(miembros, max_pasos):
             "Encargo del usuario:\n")
 
 
-def _json_del_plan(texto):
+def _json_del_plan(texto, bloque=BLOQUE, primera='"pasos"'):
     t = str(texto or "")
     m = None
-    for m in re.finditer(r"```" + BLOQUE + r"\s*\n(.*?)```", t, re.S):
+    for m in re.finditer(r"```" + bloque + r"\s*\n(.*?)```", t, re.S):
         pass   # el último bloque: el director puede citar el formato antes
     crudo = m.group(1) if m else None
-    if crudo is None:   # sin la valla: el último objeto con "pasos"
-        i = t.rfind('{"pasos"')
+    if crudo is None:   # sin la valla: el último objeto que empieza por la clave esperada
+        i = t.rfind("{" + primera)
         if i < 0:
             i = t.rfind("{\n")
         if i < 0:
-            raise ErrorPlan("no trae el bloque del plan")
+            raise ErrorPlan("no trae el bloque esperado")
         crudo = t[i:t.rfind("}") + 1]
     try:
         return json.loads(crudo)
     except json.JSONDecodeError as e:
-        raise ErrorPlan(f"el plan no es JSON válido ({e.msg})")
+        raise ErrorPlan(f"el bloque no es JSON válido ({e.msg})")
 
 
 def leer_plan(texto, miembros, max_pasos):
@@ -130,6 +136,10 @@ def leer_plan(texto, miembros, max_pasos):
     pasos = d.get("pasos") if isinstance(d, dict) else None
     if not isinstance(pasos, list):
         raise ErrorPlan("el plan no trae la lista «pasos»")
+    return _pasos(pasos, miembros, max_pasos)
+
+
+def _pasos(pasos, miembros, max_pasos):
     por_clave = {m["clave"]: m for m in miembros}
     if not por_clave:
         raise ErrorPlan("no hay equipo al que repartir")
@@ -152,12 +162,63 @@ def leer_plan(texto, miembros, max_pasos):
     return out
 
 
-def texto_paso(paso, total):
-    """El mensaje que recibe el modelo de un paso (va como «mensaje nuevo» del relevo)."""
-    return (f"(Weave · orquestador) Paso {paso['n']} de {total}, encargado por el modelo director: {paso['titulo']}\n\n"
+def texto_paso(paso, total, arreglo=False):
+    """El mensaje que recibe el modelo de un paso (va como «mensaje nuevo» del relevo).
+    `arreglo`: el paso lo pidió el revisor, después del plan."""
+    cabecera = (f"Corrección {paso['n']} de {total}, pedida por el modelo revisor" if arreglo
+                else f"Paso {paso['n']} de {total}, encargado por el modelo director")
+    return (f"(Weave · orquestador) {cabecera}: {paso['titulo']}\n\n"
             f"{paso['instrucciones']}\n\n"
             "Haz solo este paso, sobre lo que ya hay en la carpeta. Al acabar di qué cambiaste y qué queda para el "
             "paso siguiente.")
+
+
+def texto_revision(pasos, miembros, max_arreglos=MAX_ARREGLOS):
+    """El mensaje que recibe el revisor (va como «mensaje nuevo» del relevo, que ya trae el encargo
+    entero, lo que contestó cada paso y los archivos que cambió la rama)."""
+    hechos = "\n".join(f"  {p['n']}. {p['titulo']} ({p['clave']})" for p in pasos)
+    lista = "\n".join(f"- {m['clave']}: {m['modelo']} · {m['esfuerzo']} — {m['para']}" for m in miembros)
+    return (f"{MARCA} En esta vuelta eres el revisor: los pasos del plan ya están hechos y toca comprobar si el "
+            "resultado cumple el encargo original, que va arriba entero. No cambies ningún archivo: mira lo que hay "
+            "en la carpeta y la diferencia de la rama con su base, y decide.\n\n"
+            f"Pasos hechos:\n{hechos}\n\n"
+            f"Equipo (se elige por su clave):\n{lista}\n\n"
+            "Si el encargo está cumplido, dilo en una frase. Si falta algo o algo quedó mal, reparte las correcciones "
+            f"entre el equipo, {max_arreglos} como mucho, con instrucciones que basten solas. No pidas mejoras que el "
+            "encargo no pide: cada corrección cuesta otra vuelta. Los tests los corre Weave después.\n\n"
+            "Termina tu respuesta con este bloque y nada después:\n"
+            f"```{BLOQUE_REVISION}\n"
+            '{"cumple": true, "motivo": "<una frase>", "pasos": [{"para": "<clave>", "titulo": "<una línea>", '
+            '"instrucciones": "<todo lo que necesita quien lo haga>"}]}\n'
+            "```\n"
+            'Con "cumple": true la lista de pasos va vacía.')
+
+
+def leer_revision(texto, miembros, max_arreglos=MAX_ARREGLOS):
+    """(cumple, motivo, correcciones) del veredicto del revisor. ErrorPlan si no hay veredicto que seguir.
+    Si dice que cumple no se hace ninguna corrección, traiga lo que traiga la lista."""
+    d = _json_del_plan(texto, BLOQUE_REVISION, '"cumple"')
+    if not isinstance(d, dict) or not isinstance(d.get("cumple"), bool):
+        raise ErrorPlan("el veredicto no dice si cumple")
+    motivo = str(d.get("motivo") or "").strip().splitlines()[0][:300] if str(d.get("motivo") or "").strip() else ""
+    pasos = d.get("pasos") if isinstance(d.get("pasos"), list) else []
+    if d["cumple"] or not pasos:
+        return d["cumple"], motivo, []
+    try:
+        return False, motivo, _pasos(pasos, miembros, max_arreglos)
+    except ErrorPlan:
+        return False, motivo, []
+
+
+def texto_veredicto(cumple, motivo, arreglos):
+    """El veredicto del revisor, para el registro de la tarea."""
+    dicho = f" {motivo}" if motivo else ""
+    if cumple:
+        return f"Orquestador: el revisor da el encargo por cumplido.{dicho}"
+    if not arreglos:
+        return f"Orquestador: el revisor dice que falta algo, pero no repartió correcciones.{dicho} Lee su respuesta."
+    return "Orquestador: el revisor pide %d corrección(es).%s\n%s" % (len(arreglos), dicho, "\n".join(
+        f"  {p['n']}. {p['titulo']} → {p['modelo']} · {p['esfuerzo']} ({p['clave']})" for p in arreglos))
 
 
 def texto_plan(pasos):

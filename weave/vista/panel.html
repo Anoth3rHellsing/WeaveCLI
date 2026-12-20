@@ -2142,6 +2142,7 @@ function pintarAjustes(buscando){
   <span>modelo del CHAT</span>${selModelo('aj-mh',claveModelo(a.modelo_chat),{primera:'el barato de siempre'})}${selEsf('aj-eh',a.modelo_chat?.esfuerzo||'medium')}</div>
  <h2>&gt; orquestador</h2>
  <label><input type="checkbox" id="aj-orq"${orq.activo?' checked':''}> orquestar las tareas nuevas: un modelo director reparte el encargo en pasos y cada paso lo hace el modelo de su miembro del equipo, sin preguntar</label>
+ <label><input type="checkbox" id="aj-orv"${orq.revisor?' checked':''}> revisor: al acabar los pasos, el director mira si lo hecho cumple el encargo y, si falta algo, reparte hasta 3 correcciones (una vuelta más del director por tarea)</label>
  <div class="dim">los tests se corren una vez, al final. para una tarea suelta: /orquestar o el botón de modelo.</div>
  <div class="fila3"><span>director</span>${selModelo('aj-od',claveModelo(orq.director),{primera:`el de la tabla (${eq.director?eq.director.modelo:'?'})`,soloHerr:true})}${selEsf('aj-oe',orq.director?.esfuerzo||'medium')}
   <span>pasos máx.</span><input type="number" id="aj-op" min="1" max="12" value="${+orq.max_pasos||6}"><span></span></div>
@@ -2195,6 +2196,7 @@ function pintarAjustes(buscando){
  $('aj-mc').onchange=$('aj-ec').onchange=()=>guardarAjustes({modelo_code:fijo('aj-mc','aj-ec')},'modelo fijo de CODE guardado');
  $('aj-mh').onchange=$('aj-eh').onchange=()=>guardarAjustes({modelo_chat:fijo('aj-mh','aj-eh')},'modelo del chat guardado');
  $('aj-orq').onchange=ev=>guardarAjustes({orquestador:{activo:ev.target.checked}},ev.target.checked?'orquestador encendido para las tareas nuevas':'orquestador apagado');
+ $('aj-orv').onchange=ev=>guardarAjustes({orquestador:{revisor:ev.target.checked}},ev.target.checked?'revisor encendido':'revisor apagado: tras los pasos van directamente los tests');
  $('aj-od').onchange=$('aj-oe').onchange=()=>guardarAjustes({orquestador:{director:fijo('aj-od','aj-oe')}},'director guardado');
  $('aj-op').onchange=ev=>guardarAjustes({orquestador:{max_pasos:+ev.target.value||6}});
  $('aj-qa').onclick=()=>{

@@ -1165,3 +1165,22 @@ de esto cambia qué anota la sombra). Rama `claude/zen-cray-a09683`.
   solo es barato para el CHAT (ya va sin herramientas); para CODE habría que
   reescribir el agente. Recomendación: no independizarse; como mucho, una vía
   directa opcional para el chat y el director del orquestador.
+
+### 20-12-2026, orquestador: el revisor (pedido del usuario)
+
+- Idea tomada de NOCA (NVIDIA), que separa planificador, ejecutor y evaluador;
+  de su código no se ha incluido nada. Tras el último paso, el modelo director
+  abre una sesión nueva como revisor: no cambia archivos, mira la rama y deja
+  un bloque `weave-revision` con `cumple`, `motivo` y, si falta algo, hasta 3
+  correcciones repartidas por clave. Se hacen como los pasos y después van los
+  tests. Una sola ronda: no hay segunda revisión.
+- Cuesta una vuelta más del director por tarea orquestada. Viene encendido y
+  se apaga en AJUSTES (`orquestador.revisor`).
+- En el registro de la tarea queda una línea del pedido de revisión, no el
+  pedido entero: quien corrige recibe la conversación en su relevo y no debe
+  leer ahí «no cambies ningún archivo». Tras la revisión, el siguiente mensaje
+  del usuario abre sesión nueva por la misma razón.
+- Si el revisor no deja veredicto, se dice y los tests se corren igual; si su
+  vuelta falla, el trabajo de los pasos queda guardado y se indica `[T]`.
+- **Sin probar:** con un modelo real (solo con `hermes_falso.py`): que el
+  revisor respete el formato y no pida mejoras que el encargo no pide.

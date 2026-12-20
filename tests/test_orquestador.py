@@ -93,6 +93,74 @@ class TestPlan(unittest.TestCase):
         self.assertEqual((p["proveedor"], p["modelo"], p["esfuerzo"]), ("deepseek", "deepseek-v4-pro", "medium"))
 
 
+class TestRevision(unittest.TestCase):
+    def setUp(self):
+        self.equipo = orquestador.equipo()
+
+    def leer(self, cuerpo):
+        return orquestador.leer_revision("Mirado.\n```weave-revision\n" + cuerpo + "\n```", self.equipo)
+
+    def test_cumple(self):
+        self.assertEqual(self.leer('{"cumple": true, "motivo": "todo está\\nsegunda línea", "pasos": []}'),
+                         (True, "todo está", []))
+        # si dice que cumple no se corrige nada, traiga lo que traiga la lista
+        self.assertEqual(self.leer('{"cumple": true, "pasos": [{"para": "mecanica", "instrucciones": "x"}]}')[2], [])
+
+    def test_no_cumple_y_reparte(self):
+        cumple, motivo, pasos = self.leer('{"cumple": false, "motivo": "falta el test", "pasos": ['
+                                          '{"para": "mecanica", "titulo": "añadir el test", "instrucciones": "hazlo"},'
+                                          '{"para": "inventada", "instrucciones": "otra cosa"}]}')
+        self.assertEqual((cumple, motivo), (False, "falta el test"))
+        self.assertEqual([(p["n"], p["clave"], p["modelo"]) for p in pasos],
+                         [(1, "mecanica", "deepseek-v4-pro"), (2, "principal", "claude-sonnet-5-5")])
+
+    def test_tope_de_correcciones(self):
+        pasos = ",".join('{"para": "mecanica", "instrucciones": "c%d"}' % i for i in range(9))
+        self.assertEqual(len(self.leer('{"cumple": false, "pasos": [%s]}' % pasos)[2]), orquestador.MAX_ARREGLOS)
+
+    def test_no_cumple_sin_correcciones(self):
+        self.assertEqual(self.leer('{"cumple": false, "motivo": "no sé qué falta"}'), (False, "no sé qué falta", []))
+        self.assertEqual(self.leer('{"cumple": false, "pasos": [{"para": "mecanica"}]}')[2], [])   # sin instrucciones
+
+    def test_sin_veredicto(self):
+        for malo in ("Me parece bien.", "```weave-revision\n{no es json}\n```", '```weave-revision\n{"cumple": "sí"}\n```',
+                     '```weave-revision\n[1, 2]\n```'):
+            with self.assertRaises(orquestador.ErrorPlan, msg=malo):
+                orquestador.leer_revision(malo, self.equipo)
+
+    def test_sin_la_valla_tambien_se_lee(self):
+        self.assertEqual(orquestador.leer_revision('Listo. {"cumple": true, "motivo": "ok", "pasos": []}', self.equipo),
+                         (True, "ok", []))
+
+    def test_los_textos_fijos_no_mueven_la_clase(self):
+        tabla = enrutado.leer()
+        pasos = [{"n": 1, "titulo": "un paso", "clave": "mecanica"}]
+        for texto in (orquestador.texto_revision(pasos, self.equipo), orquestador.AVISO_REVISION,
+                      orquestador.texto_paso({"n": 1, "titulo": "t", "instrucciones": "i"}, 2, arreglo=True)):
+            self.assertEqual(enrutado.clasificar(tabla, texto)[0], enrutado.CLASE_POR_DEFECTO, texto)
+
+    def test_el_pedido_dice_lo_que_tiene_que_decir(self):
+        t = orquestador.texto_revision([{"n": 1, "titulo": "un paso", "clave": "mecanica"}], self.equipo)
+        for trozo in ("eres el revisor", "No cambies ningún archivo", "1. un paso (mecanica)", "weave-revision",
+                      f"{orquestador.MAX_ARREGLOS} como mucho"):
+            self.assertIn(trozo, t)
+        self.assertNotIn("eres el revisor", orquestador.AVISO_REVISION)   # lo que queda en el registro es otra cosa
+
+    def test_veredicto_para_el_registro(self):
+        self.assertIn("por cumplido", orquestador.texto_veredicto(True, "ok", []))
+        self.assertIn("no repartió correcciones", orquestador.texto_veredicto(False, "", []))
+        self.assertIn("pide 1 corrección(es)", orquestador.texto_veredicto(False, "falta", [
+            {"n": 1, "titulo": "t", "modelo": "m", "esfuerzo": "low", "clave": "mecanica"}]))
+
+    def test_ajuste_del_revisor(self):
+        db = Path(tempfile.mkdtemp()) / "weave.db"
+        self.addCleanup(shutil.rmtree, db.parent, ignore_errors=True)
+        self.assertTrue(ajustes.leer(db)["orquestador"]["revisor"])           # de fábrica, encendido
+        self.assertFalse(ajustes.guardar({"orquestador": {"revisor": False}}, db)["orquestador"]["revisor"])
+        a = ajustes.guardar({"orquestador": {"activo": True}}, db)             # lo demás no lo vuelve a encender
+        self.assertEqual((a["orquestador"]["revisor"], a["orquestador"]["activo"]), (False, True))
+
+
 class TestOrquestar(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
@@ -126,7 +194,8 @@ class TestOrquestar(unittest.TestCase):
                             esperar=True, orquestar=True)
         t, ev = self.t(tid)
         self.assertEqual((t["estado"], t["modo"], t["eleccion"]), ("lista", "orquestador", "orquestador"), ev)
-        self.assertEqual(self.modelos(), ["claude-sonnet-5-5", "deepseek-v4-pro", "claude-opus-5-5"])
+        # director, los dos pasos y el revisor (el mismo modelo que dirigió)
+        self.assertEqual(self.modelos(), ["claude-sonnet-5-5", "deepseek-v4-pro", "claude-opus-5-5", "claude-sonnet-5-5"])
         for nombre in ("uno.txt", "dos.txt"):
             self.assertTrue((Path(t["worktree"]) / nombre).exists(), nombre)
         textos = [e["texto"] or "" for e in ev]
@@ -134,20 +203,26 @@ class TestOrquestar(unittest.TestCase):
         self.assertTrue(any(x.startswith("Orquestador: paso 1/2 → deepseek-v4-pro") for x in textos))
         self.assertTrue(any(x.startswith("Orquestador: paso 2/2 → claude-opus-5-5") for x in textos))
         self.assertTrue(any("los 2 paso(s) están hechos" in x for x in textos))
-        self.assertEqual(len(tareas.sesiones(t)), 3)                 # el coste cuenta las tres sesiones
-        self.assertEqual((t["modelo"], t["tests_ok"]), ("claude-opus-5-5", 1))   # los tests, una vez y al final
+        self.assertTrue(any(x.startswith("Orquestador: revisa claude-sonnet-5-5") for x in textos))
+        self.assertTrue(any(x.startswith("Orquestador: el revisor da el encargo por cumplido. está todo") for x in textos))
+        self.assertEqual(len(tareas.sesiones(t)), 4)                 # el coste cuenta las cuatro sesiones
+        self.assertEqual((t["modelo"], t["tests_ok"]), ("claude-sonnet-5-5", 1))   # los tests, una vez y al final
         self.assertEqual(sum(1 for x in textos if x.startswith("Tests")), 1, textos)
-        # los pasos son mensajes automáticos, no del usuario
+        self.assertLess(max(i for i, x in enumerate(textos) if "el revisor da" in x),
+                        min(i for i, x in enumerate(textos) if x.startswith("Tests")))   # primero se revisa
+        # los pasos y la revisión son mensajes automáticos, no del usuario
         auto = [e for e in ev if e["tipo"] == "usuario" and (e["datos"] or {}).get("automatico")]
-        self.assertEqual([(e["datos"] or {}).get("orquestador") for e in auto], [1, 2])
+        self.assertEqual([(e["datos"] or {}).get("orquestador") for e in auto], [1, 2, "revision"])
+        # lo que escriba ahora el usuario no sigue en la sesión del revisor, que no podía cambiar archivos
+        self.assertEqual((t["sesion_id"], t["relevo"]), (None, 1))
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_el_primer_paso_abre_sesion_aunque_le_toque_al_modelo_que_dirigio(self):
         tid = self.ej.nueva(self.pid, "plan: principal=escribe uno", esperar=True, orquestar=True)
         t, ev = self.t(tid)
         self.assertEqual(t["estado"], "lista", ev)
-        self.assertEqual(self.modelos(), ["claude-sonnet-5-5", "claude-sonnet-5-5"])
-        self.assertEqual(len(tareas.sesiones(t)), 2)   # la del director no se reutiliza para programar
+        self.assertEqual(self.modelos(), ["claude-sonnet-5-5"] * 3)
+        self.assertEqual(len(tareas.sesiones(t)), 3)   # ni la del director ni la del revisor se reutilizan para programar
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_sin_pasos_contesta_el_director_y_no_hay_mas_vueltas(self):
@@ -188,13 +263,73 @@ class TestOrquestar(unittest.TestCase):
         tid = self.ej.nueva(self.pid, "plan: mecanica=escribe uno | dificil=escribe dos", esperar=True)
         t, ev = self.t(tid)
         self.assertEqual((t["estado"], t["modo"]), ("lista", "orquestador"), ev)
-        self.assertEqual(len(self.modelos()), 2)   # director + 1 paso: el tope de pasos manda
+        self.assertEqual(len(self.modelos()), 3)   # director + 1 paso (el tope de pasos manda) + revisor
         ramas.descartar(self.repo, t["worktree"], t["rama"])
         self.llamadas.unlink()
         tid = self.ej.nueva(self.pid, "plan: mecanica=escribe tres", esperar=True, manual={"modelo": "claude-haiku-5-5"})
         t, ev = self.t(tid)
         self.assertEqual((t["estado"], t["modo"], t["modelo"]), ("lista", None, "claude-haiku-5-5"), ev)
         self.assertEqual(self.modelos(), ["claude-haiku-5-5"])
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_el_revisor_pide_correcciones_y_se_hacen_antes_de_los_tests(self):
+        tid = self.ej.nueva(self.pid, "plan: mecanica=escribe uno ; revision: dificil=escribe tres",
+                            esperar=True, orquestar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "lista", ev)
+        self.assertEqual(self.modelos(), ["claude-sonnet-5-5", "deepseek-v4-pro", "claude-sonnet-5-5", "claude-opus-5-5"])
+        for nombre in ("uno.txt", "tres.txt"):
+            self.assertTrue((Path(t["worktree"]) / nombre).exists(), nombre)
+        textos = [e["texto"] or "" for e in ev]
+        self.assertTrue(any(x.startswith("Orquestador: el revisor pide 1 corrección(es). falta una parte") for x in textos))
+        self.assertTrue(any(x.startswith("Orquestador: corrección 1/1 → claude-opus-5-5") for x in textos))
+        self.assertTrue(any("las 1 corrección(es) están hechas" in x for x in textos))
+        self.assertEqual(sum(1 for x in textos if x.startswith("Tests")), 1, textos)   # una vez, tras la corrección
+        self.assertEqual(sum(1 for x in textos if x.startswith("Orquestador: revisa")), 1)   # una sola ronda
+        self.assertEqual((t["modelo"], t["tests_ok"]), ("claude-opus-5-5", 1))
+        # quien corrige recibe la conversación en su relevo: ahí no va el pedido del revisor («no cambies…»)
+        self.assertFalse(any("eres el revisor" in (e["texto"] or "") for e in ev))
+        datos = [(e["datos"] or {}).get("orquestador") for e in ev if e["tipo"] == "sistema"]
+        rev = next(d["revision"] for d in datos if isinstance(d, dict) and "revision" in d)
+        self.assertEqual((rev["cumple"], [a["clave"] for a in rev["arreglos"]]), (False, ["dificil"]))
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_el_revisor_se_apaga_en_ajustes(self):
+        ajustes.guardar({"orquestador": {"revisor": False}}, self.db)
+        tid = self.ej.nueva(self.pid, "plan: mecanica=escribe uno ; revision: dificil=escribe tres",
+                            esperar=True, orquestar=True)
+        t, ev = self.t(tid)
+        self.assertEqual((t["estado"], t["tests_ok"]), ("lista", 1), ev)
+        self.assertEqual(self.modelos(), ["claude-sonnet-5-5", "deepseek-v4-pro"])
+        self.assertFalse((Path(t["worktree"]) / "tres.txt").exists())
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_sin_veredicto_se_dice_y_los_tests_se_corren_igual(self):
+        tid = self.ej.nueva(self.pid, "plan: mecanica=escribe uno ; sin veredicto", esperar=True, orquestar=True)
+        t, ev = self.t(tid)
+        self.assertEqual((t["estado"], t["tests_ok"]), ("lista", 1), ev)
+        self.assertTrue(any("no dejó un veredicto que seguir" in (e["texto"] or "") for e in ev))
+        self.assertEqual((t["sesion_id"], t["relevo"]), (None, 1))
+        ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_si_la_revision_falla_el_trabajo_queda_guardado(self):
+        tid = self.ej.nueva(self.pid, "plan: mecanica=escribe uno ; revision rota", esperar=True, orquestar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "error", ev)
+        self.assertTrue(any("la revisión no terminó bien" in (e["texto"] or "") for e in ev))
+        self.assertIn("uno.txt", ramas.git("ls-tree", "-r", "--name-only", t["rama"], cwd=self.repo).stdout)
+        self.assertIsNone(t["tests_ok"])   # no se corrieron: se dice cómo ([T])
+
+    def test_un_proyecto_sensible_tambien_se_revisa_con_anthropic(self):
+        (self.repo / ".weave-sensible").write_text("", encoding="utf-8")
+        ajustes.guardar({"orquestador": {"director": {"proveedor": "deepseek", "modelo": "deepseek-v4-pro"}}}, self.db)
+        tid = self.ej.nueva(self.pid, "plan: mecanica=escribe uno ; revision: mecanica=escribe dos",
+                            esperar=True, orquestar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "lista", ev)
+        lineas = self.llamadas.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lineas), 4)                                   # director, paso, revisor y corrección
+        self.assertEqual({l.split()[0] for l in lineas}, {"anthropic"})
         ramas.descartar(self.repo, t["worktree"], t["rama"])
 
     def test_un_chat_no_se_orquesta(self):
