@@ -57,6 +57,21 @@ CREATE TABLE IF NOT EXISTS eventos (
   datos     TEXT
 );
 CREATE INDEX IF NOT EXISTS eventos_tarea ON eventos(tarea_id, id);
+-- Un intento: un modelo con un esfuerzo trabajando en una tarea hasta que corren los tests
+-- (weave/exito.py). De aquí sale la tasa de éxito por (clase, modelo, esfuerzo).
+CREATE TABLE IF NOT EXISTS intentos (
+  id           INTEGER PRIMARY KEY,
+  tarea_id     INTEGER NOT NULL REFERENCES tareas(id),
+  ts           TEXT NOT NULL,
+  clase        TEXT,
+  proveedor    TEXT NOT NULL,
+  modelo       TEXT NOT NULL,
+  esfuerzo     TEXT NOT NULL,
+  tests_ok     INTEGER,                          -- NULL: aún sin tests corridos
+  escalada_de  INTEGER REFERENCES intentos(id),  -- el intento que falló y del que viene este
+  eje          TEXT                              -- 'esfuerzo' o 'modelo' si es una escalada por tests
+);
+CREATE INDEX IF NOT EXISTS intentos_tarea ON intentos(tarea_id, id);
 """
 
 # Columnas añadidas después (se agregan solas a una base existente).

@@ -155,6 +155,19 @@ def cmd_sombra(con, dias, excluir=()):
                        _registro.sin_sombra(con, desde, excluir=excluir)))
 
 
+def cmd_exito(con, dias):
+    """Tasa de éxito por (clase, modelo, esfuerzo), de los intentos de las tareas del cliente."""
+    from weave import exito, tareas
+    con_t = tareas.conectar()   # prepara la tabla de intentos si la base es anterior a ella
+    try:
+        desde = _iso(inicio_del_dia_local(dias)) if dias else None
+        print(f"Tasa de éxito por clase, modelo y esfuerzo ({'últimos ' + str(dias) + ' días' if dias else 'todo'})\n")
+        print(exito.tabla(exito.tasas(con_t, desde)))
+    finally:
+        con_t.close()
+    return 0
+
+
 def cmd_reclasificar(con, proyecto, clase):
     from weave import enrutado as _enrutado
     e, d = _enrutado.leer(), _precios.leer()
@@ -377,6 +390,8 @@ def main(argv=None):
     s.add_argument("--dias", type=int, default=7)
     s.add_argument("--excluir", action="append", default=[], metavar="PROYECTO",
                    help="deja fuera un proyecto (repetible), p. ej. weave-pruebas")
+    ex = sub.add_parser("exito", help="tasa de éxito (tests en verde) por clase, modelo y esfuerzo")
+    ex.add_argument("--dias", type=int, default=0, help="solo los últimos N días (por defecto, todo)")
     rc = sub.add_parser("reclasificar", help="corrige a mano la clase de un proyecto y recalcula su sombra")
     rc.add_argument("proyecto")
     rc.add_argument("clase")
@@ -433,6 +448,8 @@ def main(argv=None):
             return cmd_cuadre(con, a.dias)
         if a.cmd == "sombra":
             return cmd_sombra(con, a.dias, a.excluir)
+        if a.cmd == "exito":
+            return cmd_exito(con, a.dias)
         if a.cmd == "reclasificar":
             return cmd_reclasificar(con, a.proyecto, a.clase)
         return cmd_gasto(con, a.n if a.cmd == "dias" else 0)

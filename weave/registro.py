@@ -267,6 +267,25 @@ def reclasificar(con, proyecto, clase, sombra):
     return len(filas)
 
 
+def anotar_tests(con, sesion_id, ok):
+    """Los tests de la tarea acaban de correr: lo apunta en las llamadas de esa sesión (y de sus
+    subagentes) que aún no tenían resultado. Devuelve cuántas cambió."""
+    with con:
+        return con.execute("UPDATE runs SET tests_ok = ? WHERE (sesion_id = ? OR sesion_madre = ?) AND tests_ok IS NULL",
+                           (int(bool(ok)), sesion_id, sesion_id)).rowcount
+
+
+def anotar_escalada(con, sesion_nueva, sesion_anterior):
+    """Una escalada por tests: las llamadas de la sesión nueva apuntan, en `escalada_de`, a la
+    última llamada de la sesión que falló. Devuelve cuántas cambió (0 si aquella no dejó ninguna)."""
+    f = con.execute("SELECT MAX(id) FROM runs WHERE sesion_id = ?", (sesion_anterior,)).fetchone()
+    if not f or f[0] is None:
+        return 0
+    with con:
+        return con.execute("UPDATE runs SET escalada_de = ? WHERE sesion_id = ? AND escalada_de IS NULL",
+                           (f[0], sesion_nueva)).rowcount
+
+
 PROVEEDORES_SENSIBLES = ("anthropic",)  # los únicos permitidos para proyectos .weave-sensible
 
 

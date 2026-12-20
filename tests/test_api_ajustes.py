@@ -79,6 +79,27 @@ class TestAPIAjustes(unittest.TestCase):
         st, _ = self.pedir("POST", "/api/ajustes", {"seleccion_automatica": True}, {"X-Weave": "0"})
         self.assertEqual(st, 403)
 
+    def test_2b_escalada_por_tests_y_tasa_de_exito(self):
+        st, d = self.pedir("GET", "/api/ajustes")
+        self.assertEqual(d["ajustes"]["escalada"], {"activa": True, "max": 2})
+        st, d = self.pedir("POST", "/api/ajustes", {"escalada": {"max": 99}})       # por partes y con tope
+        self.assertEqual(d["ajustes"]["escalada"], {"activa": True, "max": 4})
+        st, d = self.pedir("POST", "/api/ajustes", {"escalada": {"activa": False}})
+        self.assertEqual(d["ajustes"]["escalada"], {"activa": False, "max": 4})
+        st, e = self.pedir("POST", "/api/ajustes", {"escalada": {"max": "muchas"}})
+        self.assertEqual(st, 400, e)
+        st, d = self.pedir("GET", "/api/exito")
+        self.assertEqual((st, d["filas"], d["min_intentos"]), (200, [], 5))
+        st, t = self.pedir("POST", "/api/tareas", {"proyecto_id": self.p["id"], "texto": "Renombra la función x"})
+        self.esperar(t["id"])
+        st, d = self.pedir("GET", "/api/exito?dias=1")
+        self.assertEqual([(f["clase"], f["modelo"], f["esfuerzo"], f["intentos"], f["exitos"]) for f in d["filas"]],
+                         [("mecanica", "deepseek-v4-pro", "medium", 1, 1)])
+        self.assertAlmostEqual(d["filas"][0]["tasa"], 2 / 3)
+        st, r = self.pedir("POST", f"/api/tareas/{t['id']}/tests", {})             # [T] a mano: el mismo intento
+        st, d = self.pedir("GET", "/api/exito")
+        self.assertEqual(d["filas"][0]["intentos"], 1)
+
     def test_3_la_seleccion_apagada_fija_el_modelo_de_las_tareas(self):
         self.pedir("POST", "/api/ajustes", {"seleccion_automatica": False,
                                             "modelo_code": {"proveedor": "deepseek", "modelo": "deepseek-flash", "esfuerzo": "low"}})

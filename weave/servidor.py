@@ -10,7 +10,8 @@ Rutas (JSON salvo las dos primeras):
   GET  /peli/<proyecto>               película de la comparativa
   GET  /api/resumen?excluir=a,b       gasto, comparativa, sombra y fugas
   GET  /api/modelos                   modelos, proveedores (con su color) y esfuerzos para elegir a mano
-  GET  /api/ajustes                   POST: {seleccion_automatica?, modelo_code?, modelo_chat?, orquestador?, favoritos?}
+  GET  /api/ajustes                   POST: {seleccion_automatica?, modelo_code?, modelo_chat?, orquestador?, escalada?, favoritos?}
+  GET  /api/exito?dias=N              tasa de éxito (tests en verde) por clase, modelo y esfuerzo
   GET  /api/catalogo?proveedor=&q=&gratis=1   modelos del catálogo diario (OpenRouter y models.dev)
   POST /api/catalogo/refrescar        vuelve a bajar el catálogo ya
   GET  /api/proyectos                 POST: {ruta, comando_tests}
@@ -47,6 +48,7 @@ from weave import chat as _chat
 from weave import cine as _cine
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
+from weave import exito as _exito
 from weave import github as _github
 from weave import modulos as _modulos
 from weave import orquestador as _orquestador
@@ -344,6 +346,13 @@ class Manejador(BaseHTTPRequestHandler):
         filas = [dict(r) for r in _registro.gasto_por_dia(con, inicio.isoformat())]
         return self._json(200, {"dias": dias, "desde_utc": inicio.isoformat(), "estimacion": True,
                                 "total": sum(f["coste_usd"] or 0 for f in filas), "filas": filas})
+
+    def api_exito(self, con, url, _):
+        """Intentos y tasa de éxito suavizada, (éxitos + 1) / (intentos + 2), por clase, modelo y esfuerzo."""
+        from datetime import datetime, timedelta, timezone
+        dias = max(0, min(int(parse_qs(url.query).get("dias", ["0"])[0] or 0), 3660))
+        desde = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(timespec="milliseconds") if dias else None
+        return self._json(200, {"dias": dias, "min_intentos": _exito.MIN_INTENTOS, "filas": _exito.tasas(con, desde)})
 
     def api_paquete(self, con, url, datos):
         ruta = _panel.escribir_paquete(datos, self.dir_bugs)
@@ -687,6 +696,7 @@ class Manejador(BaseHTTPRequestHandler):
         ok, salida = _ramas.correr_tests(t["worktree"], comando)
         _tareas.actualizar(con, t["id"], tests_ok=int(ok), tests_salida=salida)
         _tareas.evento(con, t["id"], "tests", "Tests en verde" if ok else "Tests en rojo", {"ok": ok, "salida": salida})
+        self.ejecutor._anotar_tests(con, t, ok)   # cuenta para la tasa de éxito del modelo
         return self._json(200, {"ok": ok, "salida": salida})
 
     def api_fusionar(self, con, url, datos, tid):
@@ -1159,6 +1169,7 @@ RUTAS = [
     ("GET", r"/peli/(.+)", "pelicula"),
     ("GET", r"/api/resumen", "api_resumen"),
     ("GET", r"/api/gasto", "api_gasto"),
+    ("GET", r"/api/exito", "api_exito"),
     ("GET", r"/api/modelos", "api_modelos"),
     ("GET", r"/api/ajustes", "api_ajustes"),
     ("POST", r"/api/ajustes", "api_ajustes_guardar"),

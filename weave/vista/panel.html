@@ -283,7 +283,7 @@ select option{background:#120c1e}
 .ops2 b{font-weight:600}.ops2 span{color:var(--dim)}
 .ajs .fila3{display:grid;grid-template-columns:16ch minmax(0,1fr) 12ch;gap:6px 1ch;align-items:center;margin:8px 0}
 .ajs .fila3>span{color:var(--dim)}.ajs select,.ajs input[type=text],.ajs input[type=search],.ajs input[type=number]{max-width:100%}
-.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
+.ajs .lin input[type=number]{width:7ch}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
 .ajs .lm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1ch;align-items:center;padding:1px 0;border-bottom:1px dashed color-mix(in srgb,var(--dim) 22%,transparent)}
 .ajs .lm button{margin:0;padding:0 1ch;min-height:24px}.ajs .lm .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ajs .lista{max-height:34vh;overflow-y:auto;scrollbar-width:thin;margin:6px 0}
@@ -879,7 +879,7 @@ function renderInfo(){
  const tt=S.t;if(!tt){$('mt').innerHTML='';$('acts').innerHTML='';return}
  const st=estV(tt),[qc]=quien(tt),trab=tt.trabajando||abierta(tt.estado);
  $('mt').innerHTML=[...(limpia()?[]:['']),`<span class="a">&gt;&gt; ${etiqueta(tt,st)}</span>`,...(limpia()?[]:[`   oleaje ${SEA[st]}`]),'',
-  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${{manual:'elegido a mano',escalada:'escalada',ajustes:'fijo de ajustes',orquestador:'orquestador'}[tt.eleccion]||'weave: '+esc(tt.clase)}`,'',
+  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${{manual:'elegido a mano',escalada:'escalada',tests:'escalada por tests',ajustes:'fijo de ajustes',orquestador:'orquestador'}[tt.eleccion]||'weave: '+esc(tt.clase)}`,'',
   `estado ${esc(tt.estado)}`,
   `diff   <span class="okc">+${num(tt.diff_mas)}</span> <span class="us">-${num(tt.diff_menos)}</span>`,
   `tests  ${tt.tests_ok===1?'<span class="okc">en verde</span>':tt.tests_ok===0?'<span class="er">en rojo</span>':'sin correr'}`,
@@ -2140,6 +2140,8 @@ function pintarAjustes(buscando){
  <div class="dim">apagada, las tareas de CODE, UPGRADES y CINE usan el modelo fijo de abajo. en los dos casos puedes elegir otro para una tarea suelta con el botón de modelo del prompt o con /modelo. en un proyecto sensible solo vale claude (anthropic), se elija lo que se elija.</div>
  <div class="fila3"><span>fijo de CODE</span>${selModelo('aj-mc',claveModelo(a.modelo_code),{primera:'(ninguno)',soloHerr:true})}${selEsf('aj-ec',a.modelo_code?.esfuerzo||'medium')}
   <span>modelo del CHAT</span>${selModelo('aj-mh',claveModelo(a.modelo_chat),{primera:'el barato de siempre'})}${selEsf('aj-eh',a.modelo_chat?.esfuerzo||'medium')}</div>
+ <label><input type="checkbox" id="aj-esc"${a.escalada.activa?' checked':''}> escalada por tests: si los tests siguen en rojo tras pedirle el arreglo al modelo, weave sube el esfuerzo (si no miró el código o no corrió los tests) o pasa al modelo siguiente de la escalera (si lo hizo y aun así falló)</label>
+ <div class="lin"><span class="dim">como mucho</span><input type="number" id="aj-esm" min="1" max="4" value="${+a.escalada.max||2}"><span class="dim">escaladas por mensaje tuyo. solo en tareas cuyo modelo eligió weave: si lo elegiste tú, se queda con ese. cada escalada es una vuelta más, que se paga.</span></div>
  <h2>&gt; orquestador</h2>
  <label><input type="checkbox" id="aj-orq"${orq.activo?' checked':''}> orquestar las tareas nuevas: un modelo director reparte el encargo en pasos y cada paso lo hace el modelo de su miembro del equipo, sin preguntar</label>
  <label><input type="checkbox" id="aj-orv"${orq.revisor?' checked':''}> revisor: al acabar los pasos, el director mira si lo hecho cumple el encargo y, si falta algo, reparte hasta 3 correcciones (una vuelta más del director por tarea)</label>
@@ -2195,6 +2197,8 @@ function pintarAjustes(buscando){
  };
  $('aj-mc').onchange=$('aj-ec').onchange=()=>guardarAjustes({modelo_code:fijo('aj-mc','aj-ec')},'modelo fijo de CODE guardado');
  $('aj-mh').onchange=$('aj-eh').onchange=()=>guardarAjustes({modelo_chat:fijo('aj-mh','aj-eh')},'modelo del chat guardado');
+ $('aj-esc').onchange=ev=>guardarAjustes({escalada:{activa:ev.target.checked}},ev.target.checked?'escalada por tests encendida':'escalada por tests apagada: con los tests en rojo, decides tú');
+ $('aj-esm').onchange=ev=>guardarAjustes({escalada:{max:+ev.target.value||2}});
  $('aj-orq').onchange=ev=>guardarAjustes({orquestador:{activo:ev.target.checked}},ev.target.checked?'orquestador encendido para las tareas nuevas':'orquestador apagado');
  $('aj-orv').onchange=ev=>guardarAjustes({orquestador:{revisor:ev.target.checked}},ev.target.checked?'revisor encendido':'revisor apagado: tras los pasos van directamente los tests');
  $('aj-od').onchange=$('aj-oe').onchange=()=>guardarAjustes({orquestador:{director:fijo('aj-od','aj-oe')}},'director guardado');

@@ -27,11 +27,13 @@ from weave import catalogo as _catalogo
 from weave import cortar as _cortar
 from weave import chat as _chat
 from weave import enrutado as _enrutado
+from weave import exito as _exito
 from weave import orquestador as _orquestador
 from weave import precios as _precios
 from weave import proveedores as _proveedores
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
+from weave import registro as _registro
 from weave import tareas as _tareas
 from weave import vida as _vida
 
@@ -206,7 +208,8 @@ def nota_director_rama(rama, base, proyecto):
 def comando(tarea, archivo_prompt, hermes=HERMES, imagen=None):
     base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
     cmd = [*base, "chat", "--query-file", str(archivo_prompt), "--provider", tarea["proveedor"],
-           "-m", tarea["modelo"], "--reasoning", tarea["esfuerzo"], "--format", "stream-json"]
+           "-m", tarea["modelo"], "--reasoning", _enrutado.razonamiento(tarea["esfuerzo"]),
+           "--format", "stream-json"]
     if tarea["sesion_id"]:
         cmd += ["--resume", tarea["sesion_id"]]
     elif _chat.es_chat(tarea):  # al crear la sesión: el gateway la congela y la mantiene al retomar
@@ -260,6 +263,11 @@ def interpretar(linea):
     return ("sistema", linea[:2000], None)
 
 
+# Orígenes del modelo de una tarea en los que Weave puede escalar solo: lo eligió la tabla, o ya
+# viene de una escalada por tests. Si lo eligió el usuario (a mano, fijo de ajustes, /escalar),
+# se queda con ese modelo.
+ELECCIONES_DE_WEAVE = ("weave", "tests")
+
 ESPERA_FIN = 90    # s que se espera a que una vuelta parada termine dentro de Hermes
 ESPERA_CORTE = 8   # s que se espera tras cortarla, antes de rechazar una orden nueva
 
@@ -278,6 +286,7 @@ class Ejecutor:
         self.procesos = {}
         self.hilos = {}
         self.parar_pedido = set()
+        self.orquestando = set()   # tareas con el orquestador en marcha: sus tests son de varios modelos
         self.cerrojo = threading.Lock()
 
     def _con(self):
@@ -471,6 +480,7 @@ class Ejecutor:
         try:
             con = self._con()
             if orquestar:
+                self.orquestando.add(tarea_id)
                 self._orquestar(con, tarea_id, texto, imagen=imagen)
             else:
                 self._vuelta_con(con, tarea_id, texto, imagen=imagen)
@@ -481,6 +491,7 @@ class Ejecutor:
                 self.procesos.pop(tarea_id, None)
                 self.hilos.pop(tarea_id, None)
                 self.parar_pedido.discard(tarea_id)
+                self.orquestando.discard(tarea_id)
             if con is not None:
                 con.close()
 
@@ -612,10 +623,12 @@ class Ejecutor:
             self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)
         return True
 
-    def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None, con_tests=True, nota=nota_rama):
+    def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None, con_tests=True, nota=nota_rama,
+                    escalada_de=None):
         """Una vuelta de Hermes con `texto`. Devuelve (estado final, resultado de Hermes).
         `nota`: la que se antepone al abrir sesión; `con_tests=False`: no corre los tests al acabar
-        (el orquestador los corre una vez, tras el último paso)."""
+        (el orquestador los corre una vez, tras el último paso); `escalada_de`: la sesión del
+        intento que falló, si esta vuelta es una escalada por tests (se anota en el registro)."""
         t = _tareas.tarea(con, tarea_id)
         chat = t["tipo"] == _chat.TIPO; cwd = None
         if chat:  # sin rama ni carpeta de trabajo: la carpeta del chat, donde el plugin bloquea las herramientas
@@ -672,6 +685,10 @@ class Ejecutor:
         if parada or desconectada:  # el cliente ya no está, pero la vuelta puede seguir en el gateway
             self._cortar_en_hermes(con, tarea_id, "usuario" if parada else "desconexion")
         h, fallo_guardar = (None, None) if chat else self._guardar_rama(con, t, (resultado or {}).get("texto"))
+        if escalada_de:
+            nueva = _tareas.tarea(con, tarea_id)["sesion_id"]
+            if nueva:
+                self._sin_perder(lambda: _registro.anotar_escalada(con, nueva, escalada_de))
         if parada:
             estado, error = "parada", "Parada por el usuario."
         elif desconectada:
@@ -689,7 +706,8 @@ class Ejecutor:
         if error:
             _tareas.evento(con, tarea_id, "error", error)
         elif estado == "lista" and not chat and con_tests:
-            self._tests_tras_vuelta(con, tarea_id, automatica)
+            # una vuelta automática con tests es el arreglo que pidió Weave: si no basta, se escala
+            self._tests_tras_vuelta(con, tarea_id, automatica, escalable=automatica)
             estado = _tareas.tarea(con, tarea_id)["estado"]
         return estado, resultado
 
@@ -776,9 +794,11 @@ class Ejecutor:
             _tareas.evento(con, t["id"], "sistema", f"Comando de tests detectado en la rama y guardado en el proyecto: {detectado}")
         return detectado
 
-    def _tests_tras_vuelta(self, con, tarea_id, automatica):
+    def _tests_tras_vuelta(self, con, tarea_id, automatica, escalable=False):
         """Tests obligatorios: se corren solos al acabar cada vuelta. Si no hay o están en
-        rojo, se le pide al agente que lo arregle, una sola vez por mensaje del usuario."""
+        rojo, se le pide al agente que lo arregle, una sola vez por mensaje del usuario. Si tras
+        ese arreglo siguen en rojo y la vuelta es `escalable`, Weave sube el esfuerzo o cambia de
+        modelo (`_escalar_por_tests`)."""
         t = _tareas.tarea(con, tarea_id)
         comando = self.comando_tests(con, t)
         if comando:
@@ -786,7 +806,12 @@ class Ejecutor:
             _tareas.actualizar(con, tarea_id, tests_ok=int(ok), tests_salida=salida)
             _tareas.evento(con, tarea_id, "tests", ("Tests en verde" if ok else "Tests en rojo") + f" ({comando})",
                            {"ok": ok, "salida": salida, "automatico": True})
-            if ok or automatica:
+            self._anotar_tests(con, t, ok)
+            if ok:
+                return
+            if automatica:
+                if escalable:
+                    self._escalar_por_tests(con, tarea_id, comando, salida)
                 return
             pedido = ("(Weave) Los tests están en rojo. Arréglalos —el código o el test, lo que esté mal— y déjalos "
                       f"pasando. Comando: {comando}\n\nÚltimas líneas:\n{salida[-1500:]}")
@@ -804,6 +829,66 @@ class Ejecutor:
         _tareas.evento(con, tarea_id, "usuario", pedido, {"automatico": True})
         _tareas.actualizar(con, tarea_id, estado="trabajando")
         self._vuelta_con(con, tarea_id, pedido, automatica=True)
+
+    def _anotar_tests(self, con, t, ok):
+        """El resultado de los tests, en el intento del modelo (weave/exito.py) y en las llamadas
+        de su sesión que aún no tenían uno (`runs.tests_ok`). El orquestador no cuenta: sus tests
+        se corren una vez y son de varios modelos."""
+        if t["id"] in self.orquestando:
+            return
+        self._sin_perder(lambda: _exito.anotar(con, t, ok))
+        if t["sesion_id"]:
+            self._sin_perder(lambda: _registro.anotar_tests(con, t["sesion_id"], ok))
+
+    def _escalar_por_tests(self, con, tarea_id, comando, salida):
+        """Los tests siguen en rojo después del arreglo que pidió Weave: sube el esfuerzo o pasa
+        al modelo siguiente (regla de dos ejes), y ese intento nuevo recibe el mismo encargo, lo
+        hecho y el registro del fallo. Solo en tareas cuyo modelo eligió Weave, y como mucho
+        `escalada.max` veces por mensaje del usuario. Devuelve si escaló."""
+        t = _tareas.tarea(con, tarea_id)
+        aj = self.ajustes()["escalada"]
+        if not aj["activa"] or t["eleccion"] not in ELECCIONES_DE_WEAVE or tarea_id in self.orquestando:
+            return False
+        evs = _tareas.eventos(con, tarea_id)
+        del_usuario = max((e["id"] for e in evs if e["tipo"] == "usuario" and not (e["datos"] or {}).get("automatico")),
+                          default=0)
+        hechas = sum(1 for e in evs if e["id"] > del_usuario
+                     and ((e["datos"] or {}).get("escalada") or {}).get("automatica"))
+        if hechas >= aj["max"]:
+            _tareas.evento(con, tarea_id, "sistema", f"Escalada automática: ya van {hechas} con este mensaje (el tope "
+                           "de ajustes) y los tests siguen en rojo. Decide tú cómo seguir: escribe, o escala a mano.")
+            return False
+        inicio = max((e["id"] for e in evs if (e["datos"] or {}).get("escalada")), default=0)
+        eje, motivo = _enrutado.eje_de_escalada([e for e in evs if e["id"] > inicio], comando)
+        destino = _enrutado.escalada_por_tests(t["modelo"], t["esfuerzo"], eje, bool(t["sensible"]))
+        if destino is None:
+            _tareas.evento(con, tarea_id, "sistema", f"Escalada automática: {t['modelo']} · {t['esfuerzo']} ya es lo "
+                           "más alto de la escalera y los tests siguen en rojo. Decide tú cómo seguir.")
+            return False
+        with self.cerrojo:
+            if tarea_id in self.parar_pedido:
+                return False
+        modelo, esfuerzo, eje = destino
+        proveedor = t["proveedor"] if modelo == t["modelo"] else _enrutado._proveedor(_precios.leer(), modelo)
+        _proveedores.exigir(proveedor, bool(t["sensible"]))
+        fallido = _exito.actual(con, t)
+        antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {esfuerzo}"
+        _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=esfuerzo, eleccion="tests",
+                           sesion_id=None, relevo=1, sesiones_previas=json.dumps(_tareas.sesiones(t)))
+        _exito.abrir(con, _tareas.tarea(con, tarea_id), escalada_de=fallido, eje=eje)
+        que = "sube el esfuerzo" if eje == _enrutado.EJE_ESFUERZO else "cambia de modelo"
+        _tareas.evento(con, tarea_id, "sistema",
+                       f"Escalada automática {hechas + 1}/{aj['max']}: los tests siguen en rojo y el modelo {motivo}. "
+                       f"Weave {que}: {antes} → {despues}. Recibe el encargo, lo hecho y el registro del fallo.",
+                       {"escalada": {"de": antes, "a": despues, "automatica": True, "eje": eje, "motivo": motivo}})
+        pedido = ("(Weave) Los tests de esta tarea siguen en rojo después de un intento de arreglarlos. Arriba tienes "
+                  "el encargo y lo que ya hay en la rama: sigue ese mismo plan, sin empezar de cero. Mira el código, "
+                  "corre los tests y déjalos pasando —el código o el test, lo que esté mal—. "
+                  f"Comando: {comando}\n\nRegistro del fallo (últimas líneas):\n{salida[-1500:]}")
+        _tareas.evento(con, tarea_id, "usuario", pedido, {"automatico": True})
+        _tareas.actualizar(con, tarea_id, estado="trabajando")
+        self._vuelta_con(con, tarea_id, pedido, automatica=True, escalada_de=t["sesion_id"])
+        return True
 
     @staticmethod
     def _sin_perder(escribir, intentos=40):

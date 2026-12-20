@@ -4,6 +4,10 @@ Lee la tarea de --query-file y según su texto:
 - "escribe X"  → crea X.txt en la carpeta de trabajo;
 - "falla"      → termina con código 1;
 - "duerme"     → espera 30 s (para probar parar).
+- "rompe tests" → deja un test en rojo; el pedido de arreglo de Weave lo arregla;
+- "tests tercos hasta M" → deja un test en rojo que solo arregla el modelo M (o `M/esfuerzo`);
+- "esmerado"   → antes de contestar lee un archivo y corre los tests (para la regla de dos ejes).
+  Estas dos últimas se recuerdan por sesión, como haría un modelo con su conversación.
 
 Como director del orquestador (el texto trae su nota) contesta con un plan y no escribe nada:
 - "plan: mecanica=escribe uno | dificil=escribe dos" → un paso por trozo, `clave=instrucciones`;
@@ -81,6 +85,14 @@ else:
     sid = os.environ.get("HERMES_FALSO_SID") or "local-falsa-" + uuid.uuid4().hex[:8]
     estado[sid] = [a.m, a.reasoning]
     ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+import re
+
+terco = re.search(r"tests tercos hasta (\S+)", texto)
+terco = terco.group(1).rstrip(".;,") if terco else estado.get("terco:" + sid)
+esmerado = "esmerado" in texto or bool(estado.get("esmerado:" + sid))
+if terco or esmerado:
+    estado["terco:" + sid], estado["esmerado:" + sid] = terco, esmerado
+    ESTADO.write_text(json.dumps(estado), encoding="utf-8")
 if os.environ.get("HERMES_FALSO_LLAMADAS"):
     Path(os.environ["HERMES_FALSO_LLAMADAS"]).open("a", encoding="utf-8").write(f"{a.provider} {a.m} {a.reasoning}\n")
 if "En esta vuelta eres el revisor" in texto:
@@ -132,7 +144,9 @@ if "desconecta" in texto and "(Weave)" not in texto:
     print(json.dumps({"type": "result", "session_id": sid, "exit_code": 1, "text": "",
                       "tokens": {"input": 0, "output": 0}}), flush=True)
     sys.exit(1)
-if "No encuentro tests" in texto or "rojo" in texto and "(Weave)" in texto:
+if "rojo" in texto and "(Weave)" in texto and terco and terco not in (a.m, f"{a.m}/{a.reasoning}"):
+    pass  # este modelo no sabe arreglarlo: los tests se quedan en rojo
+elif "No encuentro tests" in texto or "rojo" in texto and "(Weave)" in texto:
     # el pedido automático de Weave: escribe un test que pasa (y quita el que fallaba)
     Path("tests").mkdir(exist_ok=True)
     Path("tests", "__init__.py").write_text("", encoding="utf-8")
@@ -140,7 +154,7 @@ if "No encuentro tests" in texto or "rojo" in texto and "(Weave)" in texto:
         "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n",
         encoding="utf-8")
     Path("tests", "test_roto.py").unlink(missing_ok=True)
-elif "rompe tests" in texto:
+elif "rompe tests" in texto or "tests tercos" in texto:
     Path("tests").mkdir(exist_ok=True)
     Path("tests", "__init__.py").write_text("", encoding="utf-8")
     Path("tests", "test_roto.py").write_text(
@@ -158,6 +172,11 @@ emitir(type="system", subtype="init", model=a.m, session_id="")
 print(f"Session: {sid}", flush=True)
 if "duerme" in texto:
     time.sleep(30)
+if esmerado:
+    emitir(type="tool_use", name="read_file", tool_call_id="e1", input={"path": "LEEME.md"})
+    emitir(type="tool_result", name="read_file", tool_call_id="e1", output="...")
+    emitir(type="tool_use", name="terminal", tool_call_id="e2", input={"command": "python -m unittest discover -s tests -t ."})
+    emitir(type="tool_result", name="terminal", tool_call_id="e2", output="FAILED")
 if "escribe" in texto:
     nombre = texto.rsplit("escribe", 1)[1].split()[0]  # la última: en un relevo, la primera es del historial
     emitir(type="tool_use", name="write_file", tool_call_id="c1", input={"path": f"{nombre}.txt"})

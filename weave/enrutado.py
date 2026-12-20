@@ -1,6 +1,8 @@
-"""Clasificador por reglas y enrutador sombra, a partir de Instructions/enrutado.md.
+"""Clasificador por reglas y enrutador, a partir de Instructions/enrutado.md.
 
-Fase 2: el enrutador no cambia nada, solo devuelve lo que habría elegido.
+El cliente elige con esto el modelo de cada tarea nueva (`ejecutor.elegir_modelo`) y a dónde
+escalar si los tests no pasan (`escalada_por_tests`). El plugin, dentro de Hermes, solo anota lo
+que el enrutador habría elegido (`sombra`): ahí el modelo lo pone quien lanzó Hermes.
 """
 
 import re
@@ -98,6 +100,17 @@ ALIAS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "haiku": "cla
          "v4-pro": "deepseek-v4-pro", "deepseek": "deepseek-v4-pro", "flash": "deepseek-flash"}
 
 
+def razonamiento(esfuerzo):
+    """El valor de `--reasoning` de una llamada a Hermes: siempre uno de ESFUERZOS, nunca vacío.
+    Sin él manda el valor por defecto del proveedor, y DeepSeek razona en `high` hasta para un
+    mensaje de commit (docs/investigacion.md). Weave lo fija en cada llamada, a todos los
+    proveedores; «none» apaga el razonamiento."""
+    e = str(esfuerzo or "").strip().lower()
+    if e not in ESFUERZOS:
+        raise ValueError(f"Falta el esfuerzo de razonamiento (o no vale: «{esfuerzo}»). Valen: {', '.join(ESFUERZOS)}.")
+    return e
+
+
 def modelo_de_alias(texto):
     """'Opus' → 'claude-opus-5-5'; un id_api tal cual; None si no se reconoce."""
     t = (texto or "").strip().lower()
@@ -169,6 +182,59 @@ def escalar(modelo_actual, esfuerzo_actual, sensible=False, destino=None, esfuer
     if i + 1 >= len(peldanos):
         raise ValueError(f"{modelo_actual} ya es el último peldaño. Para Fable: /escalar fable.")
     return peldanos[i + 1], esfuerzo or _sube(esfuerzo_actual)
+
+
+# ---------- escalada por tests: dos ejes ----------
+EJE_ESFUERZO, EJE_MODELO = "esfuerzo", "modelo"
+_LEE = ("read", "search", "list", "terminal", "grep", "glob", "browse")
+
+
+def _texto_de(entrada):
+    if isinstance(entrada, str):
+        return entrada
+    if isinstance(entrada, dict):
+        return " ".join(_texto_de(v) for v in entrada.values())
+    if isinstance(entrada, (list, tuple)):
+        return " ".join(_texto_de(v) for v in entrada)
+    return ""
+
+
+def eje_de_escalada(eventos, comando_tests=None):
+    """(eje, motivo) para una tarea cuyos tests siguen en rojo, según lo que hizo el modelo en
+    `eventos` (los de su intento). Regla de dos ejes: si no se esforzó —no miró ningún archivo
+    o no corrió los tests él mismo— sube el esfuerzo; si hizo las dos cosas y aun así falló, no
+    sabía: cambia de modelo."""
+    herramientas = [e for e in eventos if e.get("tipo") == "herramienta"]
+    if not herramientas:
+        return EJE_ESFUERZO, "no usó ninguna herramienta"
+    miro = any(any(k in normalizar(e.get("texto")) for k in _LEE) for e in herramientas)
+    if not miro:
+        return EJE_ESFUERZO, "no miró ningún archivo antes de cambiar nada"
+    marcas = ["test"]
+    if comando_tests:   # p. ej. «make comprobar»: sin la palabra «test»
+        marcas.append(normalizar(" ".join(str(comando_tests).split()[:2])))
+    corrio = any(m in normalizar(_texto_de((e.get("datos") or {}).get("input")))
+                 for e in herramientas if "terminal" in normalizar(e.get("texto")) for m in marcas)
+    if not corrio:
+        return EJE_ESFUERZO, "no corrió los tests por su cuenta"
+    return EJE_MODELO, "miró el código y corrió los tests, y aun así siguen en rojo"
+
+
+def escalada_por_tests(modelo, esfuerzo, eje, sensible=False, datos_precios=None):
+    """(modelo, esfuerzo, eje aplicado) para seguir tras unos tests en rojo, o None si ya no hay
+    a dónde subir. Eje «esfuerzo»: el mismo modelo, un nivel más (con `high` o `max` ya no sube:
+    pasa al eje «modelo»). Eje «modelo»: el siguiente peldaño de ESCALERA con el mismo esfuerzo;
+    un proyecto sensible salta los que no son de un proveedor permitido. Un modelo de fuera de
+    la escalera solo sube de esfuerzo: Weave no sabe qué hay por encima de él."""
+    if eje == EJE_ESFUERZO and _sube(esfuerzo) != esfuerzo:
+        return modelo, _sube(esfuerzo), EJE_ESFUERZO
+    datos_precios = datos_precios or _precios.leer()
+    peldanos = [m for m in ESCALERA if _proveedores.permitido(_proveedor(datos_precios, m), sensible)]
+    if modelo in peldanos and peldanos.index(modelo) + 1 < len(peldanos):
+        return peldanos[peldanos.index(modelo) + 1], esfuerzo, EJE_MODELO
+    if _sube(esfuerzo) != esfuerzo:   # último peldaño (o fuera de la escalera): queda el esfuerzo
+        return modelo, _sube(esfuerzo), EJE_ESFUERZO
+    return None
 
 
 def _proveedor(datos_precios, id_api):

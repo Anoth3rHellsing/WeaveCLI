@@ -4,6 +4,9 @@
   tarea usa el modelo que el usuario fije (`modelo_code`, `modelo_chat`) o el que elija al pedirla.
 - `orquestador`: un modelo director reparte el encargo en pasos y cada paso lo hace otro modelo
   (weave/orquestador.py).
+- `escalada`: si los tests de una tarea siguen en rojo tras pedirle el arreglo al modelo, Weave
+  sube el esfuerzo o pasa al modelo siguiente (regla de dos ejes, weave/enrutado.py), como mucho
+  `max` veces por mensaje del usuario. Solo en tareas cuyo modelo eligió Weave.
 - `favoritos`: modelos de cualquier proveedor de Hermes que el usuario quiere tener a mano.
 - `catalogo_diario`: refrescar una vez al día el catálogo de OpenRouter y models.dev.
 - `interfaz`: el aspecto del cliente. «open-coded» (la terminal de siempre, con olas y marcos) o
@@ -25,12 +28,14 @@ MAX_PASOS = 12
 MAX_FAVORITOS = 60
 MAX_EQUIPO = 12
 INTERFACES = ["open-coded", "clean"]
+MAX_ESCALADAS = 4
 
 DEFECTO = {
     "seleccion_automatica": True,
     "modelo_code": None,      # {proveedor, modelo, esfuerzo}: el fijo de CODE, UPGRADES y CINE
     "modelo_chat": None,      # el fijo del chat; None: el barato de siempre
     "orquestador": {"activo": False, "director": None, "max_pasos": 6, "equipo": [], "revisor": True},
+    "escalada": {"activa": True, "max": 2},
     "favoritos": [],          # [{proveedor, modelo, nombre}]
     "catalogo_diario": True,
     "interfaz": "open-coded",
@@ -98,6 +103,21 @@ def _orquestador(valor):
             "revisor": bool(valor.get("revisor", True))}
 
 
+def _entero(valor, defecto, minimo, maximo, campo):
+    try:
+        n = int(defecto if valor is None or valor == "" else valor)
+    except (TypeError, ValueError):
+        raise ValueError(f"{campo}: tiene que ser un número.")
+    return max(minimo, min(n, maximo))
+
+
+def _escalada(valor):
+    if not isinstance(valor, dict):
+        raise ValueError("escalada: se esperaba un objeto.")
+    return {"activa": bool(valor.get("activa", True)),
+            "max": _entero(valor.get("max"), DEFECTO["escalada"]["max"], 1, MAX_ESCALADAS, "escalada.max")}
+
+
 def normalizar(crudo):
     """Los ajustes completos y válidos a partir de lo que haya (lo desconocido se ignora)."""
     crudo = crudo if isinstance(crudo, dict) else {}
@@ -106,6 +126,7 @@ def normalizar(crudo):
         "modelo_code": modelo(crudo.get("modelo_code"), "modelo_code"),
         "modelo_chat": modelo(crudo.get("modelo_chat"), "modelo_chat"),
         "orquestador": _orquestador(crudo.get("orquestador") or {}),
+        "escalada": _escalada(crudo.get("escalada") or {}),
         "favoritos": _favoritos(crudo.get("favoritos") or []),
         "catalogo_diario": bool(crudo.get("catalogo_diario", True)),
         "interfaz": str(crudo.get("interfaz") or DEFECTO["interfaz"]).strip().lower(),
@@ -134,7 +155,9 @@ def guardar(cambios, ruta_db=None):
         nuevo = dict(actual)
         for k in DEFECTO:
             if k in cambios:
-                nuevo[k] = dict(actual[k], **cambios[k]) if k == "orquestador" and isinstance(cambios[k], dict) else cambios[k]
+                # los ajustes que son un grupo se cambian por partes: lo que no viene, se queda
+                parcial = isinstance(DEFECTO[k], dict) and isinstance(cambios[k], dict)
+                nuevo[k] = dict(actual[k], **cambios[k]) if parcial else cambios[k]
         nuevo = normalizar(nuevo)
         destino = ruta(ruta_db)
         destino.parent.mkdir(parents=True, exist_ok=True)

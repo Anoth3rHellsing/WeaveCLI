@@ -1,11 +1,13 @@
 # Enrutado: clase de tarea → modelo → esfuerzo
 
 Lo leen `weave/enrutado.py` y el clasificador. Es la tabla de partida de
-`PLAN.md`; en la fase 3 la corrigen los conteos de éxito. Los modelos van por
-su `id_api` de `precios.yaml`.
+`PLAN.md`. Los modelos van por su `id_api` de `precios.yaml`.
 
-En la fase 2 nada de esto cambia qué modelo se usa: el enrutador **solo anota**
-en `eleccion_sombra` lo que habría elegido.
+En el cliente de Weave esta tabla decide el modelo de cada tarea nueva (salvo
+que el usuario elija otro). Dentro de Hermes, el plugin **solo anota** en
+`eleccion_sombra` lo que habría elegido: ahí el modelo lo pone quien lo lanzó.
+La tasa de éxito de cada (clase, modelo, esfuerzo) se ve con
+`python -m weave exito`; de momento informa, no cambia la tabla.
 
 ## Tabla
 
@@ -86,5 +88,24 @@ haya añadido al equipo. Al acabar los pasos, ese mismo modelo revisa si lo
 hecho cumple el encargo y puede repartir hasta tres correcciones.
 
 Un proyecto sensible solo sale a Anthropic, lo elija quien lo elija: la
-tabla, el modelo fijo, la elección a mano, el director y cada paso del
-orquestador pasan por la misma comprobación.
+tabla, el modelo fijo, la elección a mano, el director, cada paso del
+orquestador y la escalada por tests pasan por la misma comprobación.
+
+Escalada por tests (automática; se apaga en ajustes). Al acabar una vuelta,
+Weave corre los tests. En rojo, le pide el arreglo al mismo modelo, una vez.
+Si siguen en rojo, mira lo que hizo ese modelo y aplica la regla de dos ejes:
+
+- no usó herramientas, no miró ningún archivo o no corrió los tests por su
+  cuenta: no se esforzó. Mismo modelo, un nivel más de esfuerzo.
+- miró el código, corrió los tests y aun así falló: no sabía. Modelo
+  siguiente de la escalera, mismo esfuerzo.
+
+Con el esfuerzo en `high` ya no sube más y pasa al modelo siguiente; en el
+último peldaño queda subir el esfuerzo; con todo arriba, para y avisa. El
+intento nuevo recibe el encargo entero, lo hecho y el registro del fallo.
+Como mucho dos escaladas por mensaje del usuario (ajustes: de 1 a 4), y solo
+en tareas cuyo modelo eligió Weave: si lo eligió el usuario, se queda con él.
+
+Esfuerzo de razonamiento: Weave lo pasa siempre a Hermes (`--reasoning`), a
+todos los proveedores. Sin él, DeepSeek razona en `high` por defecto. `none`
+lo apaga.

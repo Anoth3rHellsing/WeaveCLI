@@ -128,7 +128,8 @@ def consultar(texto, sensible, cwd, hermes=_ejecutor.HERMES, timeout=240):
         f.write(texto)
         archivo = f.name
     base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
-    cmd = [*base, "chat", "--query-file", archivo, "--provider", proveedor, "-m", modelo, "--reasoning", esfuerzo,
+    cmd = [*base, "chat", "--query-file", archivo, "--provider", proveedor, "-m", modelo,
+           "--reasoning", _enrutado.razonamiento(esfuerzo),
            "--format", "stream-json", "--ignore-rules", "-t", "todo", "--max-turns", "2"]
     entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     try:

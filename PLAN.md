@@ -594,17 +594,27 @@ decenas de tareas registradas. Si el número es pequeño, repensar antes de segu
 
 ## Fase 3 — Enrutado real con escalada por tests
 
-- [ ] Activar el enrutado por reglas en la frontera de cada tarea (nunca a
-      mitad de una conversación: se pierde la caché).
-- [ ] Escalada: si los tests fallan, se pasa el mismo plan y el registro del
-      fallo al modelo siguiente. Se anota en `escalada_de`.
-- [ ] Regla de dos ejes: si el modelo no se esforzó (saltó archivos, no corrió
+- [x] Activar el enrutado por reglas en la frontera de cada tarea (nunca a
+      mitad de una conversación: se pierde la caché). El cliente enruta al
+      crear la tarea (`ejecutor.elegir_modelo`); un mensaje posterior sigue con
+      su modelo y su sesión.
+- [x] Escalada: si los tests fallan, se pasa el mismo plan y el registro del
+      fallo al modelo siguiente. Se anota en `escalada_de` (tabla `intentos` y
+      `runs`). `ejecutor._escalar_por_tests`; se apaga en ajustes.
+- [x] Regla de dos ejes: si el modelo no se esforzó (saltó archivos, no corrió
       tests), sube el esfuerzo; si no sabía, cambia de modelo.
-- [ ] En DeepSeek, fijar siempre `thinking` y `reasoning_effort` de forma
-      explícita: por defecto razona en alto hasta para tareas triviales.
-- [ ] Respetar la marca `sensible`: esas tareas no salen a DeepSeek.
-- [ ] Tasa de éxito por (clase, modelo, esfuerzo) con conteo suavizado:
-      (éxitos + 1) / (intentos + 2).
+      `enrutado.eje_de_escalada` y `enrutado.escalada_por_tests`.
+- [x] En DeepSeek, fijar siempre `thinking` y `reasoning_effort` de forma
+      explícita: por defecto razona en alto hasta para tareas triviales. Toda
+      llamada de Weave a Hermes lleva `--reasoning` (`enrutado.razonamiento`);
+      sin esfuerzo válido, no se lanza. Las auxiliares de Hermes no pasan por
+      Weave (ver la nota del 20-12-2026).
+- [x] Respetar la marca `sensible`: esas tareas no salen a DeepSeek. La tabla,
+      la elección a mano, el orquestador y la escalada pasan por
+      `proveedores.permitido`.
+- [x] Tasa de éxito por (clase, modelo, esfuerzo) con conteo suavizado:
+      (éxitos + 1) / (intentos + 2). `weave/exito.py`, `python -m weave exito`
+      y `GET /api/exito`.
 
 Hecho cuando: el gasto semanal baja respecto a la fase 2 sin que suban los
 reintentos.
@@ -1184,3 +1194,47 @@ de esto cambia qué anota la sombra). Rama `claude/zen-cray-a09683`.
   vuelta falla, el trabajo de los pasos queda guardado y se indica `[T]`.
 - **Sin probar:** con un modelo real (solo con `hermes_falso.py`): que el
   revisor respete el formato y no pida mejoras que el encargo no pide.
+
+### 20-12-2026, fase 3: enrutado real y escalada por tests (adelantada por el usuario)
+
+El usuario pidió seguir con todas las fases sin esperar a la semana en sombra
+de la fase 2, que sigue abierta y solo puede hacerla él. La fase 3 queda
+escrita y probada con el Hermes falso; no se ha medido con modelos de verdad.
+
+- **Frontera de tarea.** El cliente ya enrutaba al crear la tarea; ahora hay
+  un test que lo fija: un mensaje de otra clase dentro de una tarea no cambia
+  de modelo ni de sesión. El plugin dentro de Hermes sigue solo anotando la
+  elección sombra: ahí el modelo lo pone quien lanzó Hermes.
+- **Escalada por tests.** Tras una vuelta, Weave corre los tests. En rojo, le
+  pide el arreglo al mismo modelo una vez (como antes). Si siguen en rojo,
+  escala: el intento nuevo abre sesión con el relevo (encargo entero y lo
+  hecho) más el registro del fallo. Como mucho `escalada.max` veces por
+  mensaje del usuario (2 de fábrica, tope 4). Solo en tareas cuyo modelo
+  eligió Weave: con modelo a mano, fijo de ajustes, `/escalar` u orquestador,
+  no se cambia solo.
+- **Dos ejes.** `eje_de_escalada` mira los eventos del intento: sin
+  herramientas, sin haber mirado ningún archivo o sin haber corrido los tests
+  → sube el esfuerzo con el mismo modelo; si hizo todo eso y falló → modelo
+  siguiente de la escalera con el mismo esfuerzo. Con el esfuerzo en `high`
+  el eje esfuerzo ya no da más y cambia de modelo; en el último peldaño queda
+  subir el esfuerzo; con todo arriba, para y avisa. Fable nunca entra solo.
+  Es una heurística sobre nombres de herramientas de Hermes (`read_file`,
+  `search_files`, `terminal`): **no verificada** con un modelo real.
+- **`escalada_de`.** Tabla nueva `intentos` (un modelo con un esfuerzo en una
+  tarea hasta que corren los tests; vale su último resultado). El intento
+  nuevo apunta al que falló. En `runs`, las llamadas de la sesión nueva
+  apuntan a la última llamada de la sesión anterior, y `runs.tests_ok` se
+  rellena con el primer resultado de tests posterior a cada llamada.
+- **Tasa de éxito.** (éxitos + 1) / (intentos + 2) por (clase, modelo,
+  esfuerzo). No cuentan chats ni tareas orquestadas (sus tests son de varios
+  modelos). De momento **solo se informa**: la tabla de enrutado no se
+  corrige sola con ella; con menos de 5 intentos el informe lo marca.
+- **DeepSeek.** Weave fija `--reasoning` en cada llamada (`none` apaga el
+  razonamiento). Lo que Hermes manda a DeepSeek con ese valor no se ha visto
+  (el hook no trae la petición); la prueba de la fase 0 dio 0 tokens de
+  razonamiento con `none`. Las llamadas auxiliares de Hermes (títulos,
+  compresión) no pasan por Weave: su razonamiento lo decide el `config.yaml`
+  de Hermes. **Pendiente del usuario:** mirarlo ahí si usa DeepSeek de
+  auxiliar.
+- "Hecho cuando: el gasto semanal baja respecto a la fase 2" no se puede
+  comprobar sin la línea base de la fase 2.
