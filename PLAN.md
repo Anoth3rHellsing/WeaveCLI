@@ -677,14 +677,16 @@ ponytail en DeepSeek ni en Hermes; esta sería la primera.
 
 ## Fase 6 — Panel web y tutorial
 
-- [ ] Panel local que lee `data/weave.db`: gasto en vivo, proyectos, progreso,
-      cola y tablero.
+- [x] Panel local que lee `data/weave.db`: gasto en vivo, proyectos, progreso,
+      cola y tablero. El tablero es el kanban de Hermes, sin probar contra un
+      Hermes real.
 - [x] Fondo de caracteres en canvas que reacciona al mouse. Hecho con el diseño
       del usuario («WEAVE ASCII TUI»), ya conectado al cliente: océano ASCII que
       cambia de color y oleaje según el estado de la tarea.
-- [ ] Progreso calculado sobre tareas verificadas por tests, no sobre lo que
-      el agente dice haber terminado.
-- [ ] Tutorial guiado de "crea tu primer proyecto" con el coste visible.
+- [x] Progreso calculado sobre tareas verificadas por tests, no sobre lo que
+      el agente dice haber terminado (`weave/progreso.py`).
+- [x] Tutorial guiado de "crea tu primer proyecto" con el coste visible
+      (`weave/tutorial.py`, `/tutorial`).
 
 ## Aparcado a propósito
 
@@ -1333,3 +1335,44 @@ ejecuciones con modelos de verdad no hay nada que decidir sobre ponytail.
   añadieron o cambiaron tests, y se niega con proyectos sensibles (el banco se
   versiona). Lo que se entiende por «test» va por nombre de archivo
   (`banco.es_test`).
+
+### 20-12-2026, fase 6: progreso y tutorial (adelantada por el usuario)
+
+Igual que las fases 3 a 5: probado con tests y con el Hermes falso, no con un
+Hermes ni un modelo de verdad.
+
+- **Progreso.** `weave/progreso.py`, `python -m weave progreso` y la barra de
+  cada proyecto en `[p] proyectos`. Solo cuentan las tareas acabadas con sus
+  tests en verde; las acabadas sin tests o en rojo se enseñan aparte y no
+  suman. Chats y tareas descartadas quedan fuera. Un proyecto sin comando de
+  tests no puede pasar del 0 %: es a propósito.
+- **Tutorial.** `/tutorial` (`weave/tutorial.py`): seis pasos (proyecto,
+  encargo, vuelta, tests, coste, fusionar) que se deducen del primer proyecto
+  y su primera tarea, sin estado propio. Antes de mandar nada enseña el modelo
+  que elegiría Weave, su precio y un rango de coste; después, lo que costó
+  según el registro. Las dos cifras son estimaciones y lo dicen.
+- **Sin comprobar.** Las vistas nuevas solo se han visto en Chromium sin
+  ventana, con datos de prueba; nadie las ha usado en una sesión real.
+
+### 20-12-2026, alerta de hora pico y pesos abiertos (pedido del usuario)
+
+- **Alerta.** Se entendió «tips» como DeepSeek y «Cloud» como Claude. Si la
+  tarea, el chat o un miembro del equipo del orquestador iría a DeepSeek en
+  hora pico (tarifa doble, `precios.yaml`), el cliente para y pregunta antes
+  de mandar: Claude (por defecto, el de la columna «si sensible» de la tabla),
+  un gratuito de OpenRouter del catálogo de hoy, la cola hasta el valle o
+  seguir con DeepSeek. También avisa al elegir DeepSeek a mano y con una
+  franja en tablero, cola y ajustes (`weave/pico.py`, `GET /api/pico`).
+- **Límites.** En una tarea ya abierta en DeepSeek solo avisa, no cambia el
+  modelo (perdería la caché). Con el orquestador, elegir otro modelo hace la
+  tarea con ese modelo solo; el equipo se cambia en ajustes. A un proyecto
+  sensible nunca se le ofrece OpenRouter. Los gratuitos necesitan la clave de
+  OpenRouter en Hermes y su calidad no está medida: el banco de la fase 5
+  sirve para eso.
+- **Pesos abiertos.** El catálogo guarda el dato tal como lo dan OpenRouter
+  (`is_open_weight`) y models.dev (`open_weights`); donde la fuente no lo
+  dice, queda sin marcar. Se ve en los selectores y en ajustes («solo pesos
+  abiertos») y en `python -m weave catalogo --abiertos`.
+- **Pendiente.** Las horas pico solo se conocen para DeepSeek. Si otro
+  proveedor cobra por franjas, hay que añadirlas a `precios.yaml` y
+  generalizar `cola.PROVEEDOR_CON_PICO`.
