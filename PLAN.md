@@ -698,8 +698,10 @@ y Linux en Debian y Arch), armado por GitHub Actions.
       macOS, `.deb` y paquete de Arch (`weave-cli`).
 - [x] Flujo `Instaladores` (`.github/workflows/instaladores.yml`) en verde:
       arma los cuatro, cada uno en su sistema, y simula la instalación.
-- [ ] Del usuario: una release de verdad (`instalar/publicar.py X.Y.Z`) con
-      los cuatro instaladores adjuntos por el flujo.
+- [x] Del usuario: una release de verdad (`instalar/publicar.py X.Y.Z`) con
+      los cuatro instaladores adjuntos por el flujo. Hecha el 20-12-2026:
+      `v0.4.0`, con `.exe`, `.dmg`, `.deb`, paquete de Arch, `SHA256SUMS.txt`
+      y el ZIP (comprobado por la API de GitHub; el flujo de la release, en verde).
 - [ ] Del usuario: instalar de verdad con cada uno en una máquina real.
 
 ## Fase 8 — Términos de Nous Research e independencia de Hermes
@@ -715,7 +717,7 @@ Weave no dependa de Hermes.
       (`weave/directo.py`, ajuste `motor_chat`), con tests contra un proveedor
       de mentira.
 - [ ] Del usuario: probar el motor directo con claves de verdad (Anthropic,
-      DeepSeek y OpenRouter) y comparar el coste registrado con la factura.
+      DeepSeek, OpenRouter y Gemini) y comparar el coste registrado con la factura.
 - [ ] Del usuario: elegir la licencia de Weave antes de hacer público el repo.
 - [ ] Llevar al motor directo lo que no usa herramientas: los títulos de las
       películas y la entrevista de módulos.
@@ -787,3 +789,28 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
 - **Motor directo con Google Gemini** (`weave/directo.py`, `Instructions/proveedores.yaml`): protocolo nativo `streamGenerateContent?alt=sse`, clave en cabecera `x-goog-api-key`, `thinkingConfig.thinkingLevel` (Gemini 3/4), `thoughtSignature` multiturno y normalización de `usageMetadata`.
 - **Endurecimiento de seguridad** (`tests/test_seguridad.py`): aislamiento de datos de módulos en `data/modulos/datos/` + `IDS_RESERVADOS`, aislamiento de iframe único en `panel.html`, corrección de carrera `None` en `weave/hermes_plugin`, protección retroactiva de `.weave-sensible` en `marca_de_tarea`, symlinks de `index.html`, `_SECRETO`, `barrera.py`, `guardian.py` y redirecciones HTTP bloqueadas.
 - **Limpieza (Issue #1):** eliminados `weave.png`, archivos históricos de `bugs/`, `docs/comparativa-almagre.md`, `.claude/launch.json` y la vista obsoleta «comparativa» (`/peli/`); `bugs/` añadido a `.gitignore`; notas históricas movidas a `docs/historial.md`.
+
+### 20-12-2026, verificación completa tras la 0.4.0 (pedido del usuario)
+
+- **Tests:** 624 en verde antes de tocar nada, y cada uno de los 52 archivos también por
+  separado. Los 12 saltados son todos de PowerShell: solo corren en Windows. La integración
+  continua solo corre tres módulos de tests y en Linux, así que ni la suite entera ni esos 12
+  corren nunca en GitHub.
+- **Regresión encontrada y arreglada:** `instalar/windows/paquete/instalar-paquete.ps1` perdió
+  su BOM en el commit de Gemini. PowerShell 5.1 lo lee entonces como ANSI: el instalador
+  funciona, pero sus mensajes con acentos salen rotos. **La 0.4.0 publicada lo lleva así.**
+  Test nuevo que corre en cualquier sistema (`TestCodificacionDeLosScripts`).
+- **Gemini en el motor directo**, contrastado con la documentación de Google
+  (`streamGenerateContent`, `x-goog-api-key`, `usageMetadata`, `thoughtSignature`): bien.
+  Arreglado el esfuerzo: con «none» no se mandaba nada y Gemini razonaba con su nivel por
+  defecto (`high` en Neon, Helium e Hydrogen), al revés de lo que hace Weave en todo lo demás;
+  y había niveles que el modelo no admite (`minimal` en 3.8 Flash o 3.1 Pro). Ahora sale de la
+  tabla de niveles por modelo (`directo._NIVELES_GEMINI`, con su fuente y fecha).
+- **Sin conflicto entre proveedores:** una conversación que empieza en Gemini y sigue en
+  Anthropic o DeepSeek no les manda la firma de Gemini ni su cabecera (test nuevo).
+- **Sin comprobar:** ninguna llamada con claves de verdad a ningún proveedor (Gemini incluido);
+  Gemma por la API de Gemini; el instalador en un Windows real.
+- **Queda para decidir:** Google trata `generateContent` como API heredada (sigue soportada;
+  la nueva es «Interactions»). El tope de salida del motor directo (16 000 tokens) incluye el
+  razonamiento en Gemini y en Claude: una respuesta larga con esfuerzo alto puede cortarse.
+  DeepSeek por el motor directo sigue sin recibir el esfuerzo (ya se avisa en pantalla).
