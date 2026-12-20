@@ -126,6 +126,9 @@ def conectar(ruta=RUTA_DB):
                     if col not in existentes:
                         con.execute(f"ALTER TABLE runs ADD COLUMN {col} {tipo}")
                 con.execute("CREATE INDEX IF NOT EXISTS runs_turno ON runs(turno_id)")
+                # el coste de una tarea suma también lo de sus subagentes: sin este índice, cada
+                # consulta recorría la tabla entera
+                con.execute("CREATE INDEX IF NOT EXISTS runs_madre ON runs(sesion_madre)")
         hacer(migrar)
         if clave:
             _PREPARADAS.add(clave)

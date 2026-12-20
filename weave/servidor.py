@@ -9,12 +9,15 @@ Rutas (JSON salvo las dos primeras):
   GET  /                              la página (weave/vista/panel.html)
   GET  /peli/<proyecto>               película de la comparativa
   GET  /api/resumen?excluir=a,b       gasto, comparativa, sombra y fugas
-  GET  /api/modelos                   modelos y esfuerzos para elegir a mano
+  GET  /api/modelos                   modelos, proveedores (con su color) y esfuerzos para elegir a mano
+  GET  /api/ajustes                   POST: {seleccion_automatica?, modelo_code?, modelo_chat?, orquestador?, favoritos?}
+  GET  /api/catalogo?proveedor=&q=&gratis=1   modelos del catálogo diario (OpenRouter y models.dev)
+  POST /api/catalogo/refrescar        vuelve a bajar el catálogo ya
   GET  /api/proyectos                 POST: {ruta, comando_tests}
   POST /api/proyectos/<id>/sensible   {sensible: bool}
   POST /api/proyectos/<id>/tests      {comando}
   POST /api/enrutar                   {proyecto_id, texto} → lo que elegiría Weave
-  GET  /api/tareas                    POST: {proyecto_id, texto, manual?}
+  GET  /api/tareas                    POST: {proyecto_id, texto, manual?: {proveedor?, modelo, esfuerzo?}, orquestar?}
   GET  /api/tareas/<id>
   GET  /api/tareas/<id>/eventos?desde=N
   GET  /api/tareas/<id>/diff
@@ -38,14 +41,18 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from weave import actualizar as _actualizar
+from weave import ajustes as _ajustes
+from weave import catalogo as _catalogo
 from weave import chat as _chat
 from weave import cine as _cine
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
 from weave import github as _github
 from weave import modulos as _modulos
+from weave import orquestador as _orquestador
 from weave import panel as _panel
 from weave import precios as _precios
+from weave import proveedores as _proveedores
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import registro as _registro
@@ -161,20 +168,37 @@ def _purgar_si_toca(con, cada=3600):
     return _tareas.purgar_archivadas(con)
 
 
-def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=()):
+_LINEAS = {}          # tarea → (clave, último evento, cuándo, (más, menos))
+LINEAS_TRABAJANDO_S = 4   # mientras trabaja, el diff se recuenta como mucho cada tantos segundos
+LINEAS_QUIETA_S = 30      # y quieta, solo si hay eventos nuevos o pasó este rato (un commit a mano)
+
+
+def _lineas_de(con, t, trabajando):
+    """(añadidas, quitadas) de la rama de la tarea. El cliente pide la tarea abierta cada segundo y
+    cada cuenta es un `git diff`: se guarda y solo se repite cuando puede haber cambiado."""
+    ultimo = con.execute("SELECT MAX(id) FROM eventos WHERE tarea_id = ?", (t["id"],)).fetchone()[0]
+    clave, ahora = (t["rama"], t["base"], t["estado"]), time.monotonic()
+    v = _LINEAS.get(t["id"])
+    if v and v[0] == clave:
+        edad = ahora - v[2]
+        if edad < LINEAS_TRABAJANDO_S if trabajando else (v[1] == ultimo and edad < LINEAS_QUIETA_S):
+            return v[3]
+    r = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
+    if len(_LINEAS) > 500:
+        _LINEAS.clear()
+    _LINEAS[t["id"]] = (clave, ultimo, ahora, r)
+    return r
+
+
+def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=(), costes=None):
+    """`costes`: lo que devuelve tareas.costes() para la lista entera (una consulta para todas);
+    sin él, se calcula el de esta tarea."""
     if t["estado"] in _tareas.ABIERTAS:
         t = _rescatar(con, _tareas.tarea(con, t["id"]), ej)
     d = dict(t)
     d["seccion"] = _tareas.seccion_de(t, ids_upgrades, ids_cine)
-    ses = _tareas.sesiones(t)
-    d.update(_tareas.coste(con, ses))
+    d.update((costes if costes is not None else _tareas.costes(con, [t]))[t["id"]])
     d["trabajando"] = ej.trabajando(t["id"])
-    d["ultima_llamada"] = None
-    if ses:
-        marcas = ", ".join("?" for _ in ses)
-        f = con.execute(f"SELECT MAX(ts_utc) FROM runs WHERE sesion_id IN ({marcas}) OR sesion_madre IN ({marcas})",
-                        (*ses, *ses)).fetchone()
-        d["ultima_llamada"] = f[0]
     return d
 
 
@@ -319,15 +343,69 @@ class Manejador(BaseHTTPRequestHandler):
         rel = ruta.relative_to(_panel.RAIZ) if ruta.is_relative_to(_panel.RAIZ) else ruta
         return self._json(200, {"ok": True, "paquete": rel.as_posix()})
 
-    def api_modelos(self, con, url, _):
-        d = _precios.leer()
+    def _modelos_a_mano(self, aj):
+        """Los modelos que se ofrecen para elegir: los de precios.yaml, los favoritos del usuario y
+        los gratuitos de OpenRouter del catálogo de hoy. `origen` dice de dónde sale cada uno."""
         vistos, modelos = set(), []
-        for m in _precios.modelos(d).values():
-            if m.get("id_api") and m["id_api"] not in vistos:
-                vistos.add(m["id_api"])
-                modelos.append({"id": m["id_api"], "proveedor": m["proveedor"],
-                                "nombre": m["nombre"].split(",")[0]})
-        return self._json(200, {"modelos": modelos, "esfuerzos": ESFUERZOS})
+
+        def poner(proveedor, mid, nombre, origen, entrada=None, salida=None, herramientas=None):
+            if (proveedor, mid) in vistos:
+                return
+            vistos.add((proveedor, mid))
+            modelos.append({"id": mid, "proveedor": proveedor, "nombre": nombre, "origen": origen,
+                            "entrada": entrada, "salida": salida, "gratis": entrada == 0 and salida == 0,
+                            "herramientas": herramientas})
+
+        for m in _precios.modelos(_precios.leer()).values():
+            if m.get("id_api"):
+                poner(m["proveedor"], m["id_api"], m["nombre"].split(",")[0], "precios", m.get("entrada"), m.get("salida"), True)
+        for f in aj["favoritos"]:
+            c = _catalogo.modelo(f["proveedor"], f["modelo"], self.ruta_db) or {}
+            poner(f["proveedor"], f["modelo"], f["nombre"], "favorito", c.get("entrada"), c.get("salida"), c.get("herramientas"))
+        for g in _catalogo.gratuitos(self.ruta_db):
+            poner("openrouter", g["id"], g["nombre"], "gratis", g["entrada"], g["salida"], g.get("herramientas"))
+        return modelos
+
+    def api_modelos(self, con, url, _):
+        """Lo que hace falta para elegir modelo y pintarlo. Sin nada de las claves ni de los ajustes:
+        esta ruta la pueden leer los módulos."""
+        aj = _ajustes.leer(self.ruta_db)
+        provs = [{"id": p["id"], "nombre": p["nombre"], "color": p["color"]} for p in _proveedores.lista(entorno={}, env_file=os.devnull)]
+        return self._json(200, {"modelos": self._modelos_a_mano(aj), "esfuerzos": ESFUERZOS, "proveedores": provs})
+
+    # ---------- ajustes y catálogo de modelos ----------
+    env_hermes = None          # None: el .env de Hermes de este equipo (solo se miran los nombres de las variables)
+    catalogo_bajar = staticmethod(_catalogo.bajar)   # los tests ponen uno que no sale a la red
+
+    def _ajustes_json(self, aj=None):
+        aj = aj or _ajustes.leer(self.ruta_db)
+        orq = aj["orquestador"]
+        return {"ajustes": aj, "esfuerzos": ESFUERZOS,
+                "proveedores": _proveedores.lista(self.env_hermes),
+                "catalogo": _catalogo.estado(self.ruta_db),
+                # lo que haría hoy el orquestador en un proyecto normal: quién dirige y a quién reparte
+                "orquestador": {"director": _orquestador.director(False, orq["director"]),
+                                "equipo": _orquestador.equipo(False, orq["equipo"])}}
+
+    def api_ajustes(self, con, url, _):
+        return self._json(200, self._ajustes_json())
+
+    def api_ajustes_guardar(self, con, url, datos):
+        return self._json(200, self._ajustes_json(_ajustes.guardar(datos, self.ruta_db)))
+
+    def api_catalogo(self, con, url, _):
+        qs = parse_qs(url.query)
+        prov = qs.get("proveedor", [""])[0].strip()
+        if prov and not _proveedores.conocido(prov):
+            raise ErrorUsuario("No conozco ese proveedor.")
+        gratis = qs.get("gratis", ["0"])[0] in ("1", "true")
+        return self._json(200, {"estado": _catalogo.estado(self.ruta_db), "estimacion": True,
+                                "modelos": _catalogo.buscar(prov or None, qs.get("q", [""])[0], gratis, self.ruta_db)})
+
+    def api_catalogo_refrescar(self, con, url, _):
+        """Baja el catálogo ahora (OpenRouter y models.dev). Tarda unos segundos; no manda ninguna clave."""
+        r = _catalogo.refrescar(self.ruta_db, bajar=self.catalogo_bajar)
+        return self._json(200, {"resultado": r, "estado": _catalogo.estado(self.ruta_db)})
 
     # ---------- proyectos ----------
     def api_proyectos(self, con, url, _):
@@ -455,10 +533,20 @@ class Manejador(BaseHTTPRequestHandler):
 
     # ---------- tareas ----------
     def api_enrutar(self, con, url, datos):
+        """Lo que se usaría para ese encargo, sin lanzarlo: la elección a mano si viene, el modelo
+        fijo si la selección automática está apagada, o lo que elija Weave."""
         p = self._proyecto_o_404(con, datos.get("proyecto_id"))
         _, sensible = _proyecto.describir(p["ruta"])
-        e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible)
-        return self._json(200, dict(e, sensible=sensible))
+        aj = _ajustes.leer(self.ruta_db)
+        manual = datos.get("manual") or None
+        e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible, manual=manual, ajustes=aj,
+                                    ruta_db=self.ruta_db)
+        orquestar = (aj["orquestador"]["activo"] and not manual) if datos.get("orquestar") is None else bool(datos["orquestar"])
+        if orquestar and not manual:
+            e = dict(e, **_orquestador.director(sensible, aj["orquestador"]["director"]))
+        if orquestar:
+            e["origen"] = "orquestador"
+        return self._json(200, dict(e, sensible=sensible, orquestar=orquestar))
 
     def api_tareas(self, con, url, _):
         """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra;
@@ -476,7 +564,8 @@ class Manejador(BaseHTTPRequestHandler):
         ids, cine = self._ids_upgrades(con), self._ids_cine(con)
         filas = _tareas.lista(con, 400 if (q or pid or archivadas or seccion) else 100, archivadas, q,
                               int(pid) if pid.isdigit() else None, seccion or None, ids, cine)
-        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids, cine) for t in filas])
+        costes = _tareas.costes(con, filas)   # una consulta para toda la lista, no dos por tarea
+        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids, cine, costes) for t in filas])
 
     def api_archivar(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
@@ -503,7 +592,9 @@ class Manejador(BaseHTTPRequestHandler):
                 raise ErrorUsuario(str(e))
             return self._json(200, {"id": tid})
         self._proyecto_o_404(con, datos.get("proyecto_id"))
-        tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual)
+        orquestar = datos.get("orquestar")
+        tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual,
+                                  orquestar=None if orquestar is None else bool(orquestar))
         return self._json(200, {"id": tid})
 
     def _tarea_o_404(self, con, tid):
@@ -517,7 +608,7 @@ class Manejador(BaseHTTPRequestHandler):
         d = _tarea_json(con, t, self.ejecutor, self._ids_upgrades(con), self._ids_cine(con))
         d["diff_mas"] = d["diff_menos"] = 0
         if t["rama"] and t["estado"] not in _tareas.CERRADAS:
-            d["diff_mas"], d["diff_menos"] = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
+            d["diff_mas"], d["diff_menos"] = _lineas_de(con, t, d["trabajando"])
         return self._json(200, d)
 
     def api_archivo(self, con, url, _, tid):
@@ -551,14 +642,15 @@ class Manejador(BaseHTTPRequestHandler):
         texto = str(datos.get("texto") or "").strip()
         if not texto:
             raise ErrorUsuario("Escribe el mensaje.")
-        self.ejecutor.continuar(int(tid), texto)
+        self.ejecutor.continuar(int(tid), texto, orquestar=bool(datos.get("orquestar")))
         return self._json(200, {"ok": True})
 
     def api_escalar(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
         texto = str(datos.get("texto") or "").strip() or None
         antes, despues = self.ejecutor.escalar(int(tid), datos.get("modelo") or None,
-                                               datos.get("esfuerzo") or None, texto)
+                                               datos.get("esfuerzo") or None, texto,
+                                               proveedor=datos.get("proveedor") or None)
         return self._json(200, {"de": antes, "a": despues, "mensaje_enviado": bool(texto)})
 
     def api_parar(self, con, url, _, tid):
@@ -671,7 +763,7 @@ class Manejador(BaseHTTPRequestHandler):
                               "AND estado NOT IN ('fusionada', 'descartada') ORDER BY id DESC", (p["id"],)).fetchone()
         if abierta:   # una sola reparación a la vez: recargar la página no lanza otra
             return self._json(200, {"id": abierta["id"], "nueva": False})
-        tid = self.ejecutor.nueva(p["id"], _salud.texto_reparacion(self.raiz_weave))
+        tid = self.ejecutor.nueva(p["id"], _salud.texto_reparacion(self.raiz_weave), orquestar=False)
         return self._json(200, {"id": tid, "nueva": True})
 
     def api_salud_descongelar(self, con, url, datos):
@@ -694,7 +786,7 @@ class Manejador(BaseHTTPRequestHandler):
             raise ErrorUsuario(str(e))
         nombre = str(datos.get("nombre"))
         p = self._asegurar_modulos(con) if "-modulo-" in nombre else self._nucleo(con)
-        return self._json(200, {"id": self.ejecutor.nueva(p["id"], texto)})
+        return self._json(200, {"id": self.ejecutor.nueva(p["id"], texto, orquestar=False)})
 
     def api_postmortem_restaurar(self, con, url, datos):
         try:
@@ -823,7 +915,8 @@ class Manejador(BaseHTTPRequestHandler):
             texto = _cine.texto_tarea((datos or {}).get("tiquete") or {}, con_skill=bool(_cine.skill_lista(self.hermes_cine)))
         except _cine.ErrorCine as e:
             raise ErrorUsuario(str(e))
-        tid = self.ejecutor.nueva(p["id"], texto, manual=(datos or {}).get("manual") or None)
+        # una película carga su skill al abrir sesión: repartirla en pasos la cargaría (y cobraría) en cada uno
+        tid = self.ejecutor.nueva(p["id"], texto, manual=(datos or {}).get("manual") or None, orquestar=False)
         return self._json(200, {"id": tid})
 
     def api_cine_origen(self, con, url, _, clave):
@@ -1053,6 +1146,10 @@ RUTAS = [
     ("GET", r"/api/resumen", "api_resumen"),
     ("GET", r"/api/gasto", "api_gasto"),
     ("GET", r"/api/modelos", "api_modelos"),
+    ("GET", r"/api/ajustes", "api_ajustes"),
+    ("POST", r"/api/ajustes", "api_ajustes_guardar"),
+    ("GET", r"/api/catalogo", "api_catalogo"),
+    ("POST", r"/api/catalogo/refrescar", "api_catalogo_refrescar"),
     ("GET", r"/api/proyectos", "api_proyectos"),
     ("POST", r"/api/proyectos", "api_proyecto_alta"),
     ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),
@@ -1235,6 +1332,8 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         _registro.ancla(Manejador.ruta_db)
     except Exception as e:
         print(f"Aviso: no pude dejar abierta la base ({e}).")
+    # el catálogo de modelos (OpenRouter y models.dev) se refresca solo una vez al día, salvo que se apague en ajustes
+    _catalogo.Diario(Manejador.ruta_db, activo=lambda: _ajustes.leer(Manejador.ruta_db)["catalogo_diario"]).start()
     contenido = enlazar(puerto + 1, min(esperar, 10), ManejadorContenido)  # módulos y visor, en otro origen
     if contenido is None:
         print(f"Aviso: el puerto {puerto + 1} está ocupado; los módulos y el visor de webs no estarán.")
