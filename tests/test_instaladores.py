@@ -279,6 +279,77 @@ class TestFlujo(unittest.TestCase):
             r = subprocess.run([BASH, str(guion)], cwd=RAIZ, env=sin_version, capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0)                          # sin versión no hace nada
 
+            # con etiqueta sin ZIP previo: arma el paquete y solo debian lo adjunta a la release
+            falso_bin = Path(d) / "bin"
+            falso_bin.mkdir()
+            registro = Path(d) / "gh.log"
+            gh_falso = falso_bin / "gh"
+            gh_falso.write_text(
+                "#!/usr/bin/env bash\n"
+                "echo \"$*\" >> \"$GH_LOG\"\n"
+                "if [ \"$1\" = release ] && [ \"$2\" = view ]; then\n"
+                "  printf '%s' \"${GH_ACTIVOS:-}\"\n"
+                "  exit 0\n"
+                "fi\n"
+                "if [ \"$1\" = release ] && [ \"$2\" = download ]; then\n"
+                "  cp \"$GH_ZIP_EXISTENTE\" \"$DIST/Weave-9.9.9.zip\"\n"
+                "  exit 0\n"
+                "fi\n"
+                "exit 0\n",
+                encoding="utf-8",
+            )
+            gh_falso.chmod(0o755)
+
+            dist_sin = Path(d) / "sin_zip"
+            ent_debian = {
+                **entorno,
+                "DIST": str(dist_sin),
+                "ETIQUETA": "v9.9.9",
+                "GITHUB_REPOSITORY": "ejemplo/WeaveCLI",
+                "GITHUB_JOB": "debian",
+                "PATH": f"{falso_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+                "GH_LOG": str(registro),
+                "GH_ACTIVOS": "",
+            }
+            r = subprocess.run([BASH, str(guion)], cwd=RAIZ, env=ent_debian, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertTrue(instaladores.leer_paquete(dist_sin / "Weave-9.9.9.zip"))
+            llamadas = registro.read_text(encoding="utf-8")
+            self.assertIn("release upload v9.9.9", llamadas)
+
+            # otro trabajo (p. ej. arch) no vuelve a subirlo
+            registro.write_text("", encoding="utf-8")
+            dist_arch = Path(d) / "arch_sin_zip"
+            r = subprocess.run(
+                [BASH, str(guion)],
+                cwd=RAIZ,
+                env={**ent_debian, "DIST": str(dist_arch), "GITHUB_JOB": "arch"},
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn("release upload", registro.read_text(encoding="utf-8"))
+
+            # si el ZIP ya existe en la release, lo descarga y no lo vuelve a subir
+            registro.write_text("", encoding="utf-8")
+            dist_con = Path(d) / "con_zip"
+            r = subprocess.run(
+                [BASH, str(guion)],
+                cwd=RAIZ,
+                env={
+                    **ent_debian,
+                    "DIST": str(dist_con),
+                    "GH_ACTIVOS": "Weave-9.9.9.zip\n",
+                    "GH_ZIP_EXISTENTE": str(dist_sin / "Weave-9.9.9.zip"),
+                },
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            llamadas = registro.read_text(encoding="utf-8")
+            self.assertIn("release download v9.9.9", llamadas)
+            self.assertNotIn("release upload", llamadas)
+
 
 if __name__ == "__main__":
     unittest.main()
