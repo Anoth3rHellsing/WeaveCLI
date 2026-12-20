@@ -275,6 +275,10 @@ select option{background:#120c1e}
  .msg{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){.blk,.blink,.dec.rojo,.v.show{animation:none}}
+/* modo ahorro (equipos modestos): sin la capa que obliga a recomponer toda la ventana, sin brillos y sin animaciones sin fin */
+html[data-ahorro] .scan{display:none}
+html[data-ahorro] #logo{text-shadow:none!important}
+html[data-ahorro] *,html[data-ahorro] *::before,html[data-ahorro] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 
 /* ajustes: opciones en tarjeta, filas y listas de modelos */
 .ops2{display:grid;grid-template-columns:repeat(auto-fit,minmax(30ch,1fr));gap:8px 1ch;margin:6px 0}
@@ -345,7 +349,7 @@ html[data-ui=clean] .blk{opacity:.8}
 @media(max-width:900px){html[data-ui=clean] .sb{background:var(--pn)}}
 </style>
 <style id="mcs"></style>
-<script id="pre">try{if(localStorage.getItem('weave-ui')==='clean')document.documentElement.dataset.ui='clean'}catch(e){}</script>
+<script id="pre">try{if(localStorage.getItem('weave-ui')==='clean')document.documentElement.dataset.ui='clean';if(localStorage.getItem('weave-ahorro')==='1')document.documentElement.dataset.ahorro='1'}catch(e){}</script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -475,7 +479,8 @@ const $=id=>document.getElementById(id);
 const $$=(s,el=document)=>[...el.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RM0=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let RM=RM0;   /* movimiento reducido: lo pide el sistema o el modo ahorro (aplicarRendimiento) */
 const usd=n=>n==null?'—':'$'+(Math.abs(n)<1?n.toFixed(4):n.toFixed(2));
 const num=n=>n==null?'—':Number(n).toLocaleString('es');
 
@@ -616,18 +621,30 @@ const cv=$('bg'),x=cv.getContext('2d');
 const RAMP=' .,:-~=+*#%@';
 let cw=7.8,ch=14,cols=0,rows=0,mx=-1e4,my=-1e4,mxs=-1e4,mys=-1e4,ripples=[];
 const groups=Array.from({length:240},()=>[]);
-function size(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.font='12px "IBM Plex Mono",monospace';x.textBaseline='top';cw=x.measureText('M').width||7.2;cols=Math.ceil(innerWidth/cw);rows=Math.ceil(innerHeight/ch)}
+let sucio=true;   /* el lienzo se ha vaciado (tamaño nuevo) o hay que repintarlo */
+function size(){sucio=true;const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.font='12px "IBM Plex Mono",monospace';x.textBaseline='top';cw=x.measureText('M').width||7.2;cols=Math.ceil(innerWidth/cw);rows=Math.ceil(innerHeight/ch)}
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 document.addEventListener('mouseleave',()=>{mx=my=-1e4});
 addEventListener('pointerdown',e=>{if(!e.target.closest('button,input,select,textarea,a,.pnl'))ripples.push({x:e.clientX/cw,y:e.clientY/ch,t:phase})});
-let last=0;
+let last=0,olas=false;
+/* el bucle de las olas solo corre cuando hay olas que ver: en «clean» se para del todo */
+function arrancarOlas(){sucio=true;if(!olas&&!limpia()){olas=true;requestAnimationFrame(wave)}}
+const olasQuietas=()=>{const e=EN[wstate];return Math.abs(wcol[0]-cur[0])+Math.abs(wcol[1]-cur[1])+Math.abs(wcol[2]-cur[2])<3&&Math.abs(e.a-en.a)+Math.abs(e.c-en.c)<.03&&tapaOlas===(CF.activo||KF.activo)};
+let tapaOlas=false;
 function wave(now){
- requestAnimationFrame(wave);
- if(document.hidden||limpia()||now-last<(RM?120:45))return;  /* ~22 fps: suficiente para las olas y deja respirar a la CPU */
+ if(limpia()){olas=false;return}
+ fotograma(wave);
+ if(document.hidden||now-last<(ahorro()?900:RM?120:45))return;  /* ~22 fps: suficiente para las olas y deja respirar a la CPU; en ahorro, casi quietas */
+ medirRitmo(now-last);
+ /* en ahorro las olas son una imagen quieta: solo se repinta si cambia el estado, el color o el tamaño */
+ if(ahorro()&&!sucio&&olasQuietas()){last=now;return}
+ sucio=false;
  const dt=Math.min((now-last)/1000,.1);last=now;
- const tg=wcol,td=deepOf(wcol),k=1-Math.pow(.04,dt);
+ /* lo que tapa el fondo opaco de CODE o de CINE no se calcula ni se pinta */
+ let t0=-1,t1=-1,t2=-1,t3=-1;tapaOlas=CF.activo||KF.activo;if(tapaOlas){const b=$('ccv').parentElement.getBoundingClientRect();t0=Math.ceil(b.left/cw);t1=Math.floor(b.right/cw)-1;t2=Math.ceil(b.top/ch);t3=Math.floor(b.bottom/ch)-1}
+ const dtc=ahorro()?1.5:dt,tg=wcol,td=deepOf(wcol),k=1-Math.pow(.04,dtc);   /* en ahorro hay un fotograma cada 1,5 s: el color no puede ir a ese paso */
  for(let i=0;i<3;i++){cur[i]+=(tg[i]-cur[i])*k;cur2[i]+=(td[i]-cur2[i])*k}
- const te=EN[wstate],ke=1-Math.pow(.2,dt);for(const p in en)en[p]+=(te[p]-en[p])*ke;
+ const te=EN[wstate],ke=1-Math.pow(.2,dtc);for(const p in en)en[p]+=(te[p]-en[p])*ke;
  phase+=dt*(RM?.15:en.s);mxs+=(mx-mxs)*.25;mys+=(my-mys)*.25;
  const t=phase,mcx=mxs/cw,mcy=mys/ch,R=14;
  for(const g of groups)g.length=0;
@@ -635,6 +652,7 @@ function wave(now){
  const flick=wstate==='decision'?(.75+.25*Math.sin(t*9)):1;
  for(let r=0;r<rows;r++){const fy=r/rows,s1=Math.sin(r*.13+t*.4)*1.6;
   for(let c=0;c<cols;c++){
+   if(c===t0&&r>=t2&&r<t3&&t1>t0)c=t1;
    let v=Math.sin(c*.085+t*.9+s1)*.5+Math.sin(r*.22-t*1.1+c*.03)*.35+Math.sin(c*.04-r*.07+t*.6)*.4;v=(v+1.25)/2.5;
    if(en.c>.01)v+=en.c*.32*Math.sin(c*.31+r*.5-t*3.1)*Math.sin(r*.27-c*.05+t*2.3);
    v=.5+(v-.5)*en.a;v*=(.42+.6*fy)*(.8+.2*en.a);
@@ -661,9 +679,9 @@ const lspans=[...$('logo').querySelectorAll('span')].map(s=>[s,+s.dataset.r,+s.d
 const lerp=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k|0);
 function logoTick(){
  if(limpia()||document.hidden||!$('home').classList.contains('show'))return;
- const t=performance.now()/1000*(RM?.2:1);
+ const t=ahorro()?1.2:performance.now()/1000*(RM?.2:1);   /* en ahorro, el degradado se queda quieto */
  for(const [s,r,c] of lspans){const v=.5+.5*Math.sin(c*.22-t*1.8+Math.sin(r*.7+t*.9)*1.3);s.style.color=`rgb(${v<.5?lerp(DEEP,MID,v*2):lerp(MID,LAV,(v-.5)*2)})`}
- const g=.5+.5*Math.sin(t*.8);$('logo').style.textShadow=`0 0 ${10+g*10}px rgba(150,95,240,${.35+g*.25})`;
+ const g=.5+.5*Math.sin(t*.8);$('logo').style.textShadow=ahorro()?'':`0 0 ${10+g*10}px rgba(150,95,240,${.35+g*.25})`;
 }
 
 /* ---------- marcos ASCII ---------- */
@@ -787,11 +805,11 @@ async function archivarTarea(id,desarchivar){
 const MR=' ._-~=^';
 function miniWaves(){
  if(limpia())return;
- const t=performance.now()/1000*(RM?.15:1);
+ const t=ahorro()?0:performance.now()/1000*(RM?.15:1);
  $$('.mw').forEach(el=>{const tt=(S.sbv||S.tareas).find(z=>z.id==el.dataset.w);if(!tt)return;
   const st=estV(tt),e=EN[st],seed=tt.id*.37;const w=Math.max(8,Math.floor(el.clientWidth/(fcw*.93))-4);let o='    ';
   for(let i=0;i<w;i++){let h=.5+.32*Math.sin(i*.42+t*e.s*3.2+seed)*e.a+.18*Math.sin(i*.17-t*e.s*1.3);h+=e.c*.45*Math.sin(i*1.9-t*e.s*4.1+seed)*Math.sin(i*.7+t*2);o+=MR[Math.max(0,Math.min(6,Math.round(h*6)))]}
-  el.textContent=o;el.style.color=`rgb(${st==='modelo'?colorTarea(tt):C[st]})`});
+  if(el.textContent!==o)el.textContent=o;el.style.color=`rgb(${st==='modelo'?colorTarea(tt):C[st]})`});
 }
 $('sl').addEventListener('click',e=>{const a=e.target.closest('.sa');if(a){e.stopPropagation();archivarTarea(+a.dataset.ar,!!a.dataset.des);return}const b=e.target.closest('.si');if(b)abrir(+b.dataset.id)});
 let sbT=0;
@@ -903,7 +921,7 @@ function renderRt(){
  const W=Math.max(10,Math.floor(el.clientWidth/fcw)),H=6;let out='';const hs=[];
  for(let c=0;c<W;c++){let h=.5+.3*Math.sin(c*.35+t*2.2)*en.a+.15*Math.sin(c*.13-t*1.1);h+=en.c*.35*Math.sin(c*1.3-t*5)*Math.sin(c*.5+t*3);hs.push(Math.max(0,Math.min(1,h))*(H-1))}
  for(let r=0;r<H;r++){for(let c=0;c<W;c++){const y=H-1-hs[c],d=r-y;out+=d<-.5?' ':d<.5?(hs[c]>hs[c-1||0]&&hs[c]>=(hs[c+1]??0)?'^':'~'):d<1.5?'=':d<3?':':'.'}out+='\n'}
- el.textContent=out;
+ if(el.textContent!==out)el.textContent=out;
 }
 function renderInfo(){
  if(!enVista('code'))return;
@@ -1327,15 +1345,49 @@ async function cargarDiff(){if(S.act&&S.t&&S.t.rama&&!cerrada(S.t.estado))S.diff
 /*ritmo:ini*/
 /* cada cuánto se pregunta al servidor (ms): rápido con algo trabajando, lento en reposo, y mucho más
    lento con la ventana oculta, que nadie la mira. Al volver a verla se pregunta en el acto. */
-const pausa=(viva,oculta)=>oculta?(viva?6000:30000):(viva?1200:4000);
+const pausa=(viva,oculta,ahorro)=>oculta?(viva?6000:30000):ahorro?(viva?2500:10000):(viva?1200:4000);
+/* ¿equipo modesto? pocos núcleos o poca memoria, según lo que cuente el navegador (si no cuenta nada, no) */
+const equipoModesto=n=>!!n&&((n.hardwareConcurrency>0&&n.hardwareConcurrency<=4)||(n.deviceMemory>0&&n.deviceMemory<=4));
+/* el modo ahorro lo fija el ajuste «rendimiento»; en «auto» lo decide el equipo, o que no llegue a dibujar a tiempo */
+const enAhorro=(ajuste,modesto,lento)=>ajuste==='ahorro'||(ajuste!=='completo'&&!!(modesto||lento));
+/* ¿va lento? media de ms entre fotogramas pedidos cada 45: por encima de 100 no llega ni a 10 por segundo */
+const vaLento=(suma,n)=>n>=60&&suma/n>100;
 /*ritmo:fin*/
+const REND={ajuste:'auto',lento:false,suma:0,n:0,salto:0,on:document.documentElement.dataset.ahorro==='1'};
+const ahorro=()=>REND.on;
+/* La siguiente vuelta de un bucle de dibujo. Con animaciones, al ritmo de la pantalla. En ahorro, un
+   temporizador de un segundo: pedir fotogramas sin parar ya gasta, aunque luego no se dibuje nada. */
+const ESPERAS=new Map();
+function fotograma(fn){
+ if(!ahorro())return requestAnimationFrame(fn);
+ if(!ESPERAS.has(fn))ESPERAS.set(fn,setTimeout(()=>{ESPERAS.delete(fn);requestAnimationFrame(fn)},1000));
+ return 0;
+}
+function sinFotograma(fn,raf){clearTimeout(ESPERAS.get(fn));ESPERAS.delete(fn);if(raf)cancelAnimationFrame(raf)}
+function aplicarRendimiento(ajuste){
+ if(ajuste)REND.ajuste=ajuste;
+ const a=enAhorro(REND.ajuste,equipoModesto(navigator),REND.lento),de=document.documentElement;
+ const antes=REND.on;REND.on=a;RM=RM0||a;sucio=true;if(a)de.dataset.ahorro='1';else delete de.dataset.ahorro;
+ if(antes&&!a)for(const [fn,id] of [...ESPERAS]){clearTimeout(id);ESPERAS.delete(fn);requestAnimationFrame(fn)}   /* se acabó el ahorro: los bucles vuelven a su ritmo ya */
+ try{localStorage.setItem('weave-ahorro',a?'1':'0');
+  if(a&&REND.ajuste==='auto'&&!REND.lento&&!localStorage.getItem('weave-ahorro-aviso')){localStorage.setItem('weave-ahorro-aviso','1');toast('modo ahorro activo: este equipo tiene pocos núcleos o poca memoria. para ver todas las animaciones: [,] ajustes → rendimiento → completo',10000)}
+ }catch(e){}
+}
+/* en «auto», si las olas no llegan a su ritmo (los primeros fotogramas no cuentan: es el arranque), pasa a ahorro */
+function medirRitmo(ms){
+ if(RM0||REND.on||REND.lento||REND.ajuste!=='auto'||ms>2000)return;   /* con movimiento reducido las olas ya van despacio a propósito */
+ if(REND.salto<40){REND.salto++;return}
+ REND.suma+=ms;REND.n++;
+ if(vaLento(REND.suma,REND.n)){REND.lento=true;aplicarRendimiento();toast('modo ahorro activado: a este equipo le cuestan las animaciones. se cambia en [,] ajustes → rendimiento',9000)}
+ else if(REND.n>=60){REND.suma=0;REND.n=0;REND.salto=-400}   /* va bien: se vuelve a mirar de tarde en tarde */
+}
 let despertar=null;
 const espera=ms=>new Promise(r=>{const t=setTimeout(fin,ms);function fin(){clearTimeout(t);despertar=null;r()}despertar=fin});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&despertar)despertar()});
 async function bucle(){
  for(;;){const trab=S.t&&(S.t.trabajando||abierta(S.t.estado));await refrescar(false);
   if(S.act&&enVista('code')&&trab)await cargarArchivo(false);
-  await espera(pausa(trab||S.tareas.some(t=>t.trabajando||abierta(t.estado)),document.hidden))}
+  await espera(pausa(trab||S.tareas.some(t=>t.trabajando||abierta(t.estado)),document.hidden,ahorro()))}
 }
 
 /* ---------- acciones ---------- */
@@ -1730,11 +1782,11 @@ function prepararLogo(E,W,H){
 function dibujarWeave(now){
  if(!WV.activo)return;
  if(limpia()){WV.intro=false;if(!$('wmenu').classList.contains('on')){$('wmenu').classList.add('on');renderWeaveMenu()}return}   // «clean»: el menú, sin arranque ni fondo
- WV.raf=requestAnimationFrame(dibujarWeave);
+ WV.raf=WV.intro?requestAnimationFrame(dibujarWeave):fotograma(dibujarWeave);
  const t=(now-WV.t0)/1000;
  if(WV.intro&&t>4.7){WV.intro=false;$('wsalta').classList.add('no')}
  if(t>3.9&&!$('wmenu').classList.contains('on')){$('wmenu').classList.add('on');renderWeaveMenu();frame($('wmenu'))}
- if(!WV.intro&&now-WV.ult<55)return;  // pasado el arranque, el fondo va a ~18 fps
+ if(!WV.intro&&now-WV.ult<(ahorro()?8000:55))return;  // pasado el arranque, el fondo va a ~18 fps (en ahorro, casi quieto)
  WV.ult=now;
  const cv=$('wbcv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
@@ -1813,7 +1865,7 @@ function entrarWeave(){
  else{WV.intro=false;WV.t0-=4800;$('wsalta').classList.add('no')}
  WV.raf=requestAnimationFrame(dibujarWeave);
 }
-function salirWeave(){WV.activo=false;WV.intro=false;cancelAnimationFrame(WV.raf)}
+function salirWeave(){WV.activo=false;WV.intro=false;sinFotograma(dibujarWeave,WV.raf)}
 function saltarIntro(){if(!WV.intro)return;WV.intro=false;WV.t0=performance.now()-4800;$('wsalta').classList.add('no')}
 $('weavev').addEventListener('click',e=>{if(WV.intro&&!e.target.closest('.wmenu'))saltarIntro()});
 
@@ -1865,8 +1917,8 @@ function cfPrepara(W,H){
  CF.espiral=Array.from({length:260},(_,i)=>cfFilotaxis(i,260));
 }
 function dibujarCode(now){
- if(!CF.activo)return;CF.raf=requestAnimationFrame(dibujarCode);
- if(document.hidden||now-CF.ult<(RM?400:42))return;   // ~24 fps, y quieto si la pestaña no se ve
+ if(!CF.activo)return;CF.raf=fotograma(dibujarCode);
+ if(document.hidden||now-CF.ult<(ahorro()?8000:RM?400:42))return;   // ~24 fps, y quieto si la pestaña no se ve
  const dt=Math.min((now-CF.ult)/1000,.1);CF.ult=now;
  const cv=$('ccv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
  let nuevo=false;
@@ -1918,8 +1970,8 @@ function dibujarCode(now){
 }
 function codeFondo(on){
  on=on&&!limpia();const cv=$('ccv');cv.classList.toggle('on',on);
- if(on&&!CF.activo){CF.activo=true;CF.ult=0;CF.W=0;CF.raf=requestAnimationFrame(dibujarCode)}
- else if(!on&&CF.activo){CF.activo=false;cancelAnimationFrame(CF.raf)}
+ if(on&&!CF.activo){CF.activo=true;CF.ult=0;CF.W=0;sinFotograma(dibujarCode,0);CF.raf=requestAnimationFrame(dibujarCode)}
+ else if(!on&&CF.activo){CF.activo=false;sinFotograma(dibujarCode,CF.raf)}
 }
 function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e){}}
 function cambiarModoWeave(){WV.modo=WV.modo==='modulo'?'nucleo':'modulo';guardarModo();show()}
@@ -2168,8 +2220,8 @@ const KF={activo:false,raf:0,ult:0,t0:0,W:0,H:0,manchas:[],trazo:null,sem:1};
 function kfAzar(){KF.sem=(KF.sem*16807)%2147483647;return KF.sem/2147483647}
 function kfMancha(nueva){return {x:kfAzar(),y:.12+kfAzar()*.8,r:.1+kfAzar()*.2,vida:nueva?0:kfAzar(),dur:16+kfAzar()*14,tono:kfAzar()}}
 function dibujarCine(now){
- if(!KF.activo)return;KF.raf=requestAnimationFrame(dibujarCine);
- if(now-KF.ult<(RM?1000:42))return;KF.ult=now;
+ if(!KF.activo)return;KF.raf=fotograma(dibujarCine);
+ if(document.hidden||now-KF.ult<(ahorro()?8000:RM?1000:42))return;KF.ult=now;
  const cv=$('kcv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
  if(KF.W!==W||KF.H!==H){KF.W=W;KF.H=H;cv.width=W*d;cv.height=H*d;if(!KF.manchas.length)for(let i=0;i<7;i++)KF.manchas.push(kfMancha(false))}
  const g=cv.getContext('2d'),t=(now-KF.t0)/1000,dt=RM?0:.042;g.setTransform(d,0,0,d,0,0);
@@ -2210,8 +2262,8 @@ function dibujarCine(now){
 }
 function cineFondo(on){
  on=on&&!limpia();const cv=$('kcv');cv.classList.toggle('on',on);
- if(on&&!KF.activo){KF.activo=true;KF.ult=0;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;KF.raf=requestAnimationFrame(dibujarCine)}
- else if(!on&&KF.activo){KF.activo=false;cancelAnimationFrame(KF.raf)}
+ if(on&&!KF.activo){KF.activo=true;KF.ult=0;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;sinFotograma(dibujarCine,0);KF.raf=requestAnimationFrame(dibujarCine)}
+ else if(!on&&KF.activo){KF.activo=false;sinFotograma(dibujarCine,KF.raf)}
 }
 
 /* ---------- ajustes ---------- */
@@ -2249,11 +2301,11 @@ function ponerInterfaz(tema,guardar){
  if(guardar)guardarAjustes({interfaz:tema},tema==='clean'?'interfaz clean: sin animaciones de fondo, colores suaves':'interfaz open coded: la terminal de siempre');
  if(antes===tema)return;
  if(tema==='clean')de.dataset.ui='clean';else delete de.dataset.ui;
- for(const [s] of lspans)s.style.color='';$('logo').style.textShadow='';
+ for(const [s] of lspans)s.style.color='';$('logo').style.textShadow='';arrancarOlas();
  if(WV.activo){salirWeave();$('wmenu').classList.remove('on')}
  measure();pnls.forEach(frame);show();
 }
-async function cargarAjustes(){AJ.d=await api('GET','/api/ajustes');ponerInterfaz(AJ.d.ajustes.interfaz);return AJ.d}
+async function cargarAjustes(){AJ.d=await api('GET','/api/ajustes');aplicarRendimiento(AJ.d.ajustes.rendimiento);ponerInterfaz(AJ.d.ajustes.interfaz);return AJ.d}
 async function guardarAjustes(cambios,dicho){
  try{AJ.d=await api('POST','/api/ajustes',cambios);S.modelos=await api('GET','/api/modelos');ponerProveedores(S.modelos.proveedores);if(dicho)toast(dicho,4000)}
  catch(e){toast('⚠ '+e.message,8000)}
@@ -2322,6 +2374,9 @@ function pintarAjustes(buscando){
   const fuente=(k,n)=>{const c=cat[k]||{};return `<span>${n}</span><span>${c.ts?`${num(c.modelos)} modelos · ${num(c.gratis)} gratuitos · ${haceCuanto(Date.parse(c.ts)/1000,ahora)}`:'todavía no se ha bajado'}${c.caducado&&c.ts?' <span class="aviso">(de hace más de un día)</span>':''}${c.error?` <span class="aviso">último intento: ${esc(c.error)}</span>`:''}</span>`};
   h+=`<h2>&gt; interfaz</h2>
  <div class="ops2"><button data-ui="open-coded"${a.interfaz==='clean'?'':' class="on"'}><b>${a.interfaz==='clean'?'( )':'(•)'} Open Coded</b><span>la terminal de siempre: olas ascii, marcos y brillo.</span></button><button data-ui="clean"${a.interfaz==='clean'?' class="on"':''}><b>${a.interfaz==='clean'?'(•)':'( )'} Clean</b><span>limpia y tranquila: sin animaciones de fondo, colores suaves para la noche.</span></button></div>
+ <h2>&gt; rendimiento</h2>
+ <div class="fila3"><span>consumo</span><select id="aj-rend" aria-label="Rendimiento">${[['auto','auto: weave decide según el equipo'],['completo','completo: todas las animaciones'],['ahorro','ahorro: lo mínimo']].map(([v,n])=>`<option value="${v}"${(a.rendimiento||'auto')===v?' selected':''}>${n}</option>`).join('')}</select><span class="${ahorro()?'okc':'dim'}">${ahorro()?'ahorro activo'+(a.rendimiento==='ahorro'?'':REND.lento?': las animaciones iban lentas':': equipo con pocos núcleos o memoria'):'ahorro apagado'}</span></div>
+ <div class="dim">en ahorro las animaciones quedan casi quietas, se quitan brillos y capas, y el cliente pregunta al servidor la mitad de veces. la interfaz clean es la que menos gasta.</div>
  <h2>&gt; modelo de las tareas</h2>
  <label><input type="checkbox" id="aj-auto"${a.seleccion_automatica?' checked':''}> selección automática: weave elige el modelo de cada tarea según el encargo (enrutado.md)</label>
  <div class="dim">apagada, las tareas de CODE, UPGRADES y CINE usan el modelo fijo de abajo. en los dos casos puedes elegir otro para una tarea suelta con el botón de modelo del prompt o con /modelo. en un proyecto sensible solo vale claude (anthropic), se elija lo que se elija, salvo los proveedores que autorices a mano para ese proyecto en [p] proyectos.</div>
@@ -2388,6 +2443,7 @@ function pintarAjustes(buscando){
  };
  $('aj-mc').onchange=$('aj-ec').onchange=()=>guardarAjustes({modelo_code:fijo('aj-mc','aj-ec')},'modelo fijo de CODE guardado');
  $('aj-mh').onchange=$('aj-eh').onchange=()=>guardarAjustes({modelo_chat:fijo('aj-mh','aj-eh')},'modelo del chat guardado');
+ $('aj-rend').onchange=ev=>{const v=ev.target.value;REND.lento=false;aplicarRendimiento(v);guardarAjustes({rendimiento:v},v==='ahorro'?'modo ahorro: lo mínimo de animaciones y de consultas':v==='completo'?'rendimiento completo: todas las animaciones':'rendimiento automático: weave decide según el equipo')};
  $('aj-dir').onchange=ev=>guardarAjustes({motor_chat:ev.target.checked?'directo':'hermes'},ev.target.checked?'chat sin hermes: los chats nuevos van directos a la api del proveedor':'los chats nuevos vuelven a ir por hermes');
  $('aj-esc').onchange=ev=>guardarAjustes({escalada:{activa:ev.target.checked}},ev.target.checked?'escalada por tests encendida':'escalada por tests apagada: con los tests en rojo, decides tú');
  $('aj-esm').onchange=ev=>guardarAjustes({escalada:{max:+ev.target.value||2}});
@@ -2717,24 +2773,34 @@ if(k==='f'){e.preventDefault();sb(true);$('sbq').focus();return}
  if(k==='/'){e.preventDefault();$('q').focus()}
 });
 let tickN=0;
-function tickUi(){if(document.hidden)return;$('clk').textContent=new Date().toTimeString().slice(0,8);renderRt();if(++tickN%7===0&&S.t&&(S.t.trabajando||abierta(S.t.estado)))renderLog()}
+/* reloj, oleaje del estado y salida en vivo: 7 veces por segundo con animaciones, una sin ellas («clean» o ahorro) */
+function tickUi(){
+ const lento=limpia()||ahorro();setTimeout(tickUi,lento?1000:150);
+ if(document.hidden)return;
+ const h=new Date().toTimeString().slice(0,ahorro()?5:8);if($('clk').textContent!==h)$('clk').textContent=h;   /* en ahorro, sin segundos: un repintado por minuto */
+ renderRt();if((lento||++tickN%7===0)&&S.t&&(S.t.trabajando||abierta(S.t.estado)))renderLog();
+}
+/* logo y mini olas de la lista: 16 veces por segundo; en ahorro, de vez en cuando; en «clean», nada */
+function animar(){const l=limpia(),a=ahorro();setTimeout(animar,l||a?2000:60);if(!l){logoTick();miniWaves()}}
+/* los módulos se miran cada 4 s (cada 15 en ahorro) y solo con la ventana a la vista */
+function vigilarModulos(){setTimeout(vigilarModulos,ahorro()?15000:4000);if(!document.hidden)cargarModulos().catch(()=>{})}
 async function boot(){
  measure();size();
  let o=true;try{o=localStorage.getItem('weave-sb')!=='0'}catch(e){}
  sb(o&&!matchMedia('(max-width:900px)').matches);
- requestAnimationFrame(wave);setInterval(tickUi,150);setInterval(()=>{logoTick();miniWaves()},60);
+ arrancarOlas();tickUi();animar();
  try{[,S.modelos]=await Promise.all([cargarProyectos(),api('GET','/api/modelos'),cargarAjustes().catch(()=>null)]);ponerProveedores(S.modelos.proveedores)}catch(e){toast('⚠ '+e.message)}
  await cargarModulos().catch(()=>{});
  ruta('');show();await recargarTareas();  // siempre en un chat nuevo: la app no reabre la última tarea ni el último hash
  bucle();
- setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
+ setTimeout(vigilarModulos,4000);
  const mirarPico=()=>api('GET','/api/pico').then(d=>{S.pico=d}).catch(()=>{});mirarPico();setInterval(()=>{if(!document.hidden)mirarPico()},60000);
  mirarSalud();setInterval(()=>{if(!document.hidden)mirarSalud()},60000);$('sos').onclick=()=>otraVista('salud');
  mirarActualizacion();setTimeout(mirarActualizacion,20000);setInterval(()=>{if(!document.hidden)mirarActualizacion()},1800000);
  $('upd').onclick=actualizarWeave;$('mdl').onclick=()=>S.vista==='sesion'&&S.t&&!cerrada(S.t.estado)?dialogoEscalar():dialogoModelo();
  setInterval(()=>{if(!document.hidden&&S.vista==='visor'&&V.auto)vigilarVisor().catch(()=>{})},1000);
 }
-addEventListener('resize',()=>{measure();size();pnls.forEach(frame);renderEd();renderLog()});
+addEventListener('resize',()=>{measure();size();CF.ult=KF.ult=WV.ult=0;pnls.forEach(frame);renderEd();renderLog()});
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
 }
 </script>

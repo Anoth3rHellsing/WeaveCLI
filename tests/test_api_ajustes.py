@@ -58,12 +58,22 @@ class TestAPIAjustes(unittest.TestCase):
         self.assertGreater(len(por), 30)                       # todos los proveedores de Hermes
         self.assertNotIn("valor-secreto", repr(d))             # se dice si hay clave, nunca cuál
         self.assertEqual((d["ajustes"]["interfaz"], d["interfaces"]), ("open-coded", ["open-coded", "clean"]))
+        self.assertEqual((d["ajustes"]["rendimiento"], d["rendimientos"]), ("auto", ["auto", "completo", "ahorro"]))
         st, m = self.pedir("GET", "/api/modelos")
         marca = {p["id"]: p["sensible_ok"] for p in m["proveedores"]}
         self.assertEqual((marca["anthropic"], marca["deepseek"], marca["openrouter"]), (True, False, False))
         self.assertNotIn("con_clave", repr(m))                 # esta ruta la leen los módulos: nada de las claves
         self.assertEqual(d["orquestador"]["director"]["modelo"], "claude-sonnet-5-5")
         self.assertEqual({m["clave"] for m in d["orquestador"]["equipo"]}, {"exploracion", "mecanica", "principal", "dificil"})
+
+    def test_2_rendimiento(self):
+        st, d = self.pedir("POST", "/api/ajustes", {"rendimiento": "ahorro"})
+        self.assertEqual((st, d["ajustes"]["rendimiento"]), (200, "ahorro"))
+        st, e = self.pedir("POST", "/api/ajustes", {"rendimiento": "turbo"})
+        self.assertEqual(st, 400)
+        self.assertIn("rendimiento", e["error"])
+        st, d = self.pedir("GET", "/api/ajustes")
+        self.assertEqual(d["ajustes"]["rendimiento"], "ahorro")      # lo que no vale no pisa lo guardado
 
     def test_2_guardar_valida(self):
         st, e = self.pedir("POST", "/api/ajustes", {"seleccion_automatica": False})

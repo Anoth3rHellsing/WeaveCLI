@@ -15,6 +15,8 @@
 - `catalogo_diario`: refrescar una vez al día el catálogo de OpenRouter y models.dev.
 - `motor_chat`: quién atiende los chats de solo texto. «hermes» (de fábrica) o «directo»: la API
   del proveedor sin pasar por Hermes (weave/directo.py), donde el proveedor lo permite.
+- `rendimiento`: cuánto gasta el cliente. «auto» (de fábrica: ahorra solo en equipos modestos),
+  «completo» (todas las animaciones) o «ahorro» (casi quietas y menos consultas al servidor).
 - `interfaz`: el aspecto del cliente. «open-coded» (la terminal de siempre, con olas y marcos) o
   «clean» (limpia, sin animaciones de fondo y con colores suaves para la noche).
 
@@ -35,6 +37,7 @@ MAX_FAVORITOS = 60
 MAX_EQUIPO = 12
 INTERFACES = ["open-coded", "clean"]
 MOTORES_CHAT = ["hermes", "directo"]
+RENDIMIENTOS = ["auto", "completo", "ahorro"]
 MAX_ESCALADAS = 4
 MAX_A_LA_VEZ = 6
 
@@ -49,6 +52,7 @@ DEFECTO = {
     "favoritos": [],          # [{proveedor, modelo, nombre}]
     "catalogo_diario": True,
     "interfaz": "open-coded",
+    "rendimiento": "auto",    # «ahorro»: animaciones casi quietas y menos consultas; «completo»: todas
     "motor_chat": "hermes",   # «directo»: los chats nuevos van a la API del proveedor, sin Hermes
 }
 
@@ -157,10 +161,13 @@ def normalizar(crudo):
         "favoritos": _favoritos(crudo.get("favoritos") or []),
         "catalogo_diario": bool(crudo.get("catalogo_diario", True)),
         "interfaz": str(crudo.get("interfaz") or DEFECTO["interfaz"]).strip().lower(),
+        "rendimiento": str(crudo.get("rendimiento") or DEFECTO["rendimiento"]).strip().lower(),
         "motor_chat": str(crudo.get("motor_chat") or DEFECTO["motor_chat"]).strip().lower(),
     }
     if a["motor_chat"] not in MOTORES_CHAT:
         raise ValueError(f"motor_chat: no conozco «{a['motor_chat']}». Valen: {', '.join(MOTORES_CHAT)}.")
+    if a["rendimiento"] not in RENDIMIENTOS:
+        raise ValueError(f"rendimiento: no conozco «{a['rendimiento']}». Valen: {', '.join(RENDIMIENTOS)}.")
     if a["interfaz"] not in INTERFACES:
         raise ValueError(f"interfaz: no conozco «{a['interfaz']}». Valen: {', '.join(INTERFACES)}.")
     if not a["seleccion_automatica"] and a["modelo_code"] is None:

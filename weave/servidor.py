@@ -418,7 +418,7 @@ class Manejador(BaseHTTPRequestHandler):
     def _ajustes_json(self, aj=None):
         aj = aj or _ajustes.leer(self.ruta_db)
         orq = aj["orquestador"]
-        return {"ajustes": aj, "esfuerzos": ESFUERZOS, "interfaces": _ajustes.INTERFACES,
+        return {"ajustes": aj, "esfuerzos": ESFUERZOS, "interfaces": _ajustes.INTERFACES, "rendimientos": _ajustes.RENDIMIENTOS,
                 "proveedores": _proveedores.lista(self.env_hermes),
                 "catalogo": _catalogo.estado(self.ruta_db),
                 # lo que haría hoy el orquestador en un proyecto normal: quién dirige y a quién reparte

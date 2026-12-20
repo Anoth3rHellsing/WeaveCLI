@@ -338,10 +338,12 @@ def leer_archivo(base, ruta):
         raise ErrorGit("Ese archivo está fuera de la carpeta de la tarea.")
     if not p.is_file():
         raise ErrorGit("El archivo ya no existe.")
-    datos = p.read_bytes()[:MAX_ARCHIVO + 1]
+    with open(p, "rb") as f:   # solo lo que se va a enseñar: un log de cientos de MB no pasa entero por la memoria
+        datos = f.read(MAX_ARCHIVO + 1)
+    peso = p.stat().st_size
     if b"\x00" in datos[:8000]:
-        return {"ruta": p.relative_to(base).as_posix(), "binario": True, "texto": "", "bytes": p.stat().st_size}
-    return {"ruta": p.relative_to(base).as_posix(), "binario": False, "bytes": p.stat().st_size,
+        return {"ruta": p.relative_to(base).as_posix(), "binario": True, "texto": "", "bytes": peso}
+    return {"ruta": p.relative_to(base).as_posix(), "binario": False, "bytes": peso,
             "texto": datos[:MAX_ARCHIVO].decode("utf-8", "replace"), "recortado": len(datos) > MAX_ARCHIVO}
 
 

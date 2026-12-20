@@ -307,6 +307,11 @@ class TestRamas(unittest.TestCase):
         self.assertIn("adiós", a["texto"])
         self.assertEqual(ramas.leer_archivo(ruta, str(ruta / "app.py"))["ruta"], "app.py")  # ruta absoluta
         self.assertTrue(ramas.leer_archivo(ruta, "bin.dat")["binario"])
+        # un archivo enorme: se enseña el principio y se dice cuánto pesa, sin leerlo entero
+        (ruta / "largo.log").write_bytes(b"linea\n" * 100_000)
+        with mock.patch.object(Path, "read_bytes", side_effect=AssertionError("no se lee entero")):
+            largo = ramas.leer_archivo(ruta, "largo.log")
+        self.assertEqual((largo["recortado"], largo["bytes"], len(largo["texto"])), (True, 600_000, ramas.MAX_ARCHIVO))
         for mala in ["../../../mi-app/app.py", str(self.repo / "app.py"), ".git/config", "no-existe.py", "../t99/x"]:
             with self.subTest(mala=mala):
                 with self.assertRaises(ramas.ErrorGit):

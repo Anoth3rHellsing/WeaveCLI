@@ -43,7 +43,7 @@ class TestConexion(unittest.TestCase):
         t = _texto()
         for trozo in ("html[data-ui=clean]{", 'data-ui="open-coded"', 'data-ui="clean"',
                       "localStorage.getItem('weave-ui')==='clean'",        # se aplica antes de pintar: sin parpadeo
-                      "if(document.hidden||limpia()||now-last<",           # sin olas de fondo
+                      "if(limpia()){olas=false;return}",                   # sin olas de fondo: su bucle se para
                       "on=on&&!limpia();const cv=$('ccv')", "on=on&&!limpia();const cv=$('kcv')",
                       "guardarAjustes({interfaz:tema}"):
             with self.subTest(trozo=trozo):
@@ -70,7 +70,8 @@ class TestConexion(unittest.TestCase):
     def test_con_la_ventana_oculta_no_se_anima_ni_se_pregunta_tanto(self):
         t = _texto()
         self.assertIn("await espera(pausa(", t)
-        self.assertIn("function tickUi(){if(document.hidden)return;", t)
+        self.assertRegex(t, r"function tickUi\(\)\{\n[^\n]*\n if\(document\.hidden\)return;")   # ni reloj ni oleaje
+        self.assertIn("if(document.hidden||now-last<", t)                 # ni olas de fondo
         self.assertIn("addEventListener('visibilitychange'", t)
 
 
@@ -164,6 +165,30 @@ class TestLogica(unittest.TestCase):
         c = self.js("[pausa(true,false),pausa(false,false),pausa(true,true),pausa(false,true)]", bloque="ritmo")
         self.assertEqual(c[:2], [1200, 4000])                            # a la vista, como siempre
         self.assertTrue(c[2] >= 5000 and c[3] >= 20000)                  # oculta, mucho menos
+
+    def test_modo_ahorro(self):
+        c = self.js("""{ritmo:[pausa(true,false,true),pausa(false,false,true),pausa(true,true,true),pausa(false,true,true)],
+          modesto:[equipoModesto({hardwareConcurrency:2,deviceMemory:8}),equipoModesto({hardwareConcurrency:8,deviceMemory:4}),
+                   equipoModesto({hardwareConcurrency:8,deviceMemory:8}),equipoModesto({}),equipoModesto(null)],
+          modo:[enAhorro('ahorro',false,false),enAhorro('completo',true,true),enAhorro('auto',false,false),
+                enAhorro('auto',true,false),enAhorro('auto',false,true),enAhorro(undefined,true,false)],
+          lento:[vaLento(60*50,60),vaLento(60*130,60),vaLento(10*500,10)]}""", bloque="ritmo")
+        self.assertEqual(c["ritmo"][:2], [2500, 10000])                  # a la vista, la mitad de consultas o menos
+        self.assertEqual(c["ritmo"][2:], [6000, 30000])                  # oculta, lo mismo que sin ahorro
+        self.assertEqual(c["modesto"], [True, True, False, False, False])  # si el navegador no dice nada, no se supone
+        self.assertEqual(c["modo"], [True, False, False, True, True, True])  # «completo» manda aunque el equipo sea modesto
+        self.assertEqual(c["lento"], [False, True, False])               # hacen falta 60 fotogramas para decidir
+
+    def test_en_ahorro_ningun_bucle_pide_fotogramas_sin_parar(self):
+        t = _texto()
+        # los cuatro fondos pasan por `fotograma`, que en ahorro usa un temporizador lento
+        for bucle in ("wave", "dibujarCode", "dibujarCine", "dibujarWeave"):
+            with self.subTest(bucle=bucle):
+                self.assertIn(f"fotograma({bucle})", t)
+        self.assertIn("if(limpia()){olas=false;return}", t)            # en «clean» el bucle de las olas se para
+        self.assertNotRegex(t, r"setInterval\([^)]*,\s*(60|150)\)")    # nada de temporizadores fijos de 60 o 150 ms
+        self.assertIn("html[data-ahorro] .scan{display:none}", t)
+        self.assertIn("localStorage.getItem('weave-ahorro')==='1'", t)   # se aplica antes de pintar, como la interfaz
 
     def test_el_estado_trabajando_no_depende_del_proveedor(self):
         t = _texto()
