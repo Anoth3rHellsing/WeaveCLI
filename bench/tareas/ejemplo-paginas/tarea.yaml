@@ -1,0 +1,3 @@
+# Tarea de ejemplo: enseña el formato. No cuenta como tarea real del banco.
+clase: dificil
+tests: python -m unittest discover -s tests -t .

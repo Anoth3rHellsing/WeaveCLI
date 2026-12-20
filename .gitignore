@@ -24,5 +24,8 @@ Thumbs.db
 # Ajustes locales de agentes
 .claude/settings.local.json
 
+# Resultados del banco de pruebas: son de cada equipo
+bench/resultados/
+
 # Paquetes para compartir (instalar/empaquetar.py)
 dist/

@@ -193,6 +193,55 @@ def cmd_horarios(aplicar=False, ruta=None, hermes=None, hermes_home=None, correr
     return 0
 
 
+def cmd_banco(a, raiz=None, out=print, **opciones):
+    """`weave banco lista | correr | informe | importar`: el banco de pruebas de bench/."""
+    from weave import banco
+    raiz = raiz or banco.RAIZ
+    try:
+        if a.accion == "lista":
+            ts, bs = banco.tareas(raiz), banco.brazos(raiz)
+            out(f"{len(ts)} tarea(s) en el banco:")
+            for t in ts:
+                out(f"  {t['id']} · {t['clase']} · tests: {t['tests']}" + (" · sensible" if t["sensible"] else ""))
+            out(f"{len(bs)} brazo(s):")
+            for b in bs:
+                out(f"  {b['nombre']}: {b['proveedor']} {b['modelo']} · {b['esfuerzo']} · "
+                    f"{'con reglas' if b['con_reglas'] else 'sin reglas'}" + (f" · contra {b['contra']}" if b["contra"] else "")
+                    + (f"\n    ⚠ {b['falta']}" if b["falta"] else ""))
+            hacer, _ = banco.plan(ts, bs, a.veces)
+            out(f"Una corrida con --veces {a.veces} son {len(hacer)} ejecuciones. Para fiarse de una diferencia hacen "
+                f"falta al menos {banco.MIN_EJECUCIONES} por brazo y tarea.")
+            return 0
+        if a.accion == "correr":
+            ruta, filas = banco.correr(raiz, a.tarea or None, a.brazo or None, a.veces, a.tope, a.semilla, out=out, **opciones)
+            out(f"\nResultados en {ruta}\n")
+            out(banco.informe(filas, banco.brazos(raiz)))
+            return 0
+        if a.accion == "informe":
+            ruta = a.archivo or banco.ultima_corrida(raiz)
+            if not ruta:
+                out("Todavía no hay ninguna corrida en bench/resultados/. Lanza una con: python -m weave banco correr")
+                return 1
+            out(banco.informe(banco.leer_resultados(ruta), banco.brazos(raiz)))
+            return 0
+        if a.accion == "importar":
+            if not a.archivo or not str(a.archivo).isdigit():
+                out("Di el número de la tarea: python -m weave banco importar 42")
+                return 2
+            from weave import tareas as _tareas
+            con = _tareas.conectar(opciones.get("ruta_db")) if opciones.get("ruta_db") else _tareas.conectar()
+            try:
+                destino = banco.importar(con, int(a.archivo), raiz, a.id)
+            finally:
+                con.close()
+            out(f"Tarea del banco creada en {destino}. Revisa su encargo.md y su verificacion/ antes de usarla.")
+            return 0
+    except (banco.ErrorBanco, ValueError) as e:
+        out(f"banco: {e}")
+        return 2
+    return 2
+
+
 def cmd_reclasificar(con, proyecto, clase):
     from weave import enrutado as _enrutado
     e, d = _enrutado.leer(), _precios.leer()
@@ -419,6 +468,15 @@ def main(argv=None):
     ex.add_argument("--dias", type=int, default=0, help="solo los últimos N días (por defecto, todo)")
     ho = sub.add_parser("horarios", help="Instructions/horarios.yaml → jobs de cron de Hermes (sin --aplicar, solo lo enseña)")
     ho.add_argument("--aplicar", action="store_true", help="ejecuta los `hermes cron` que hagan falta")
+    bn = sub.add_parser("banco", help="banco de pruebas (bench/): lista | correr | informe [ARCHIVO] | importar TAREA")
+    bn.add_argument("accion", choices=["lista", "correr", "informe", "importar"])
+    bn.add_argument("archivo", nargs="?", help="informe: el .jsonl de una corrida (por defecto, la última); importar: el número de la tarea")
+    bn.add_argument("--tarea", action="append", help="correr solo esta tarea (se puede repetir)")
+    bn.add_argument("--brazo", action="append", help="correr solo este brazo (se puede repetir)")
+    bn.add_argument("--veces", type=int, default=1, help="ejecuciones por tarea y brazo")
+    bn.add_argument("--tope", type=float, help="para la corrida al llegar a este gasto estimado, en dólares")
+    bn.add_argument("--semilla", type=int, help="para repetir el mismo orden de ejecuciones")
+    bn.add_argument("--id", help="importar: el id de la tarea nueva del banco")
     rc = sub.add_parser("reclasificar", help="corrige a mano la clase de un proyecto y recalcula su sombra")
     rc.add_argument("proyecto")
     rc.add_argument("clase")
@@ -464,6 +522,8 @@ def main(argv=None):
         return cmd_actualizar(a.puerto)
     if a.cmd == "catalogo":
         return cmd_catalogo(a.refrescar, a.gratis, a.proveedor, a.buscar)
+    if a.cmd == "banco":
+        return cmd_banco(a)
     if a.cmd == "horarios":
         return cmd_horarios(a.aplicar)
     aviso = aviso_precios(_precios.leer())

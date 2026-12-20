@@ -82,7 +82,7 @@ class TestRazonamientoExplicito(unittest.TestCase):
         # cualquier sitio de weave/ que monte un `hermes chat` tiene que pasar por enrutado.razonamiento
         raiz = Path(ejecutor.__file__).parent
         lanzan = [f for f in raiz.glob("*.py") if '"chat", "--query-file"' in f.read_text(encoding="utf-8")]
-        self.assertEqual(sorted(f.name for f in lanzan), ["ejecutor.py", "entrevista.py"])
+        self.assertEqual(sorted(f.name for f in lanzan), ["banco.py", "ejecutor.py", "entrevista.py"])
         for f in lanzan:
             self.assertIn('"--reasoning", _enrutado.razonamiento(', f.read_text(encoding="utf-8"), f.name)
 

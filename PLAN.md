@@ -658,10 +658,18 @@ Horas pico de DeepSeek en hora de Bogotá (tarifa doble): domingo a jueves de
 ## Fase 5 — Banco de pruebas y ponytail
 
 - [ ] Reunir en `bench/` entre 20 y 30 tareas reales ya resueltas, con sus tests.
-- [ ] Corredor que ejecuta el banco con una configuración y guarda los resultados.
+      **Del usuario.** Está el formato (`bench/README.md`), dos tareas de
+      ejemplo que no cuentan y `python -m weave banco importar N`, que
+      convierte una tarea ya resuelta del cliente en una del banco.
+- [x] Corredor que ejecuta el banco con una configuración y guarda los resultados.
+      `weave/banco.py`: `python -m weave banco correr` y `banco informe`.
+      Probado con el Hermes falso; ninguna corrida con modelos de verdad.
 - [ ] Probar ponytail en tres brazos: sin reglas, con reglas en Claude, con
-      reglas en DeepSeek. Varias ejecuciones por brazo.
-- [ ] Decidir por ruta dónde queda activo.
+      reglas en DeepSeek. Varias ejecuciones por brazo. **Del usuario:** los
+      brazos están en `bench/brazos.yaml`; falta poner las reglas en
+      `bench/reglas/ponytail.md` y gastar las ejecuciones.
+- [ ] Decidir por ruta dónde queda activo. Con el informe por pares y por
+      clase delante.
 
 Hasta terminar esta prueba, **no copiar reglas de ponytail en `AGENTS.md`**:
 contaminaría el brazo de control. No existe ninguna medición publicada de
@@ -1289,3 +1297,39 @@ de verdad ni con el `hermes cron` o el `hermes kanban` reales.
   probables y, si no se entiende, el cliente lo dice en vez de fallar. El
   kanban de Hermes no guarda tokens ni coste, así que el tablero no enseña
   gasto.
+
+### 20-12-2026, fase 5: banco de pruebas (adelantada por el usuario)
+
+Queda hecha la herramienta; la medición no. Sin tareas reales y sin gastar
+ejecuciones con modelos de verdad no hay nada que decidir sobre ponytail.
+
+- **Formato.** Una tarea del banco es `encargo.md`, `tarea.yaml` (clase y
+  comando de tests), `base/` y `verificacion/` (los tests que deciden). Un
+  brazo es modelo + esfuerzo + reglas opcionales que se anteponen al encargo.
+- **Ejecución.** Copia de `base/` en una carpeta temporal con su git (nunca el
+  proyecto de verdad), el mismo `hermes chat` que usa el cliente, los tests de
+  `verificacion/` repuestos al acabar (retocarlos no sirve) y una fila en
+  `bench/resultados/` (no se versiona). El orden se baraja para que la hora
+  pico de DeepSeek no caiga siempre en el mismo brazo. `--tope` corta la
+  corrida por gasto estimado. Lo sensible solo sale a Anthropic.
+- **Gasto.** Sale del registro por la sesión de cada ejecución: hace falta el
+  plugin cargado en Hermes. Sin registro la fila lo dice y no entra en las
+  medianas. **No comprobado** con Hermes real: que la sesión que imprime
+  `hermes chat` sea la misma con la que el plugin anota las llamadas (en el
+  cliente lo es).
+- **Informe.** Por brazo (tests en verde, medianas de coste, tokens de salida,
+  líneas y duración) y por pares, tarea a tarea, contra el control: mediana de
+  las razones y cuántas tareas salen más baratas y más caras, también por
+  clase. Avisa con menos de 6 ejecuciones por brazo y tarea (el mínimo que
+  cita `docs/investigacion.md`), cuando falta gasto y cuando un brazo se
+  compara con un control de otro modelo. No decide.
+- **Ojo con los tres brazos del plan.** «Con reglas en DeepSeek» contra «sin
+  reglas en Claude» mezcla reglas y modelo. `brazos.yaml` trae comentado un
+  cuarto brazo, `control-deepseek`, para separarlos. Recomendado.
+- **Reglas de ponytail.** No están en el repositorio ni se han escrito de
+  memoria: las pone el usuario en `bench/reglas/ponytail.md`. `AGENTS.md`
+  sigue sin ellas.
+- **Importar.** `banco importar N` solo acepta tareas con tests en verde que
+  añadieron o cambiaron tests, y se niega con proyectos sensibles (el banco se
+  versiona). Lo que se entiende por «test» va por nombre de archivo
+  (`banco.es_test`).
