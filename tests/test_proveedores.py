@@ -121,6 +121,14 @@ class TestAjustes(unittest.TestCase):
                 {"clave": "a", "proveedor": "deepseek", "modelo": "deepseek-flash"},
                 {"clave": "a", "proveedor": "deepseek", "modelo": "deepseek-v4-pro"}]}}, self.db)
 
+    def test_interfaz(self):
+        self.assertEqual(ajustes.leer(self.db)["interfaz"], "open-coded")   # la de siempre, de fábrica
+        self.assertEqual(ajustes.guardar({"interfaz": "Clean"}, self.db)["interfaz"], "clean")
+        self.assertEqual(ajustes.leer(self.db)["interfaz"], "clean")
+        with self.assertRaises(ValueError):
+            ajustes.guardar({"interfaz": "<script>"}, self.db)
+        self.assertEqual(ajustes.leer(self.db)["interfaz"], "clean")
+
     def test_un_archivo_roto_no_tumba_nada(self):
         ajustes.ruta(self.db).parent.mkdir(parents=True, exist_ok=True)
         ajustes.ruta(self.db).write_text("{esto no es json", encoding="utf-8")

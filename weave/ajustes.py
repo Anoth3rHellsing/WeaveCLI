@@ -6,6 +6,8 @@
   (weave/orquestador.py).
 - `favoritos`: modelos de cualquier proveedor de Hermes que el usuario quiere tener a mano.
 - `catalogo_diario`: refrescar una vez al día el catálogo de OpenRouter y models.dev.
+- `interfaz`: el aspecto del cliente. «open-coded» (la terminal de siempre, con olas y marcos) o
+  «clean» (limpia, sin animaciones de fondo y con colores suaves para la noche).
 
 Todo lo que entra se valida: un ajuste acaba en la línea de comandos de Hermes.
 """
@@ -22,6 +24,7 @@ ESFUERZOS = ["none", "low", "medium", "high", "max"]
 MAX_PASOS = 12
 MAX_FAVORITOS = 60
 MAX_EQUIPO = 12
+INTERFACES = ["open-coded", "clean"]
 
 DEFECTO = {
     "seleccion_automatica": True,
@@ -30,6 +33,7 @@ DEFECTO = {
     "orquestador": {"activo": False, "director": None, "max_pasos": 6, "equipo": []},
     "favoritos": [],          # [{proveedor, modelo, nombre}]
     "catalogo_diario": True,
+    "interfaz": "open-coded",
 }
 
 _cerrojo = threading.Lock()
@@ -102,7 +106,10 @@ def normalizar(crudo):
         "orquestador": _orquestador(crudo.get("orquestador") or {}),
         "favoritos": _favoritos(crudo.get("favoritos") or []),
         "catalogo_diario": bool(crudo.get("catalogo_diario", True)),
+        "interfaz": str(crudo.get("interfaz") or DEFECTO["interfaz"]).strip().lower(),
     }
+    if a["interfaz"] not in INTERFACES:
+        raise ValueError(f"interfaz: no conozco «{a['interfaz']}». Valen: {', '.join(INTERFACES)}.")
     if not a["seleccion_automatica"] and a["modelo_code"] is None:
         raise ValueError("Para apagar la selección automática, elige antes el modelo fijo de CODE.")
     return a

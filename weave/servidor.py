@@ -377,7 +377,7 @@ class Manejador(BaseHTTPRequestHandler):
         """Lo que hace falta para elegir modelo y pintarlo. Sin nada de las claves ni de los ajustes:
         esta ruta la pueden leer los módulos."""
         aj = _ajustes.leer(self.ruta_db)
-        provs = [{"id": p["id"], "nombre": p["nombre"], "color": p["color"]} for p in _proveedores.lista(entorno={}, env_file=os.devnull)]
+        provs = [{"id": p["id"], "nombre": p["nombre"], "color": p["color"], "sensible_ok": p["sensible_ok"]} for p in _proveedores.lista(entorno={}, env_file=os.devnull)]
         return self._json(200, {"modelos": self._modelos_a_mano(aj), "esfuerzos": ESFUERZOS, "proveedores": provs})
 
     # ---------- ajustes y catálogo de modelos ----------
@@ -387,7 +387,7 @@ class Manejador(BaseHTTPRequestHandler):
     def _ajustes_json(self, aj=None):
         aj = aj or _ajustes.leer(self.ruta_db)
         orq = aj["orquestador"]
-        return {"ajustes": aj, "esfuerzos": ESFUERZOS,
+        return {"ajustes": aj, "esfuerzos": ESFUERZOS, "interfaces": _ajustes.INTERFACES,
                 "proveedores": _proveedores.lista(self.env_hermes),
                 "catalogo": _catalogo.estado(self.ruta_db),
                 # lo que haría hoy el orquestador en un proyecto normal: quién dirige y a quién reparte

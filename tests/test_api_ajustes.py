@@ -57,6 +57,11 @@ class TestAPIAjustes(unittest.TestCase):
         self.assertTrue(por["openrouter"]["con_clave"])
         self.assertGreater(len(por), 30)                       # todos los proveedores de Hermes
         self.assertNotIn("valor-secreto", repr(d))             # se dice si hay clave, nunca cuál
+        self.assertEqual((d["ajustes"]["interfaz"], d["interfaces"]), ("open-coded", ["open-coded", "clean"]))
+        st, m = self.pedir("GET", "/api/modelos")
+        marca = {p["id"]: p["sensible_ok"] for p in m["proveedores"]}
+        self.assertEqual((marca["anthropic"], marca["deepseek"], marca["openrouter"]), (True, False, False))
+        self.assertNotIn("con_clave", repr(m))                 # esta ruta la leen los módulos: nada de las claves
         self.assertEqual(d["orquestador"]["director"]["modelo"], "claude-sonnet-5-5")
         self.assertEqual({m["clave"] for m in d["orquestador"]["equipo"]}, {"exploracion", "mecanica", "principal", "dificil"})
 
@@ -112,7 +117,7 @@ class TestAPIAjustes(unittest.TestCase):
         self.assertTrue(por[("openrouter", "deepseek/deepseek-chat-v3:free")]["gratis"])
         self.assertEqual((por[("gemini", "gemini-3-pro")]["origen"], por[("gemini", "gemini-3-pro")]["entrada"]), ("favorito", 2))
         self.assertEqual(por[("deepseek", "deepseek-flash")]["origen"], "precios")
-        self.assertIn({"id": "openrouter", "nombre": "OpenRouter", "color": "#19d3c5"}, d["proveedores"])
+        self.assertIn({"id": "openrouter", "nombre": "OpenRouter", "color": "#19d3c5", "sensible_ok": False}, d["proveedores"])
         self.assertNotIn("con_clave", repr(d))   # esta ruta la leen los módulos: nada sobre las claves
         # un modelo que el catálogo marca sin herramientas no vale para una tarea de código
         st, e = self.pedir("POST", "/api/tareas", {"proyecto_id": self.p["id"], "texto": "escribe x",
