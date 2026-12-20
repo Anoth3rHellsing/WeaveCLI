@@ -266,30 +266,34 @@ def preparar_rescate(raiz, estado=None, casa=None):
     motivos = []
     # 1. El último commit que funcionó: sale del propio git, sin red.
     bueno = estado.get("ultimo_bueno")
+    bueno_ok = isinstance(bueno, str) and bool(re.fullmatch(r"[0-9a-f]{7,40}", bueno))
     actual, limpio = commit_actual(raiz)
-    if bueno and not (bueno == actual and limpio):
+    if bueno_ok and not (bueno == actual and limpio):
         copia = base / bueno[:12]
         if not _vale(copia):
             r = git(raiz, "-c", "core.autocrlf=false", "archive", "--format=tar", bueno, espera=120)
             if r is not None and r.returncode == 0:
                 shutil.rmtree(copia, ignore_errors=True)
                 copia.mkdir(parents=True)
+                extraer = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
                 with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
                     for m in tar:   # solo archivos y carpetas normales, siempre dentro de la copia
                         if (m.isfile() or m.isdir()) and not m.name.startswith(("/", "..")) and ".." not in Path(m.name).parts:
-                            tar.extract(m, copia)
+                            tar.extract(m, copia, **extraer)
             else:
                 motivos.append("git no pudo sacar el último commit que funcionó")
         if _vale(copia) and enlazar_datos(copia, raiz):
             return copia, f"el último commit que funcionó ({bueno[:7]})"
         motivos.append("la copia del último commit que funcionó no sirve")
-    elif bueno:
+    elif bueno_ok:
         motivos.append("el código es el mismo que funcionaba: el fallo no está en el código")
+    elif bueno:
+        motivos.append("el commit apuntado en guardian.json no es válido")
     else:
         motivos.append("no hay apuntado ningún commit que funcionara")
     # 2. La última versión publicada en GitHub.
     url = repo_remoto(raiz)
-    r = git(base, "ls-remote", "--tags", "--refs", url, espera=40)
+    r = git(base, "ls-remote", "--tags", "--refs", "--", url, espera=40)
     tags = []
     for linea in (r.stdout.decode().splitlines() if r is not None and r.returncode == 0 else []):
         m = re.search(r"refs/tags/(v(\d+)\.(\d+)\.(\d+))$", linea)

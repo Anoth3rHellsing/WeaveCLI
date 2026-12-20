@@ -117,10 +117,15 @@ def leer_saldo(respuesta):
     return {b["currency"]: float(b["total_balance"]) for b in respuesta.get("balance_infos", [])}
 
 
+class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirección bloqueada por seguridad", headers, fp)
+
+
 def pedir_saldo_deepseek(clave):
     req = urllib.request.Request(URL_SALDO_DEEPSEEK, headers={
         "Authorization": f"Bearer {clave}", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.build_opener(_SinRedireccion).open(req, timeout=20) as r:
         return json.load(r)
 
 
