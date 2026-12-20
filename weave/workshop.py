@@ -253,8 +253,10 @@ def catalogo(repo=None, cache=CACHE, ruta_modulos=None, hermes=None, refrescar=F
     error, actualizando = None, False
     edad = _edad(cache)
     if refrescar or edad is None:
-        with _cerrojo:
+        with _cerrojo:   # una sincronización por copia a la vez: dos `git clone` a la misma carpeta chocan
             ocupado = str(cache) in _en_curso
+            if not ocupado:
+                _en_curso.add(str(cache))
         if ocupado:
             actualizando = True
         else:
@@ -262,6 +264,9 @@ def catalogo(repo=None, cache=CACHE, ruta_modulos=None, hermes=None, refrescar=F
                 sincronizar(repo, cache)
             except (_github.ErrorGitHub, _ramas.ErrorGit, OSError) as e:
                 error = str(e)
+            finally:
+                with _cerrojo:
+                    _en_curso.discard(str(cache))
     elif edad > CADA:
         actualizando = _sincronizar_por_detras(repo, cache)
     cat = _leer_catalogo(cache) if (cache / ".git").exists() else {"modulos": [], "skills": []}

@@ -72,6 +72,16 @@ class TestVida(unittest.TestCase):
         vida.marcar_parada("", self.db)  # sin sesión: nada
         vida.quitar_parada(None, self.db)
 
+    def test_la_parada_se_lee_aunque_la_ruta_lleve_caracteres_de_url(self):
+        # «#», «?» o «%» en la carpeta rompían la URI de solo lectura: la parada no se veía y el
+        # plugin dejaba seguir a las herramientas de una tarea parada.
+        for nombre in ("mis #proyectos", "100% mío", "qué?"):
+            db = self.dir / nombre / "weave.db"
+            db.parent.mkdir()
+            vida.marcar_parada("s1", db, "usuario")
+            self.assertTrue(vida.parada("s1", db), nombre)
+            self.assertFalse(vida.parada("s2", db), nombre)
+
     def test_el_plugin_bloquea_todas_las_herramientas_de_una_sesion_parada(self):
         from weave import hermes_plugin
         vida.marcar_parada("parada", self.db)

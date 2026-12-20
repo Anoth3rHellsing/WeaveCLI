@@ -45,7 +45,7 @@ def admisiones_vivas(sesion_id, state_db=None):
     """[(admission_id, estado)] de las vueltas de la sesión que corren o esperan en el gateway.
     Lanza sqlite3.Error si el state.db de Hermes no se puede leer."""
     ruta = Path(state_db) if state_db else _proyecto.ruta_state_db()
-    con = sqlite3.connect(f"file:{ruta.as_posix()}?mode=ro", uri=True, timeout=3)
+    con = sqlite3.connect(f"{ruta.resolve().as_uri()}?mode=ro", uri=True, timeout=3)
     try:
         epoca = con.execute("SELECT epoch FROM runtime_epoch").fetchone()
         filas = con.execute("SELECT admission_id, status, owner_epoch FROM session_admissions "
@@ -104,7 +104,7 @@ def parada(sesion_id, ruta_db=None):
     if not sesion_id:
         return False
     try:
-        con = sqlite3.connect(f"file:{Path(_db(ruta_db)).as_posix()}?mode=ro", uri=True, timeout=1)
+        con = sqlite3.connect(f"{Path(_db(ruta_db)).resolve().as_uri()}?mode=ro", uri=True, timeout=1)
         try:
             return con.execute("SELECT 1 FROM paradas WHERE sesion_id = ?", (sesion_id,)).fetchone() is not None
         finally:

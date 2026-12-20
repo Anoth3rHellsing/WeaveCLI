@@ -170,7 +170,8 @@ def main(argv=None):
         pass
     if not a.version and not a.subir:
         p.error("di la versión (X.Y.Z) o usa --subir")
-    hermes = Path(os.environ.get("HERMES_HOME") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes")
+    hermes = Path(os.environ.get("HERMES_HOME") or (Path(os.environ["LOCALAPPDATA"]) / "hermes" if os.name == "nt" and os.environ.get("LOCALAPPDATA")
+                                                    else Path.home() / ".hermes"))
     modulos = Path(os.environ.get("WEAVE_MODULOS") or (RAIZ.parent / "Weave-modulos"))
     try:
         r = publicar(a.version, a.notas, simular=a.simular, sin_tests=a.sin_tests, solo_subir=a.subir,

@@ -25,9 +25,12 @@ def _iso(dt):
 
 
 def inicio_del_dia_local(dias_atras=0, ahora=None):
-    ahora = (ahora or datetime.now()).astimezone()
-    medianoche = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
-    return medianoche - timedelta(days=dias_atras)
+    """Medianoche de hace `dias_atras` días. Un `ahora` con zona manda; sin zona es la hora del equipo."""
+    ahora = ahora or datetime.now()
+    medianoche = ahora.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dias_atras)
+    # La zona se pone DESPUÉS de restar los días: así lleva el desfase de ese día y no el de hoy
+    # (con cambio de hora por medio, la ventana empezaba una hora antes o después de la medianoche).
+    return medianoche if medianoche.tzinfo else medianoche.astimezone()
 
 
 def aviso_precios(datos, hoy=None):
@@ -298,7 +301,7 @@ def cuadre(con, state_db, desde_utc):
         "WHERE ts_utc >= ? AND sesion_id IS NOT NULL GROUP BY sesion_id", (desde_utc,)).fetchall()
     if not filas:
         return []
-    h = sqlite3.connect(f"file:{Path(state_db).as_posix()}?mode=ro", uri=True, timeout=5)
+    h = sqlite3.connect(f"{Path(state_db).resolve().as_uri()}?mode=ro", uri=True, timeout=5)
     try:
         res = []
         for f in filas:

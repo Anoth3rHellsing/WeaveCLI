@@ -184,6 +184,13 @@ class TestMiniaturasYTitulos(Base):
             cine.pedir_titulos("una cerilla que no quiere apagarse")
         with self.assertRaises(cine.ErrorCine):
             cine.pedir_titulos("corta")
+        # un proyecto de películas sensible: la idea va al modelo barato de Anthropic, no al de DeepSeek
+        visto = []
+        entrevista.consultar = lambda texto, sensible, *a, **k: visto.append(sensible) or '{"titulos": ["Uno solo"]}'
+        cine.pedir_titulos("una cerilla que no quiere apagarse", sensible=True)
+        cine.pedir_titulos("una cerilla que no quiere apagarse")
+        self.assertEqual(visto, [True, False])
+        self.assertEqual(entrevista.modelo_para(True)[0], "anthropic")
 
 
 class TestSeccionYSkill(Base):

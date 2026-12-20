@@ -12,6 +12,9 @@ from tests.test_ejecutor import FALSO
 class TestFormato(unittest.TestCase):
     def test_extraer_json(self):
         self.assertEqual(E.extraer_json('Aquí va:\n```json\n{"a": 1}\n```\nlisto'), {"a": 1})
+        # las vallas de código de dentro son de la especificación: no se borran
+        self.assertEqual(E.extraer_json('```json\n{"especificacion": "usa:\\n```js\\nx()\\n```"}\n```'),
+                         {"especificacion": "usa:\n```js\nx()\n```"})
         with self.assertRaises(E.ErrorEntrevista):
             E.extraer_json("sin json")
         with self.assertRaises(E.ErrorEntrevista):

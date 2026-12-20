@@ -13,6 +13,7 @@
   diagnóstico dentro. La tarea trabaja en una rama del repo roto, con tests y con tu merge.
 """
 
+import atexit
 import importlib.util
 import json
 import os
@@ -101,6 +102,21 @@ def descongelar(datos, mid=None):
 
 # ---------------------------------------------------------------- quién tiró el cliente
 
+_marcas = set()   # marcas de llamadas en marcha en ESTE proceso
+
+
+@atexit.register
+def _quitar_marcas():
+    """Salida ordenada (reinicio, actualización, Ctrl+C): las llamadas que corta no son una caída.
+    Los hilos del servidor son demonios y mueren sin pasar por __exit__; sin esto, dos reinicios en
+    media hora con una llamada en marcha «apartaban» el módulo. Una caída de verdad no pasa por aquí."""
+    for p in list(_marcas):
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
 class EnUso:
     """Marca que el backend de un módulo está corriendo. Si el proceso muere dentro, la marca se queda."""
 
@@ -111,11 +127,13 @@ class EnUso:
         try:
             self.ruta.parent.mkdir(parents=True, exist_ok=True)
             self.ruta.write_text(str(time.time()), encoding="utf-8")
+            _marcas.add(self.ruta)
         except OSError:
             pass
         return self
 
     def __exit__(self, *_):
+        _marcas.discard(self.ruta)
         try:
             self.ruta.unlink()
         except OSError:
@@ -170,7 +188,10 @@ def apartar_modulo(modulos, mid, motivo):
     try:
         anteriores = _ramas.git("log", "--format=%H", "-n", "2", "--", mid, cwd=ruta, check=False).stdout.split()
         limpio = not _ramas.git("status", "--porcelain", "--", mid, cwd=ruta, check=False).stdout.strip()
-        if len(anteriores) == 2 and limpio and _ramas.rama_actual(ruta) == "main":
+        # el penúltimo commit puede ser el que BORRÓ el módulo (instalado, quitado y vuelto a instalar):
+        # ahí no hay versión a la que volver, y descubrirlo después del `git rm` dejaba el módulo borrado.
+        if len(anteriores) == 2 and limpio and _ramas.rama_actual(ruta) == "main" and _ramas.git(
+                "cat-file", "-e", f"{anteriores[1]}:{mid}/modulo.json", cwd=ruta, check=False).returncode == 0:
             z = g.post_mortem(instalacion(), f"modulo-{mid}", [carpeta], motivo + " Esta es la versión que fallaba; el módulo volvió a la anterior.",
                               mover=False, extra={"modulo": mid, "commit_que_fallaba": anteriores[0], "commit_restaurado": anteriores[1]})
             _ramas.git("rm", "-r", "-q", "--", mid, cwd=ruta)

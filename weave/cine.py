@@ -317,8 +317,9 @@ def archivo_miniatura(datos, clave, archivo):
 
 # ---------------------------------------------------------------- títulos, con un modelo barato
 
-def pedir_titulos(idea, cuantos=8, hermes=None, cwd=None):
-    """Propuestas de título para una película. Una llamada corta a un modelo barato, sin herramientas."""
+def pedir_titulos(idea, cuantos=8, hermes=None, cwd=None, sensible=False):
+    """Propuestas de título para una película. Una llamada corta a un modelo barato, sin herramientas.
+    `sensible`: el proyecto de películas lleva la marca; la idea solo puede ir a Claude por Anthropic."""
     idea = _txt(idea, 2500)
     if len(idea) < 8:
         raise ErrorCine("Cuenta de qué va la película para proponer títulos.")
@@ -328,7 +329,7 @@ def pedir_titulos(idea, cuantos=8, hermes=None, cwd=None):
              f"Responde SOLO con un JSON: {{\"titulos\": [\"…\"]}}.\n\nDe qué va:\n{idea}")
     extra = {"hermes": hermes} if hermes else {}
     try:
-        respuesta = _entrevista.consultar(texto, False, cwd or RAIZ, timeout=120, **extra)
+        respuesta = _entrevista.consultar(texto, bool(sensible), cwd or RAIZ, timeout=120, **extra)
     except _entrevista.ErrorEntrevista as e:
         raise ErrorCine(str(e))
     titulos = []

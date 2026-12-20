@@ -946,7 +946,10 @@ class Manejador(BaseHTTPRequestHandler):
         """Propuestas de título con un modelo barato (una llamada corta: gasta muy poco, pero gasta)."""
         try:
             hermes = self.ejecutor.hermes
-            return self._json(200, {"titulos": _cine.pedir_titulos((datos or {}).get("idea"), (datos or {}).get("cuantos") or 8, hermes=hermes)})
+            p = self._proyecto_cine(con)   # si el proyecto de películas es sensible, la idea no sale de Anthropic
+            sensible = bool(p) and _proyecto.describir(p["ruta"])[1]
+            return self._json(200, {"titulos": _cine.pedir_titulos((datos or {}).get("idea"), (datos or {}).get("cuantos") or 8,
+                                                                   hermes=hermes, sensible=sensible)})
         except _cine.ErrorCine as e:
             raise ErrorUsuario(str(e))
 

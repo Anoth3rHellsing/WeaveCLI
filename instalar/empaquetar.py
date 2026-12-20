@@ -207,7 +207,8 @@ def main(argv=None):
             print(f"No hay proyecto de módulos en {modulos}: el paquete va sin módulos.")
             modulos = None
     salida = Path(a.salida) if a.salida else RAIZ / "dist" / f"Weave-{datetime.now():%Y%m%d}.zip"
-    hermes = Path(os.environ.get("HERMES_HOME") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes")
+    hermes = Path(os.environ.get("HERMES_HOME") or (Path(os.environ["LOCALAPPDATA"]) / "hermes" if os.name == "nt" and os.environ.get("LOCALAPPDATA")
+                                                    else Path.home() / ".hermes"))
     try:
         for nombre, repo in (("Weave", RAIZ), ("los módulos", modulos)):
             cambios = sin_guardar(repo) if repo else []

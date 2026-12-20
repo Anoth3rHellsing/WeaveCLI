@@ -71,7 +71,7 @@ def prompt(idea, historial, ronda):
 
 def extraer_json(texto):
     """El primer objeto JSON del texto (quita ``` y texto alrededor)."""
-    t = re.sub(r"```(?:json)?", "", texto or "").strip()
+    t = (texto or "").strip()   # las ``` de fuera quedan fuera de las llaves; las de dentro son de la especificación
     ini, fin = t.find("{"), t.rfind("}")
     if ini < 0 or fin <= ini:
         raise ErrorEntrevista("La respuesta no trae JSON.")

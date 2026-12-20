@@ -53,7 +53,7 @@ ETIQUETA = b'<script src="/_weave/puente.js"></script>'
 
 def inyectar(html):
     """El puente va lo primero, para ver también los errores del principio."""
-    m = re.search(rb"<head[^>]*>", html, re.I)
+    m = re.search(rb"<head(\s[^>]*)?>", html, re.I)
     if m:
         return html[:m.end()] + ETIQUETA + html[m.end():]
     m = re.search(rb"<html[^>]*>", html, re.I)
