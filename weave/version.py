@@ -7,6 +7,6 @@ valen `dueño/nombre`, una URL https de GitHub o, para pruebas, una carpeta loca
 
 import os
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 REPO = os.environ.get("WEAVE_REPO") or "Anoth3rHellsing/WeaveCLI"
 WORKSHOP = os.environ.get("WEAVE_WORKSHOP") or "Anoth3rHellsing/WeaveWorkshop"
