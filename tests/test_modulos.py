@@ -119,6 +119,48 @@ class TestModulos(unittest.TestCase):
         self.m.retirar("dos")
         self.assertEqual(self.m.estado_backend("dos"), "pendiente")
 
+    def test_corre_el_codigo_aprobado_y_no_un_pyc_puesto_al_lado(self):
+        # Python da por bueno __pycache__/backend.*.pyc si coinciden el segundo de modificación y
+        # el tamaño del .py: con exec_module corría un bytecode que no era el del hash aprobado.
+        import importlib.util
+        import py_compile
+        self.m.ruta.mkdir(parents=True)
+        d = escribir_modulo(self.m.ruta, "tres", backend="def manejar(peticion):\n    return 200, {'v': 'bueno'}\n")
+        b = d / "backend.py"
+        bueno = b.read_bytes()
+        b.write_bytes(bueno.replace(b"bueno", b"malo!"))   # mismo tamaño
+        py_compile.compile(str(b), cfile=importlib.util.cache_from_source(str(b)))
+        marca = b.stat()
+        b.write_bytes(bueno)
+        import os
+        os.utime(b, ns=(marca.st_atime_ns, marca.st_mtime_ns))   # y misma fecha: el .pyc «vale»
+        self.m.aprobar("tres", self.m.backend("tres")["hash"])
+        self.assertEqual(self.m.llamar_backend("tres", {"metodo": "GET", "ruta": "/"}), (200, {"v": "bueno"}))
+
+    def test_los_demas_py_del_modulo_entran_en_la_aprobacion(self):
+        # se aprobaba solo backend.py: un «import ayuda» cargaba un archivo que nadie había visto,
+        # y cambiarlo después no pedía aprobar nada
+        self.m.ruta.mkdir(parents=True)
+        d = escribir_modulo(self.m.ruta, "cuatro", backend="def manejar(peticion):\n    return 200, {}\n")
+        solo = self.m.backend("cuatro")
+        self.assertEqual(solo["hash"], M.hash_archivo(d / "backend.py"))   # sin más .py, el hash de siempre
+        self.m.aprobar("cuatro", solo["hash"])
+        (d / "ayuda.py").write_text("X = 1\n", encoding="utf-8")
+        self.assertEqual(self.m.estado_backend("cuatro"), "pendiente")
+        with self.assertRaises(PermissionError):
+            self.m.llamar_backend("cuatro", {"metodo": "GET", "ruta": "/"})
+        info = self.m.backend("cuatro")
+        self.assertEqual(info["archivos"], ["backend.py", "ayuda.py"])
+        self.assertIn("X = 1", info["codigo"])                              # el usuario ve lo que aprueba
+        self.m.aprobar("cuatro", info["hash"])
+        self.assertEqual(self.m.llamar_backend("cuatro", {"metodo": "GET", "ruta": "/"}), (200, {}))
+        (d / "ayuda.py").write_text("X = 2\n", encoding="utf-8")
+        self.assertEqual(self.m.estado_backend("cuatro"), "pendiente")
+        (d / "tests").mkdir(exist_ok=True)
+        (d / "ayuda.py").write_text("X = 1\n", encoding="utf-8")
+        (d / "tests" / "test_x.py").write_text("import unittest\n", encoding="utf-8")   # los tests no cuentan
+        self.assertEqual(self.m.estado_backend("cuatro"), "aprobado")
+
     def test_datos_propios(self):
         self.assertIsNone(self.m.leer_datos("uno"))
         self.m.guardar_datos("uno", {"filtros": ["opus"], "ñ": 1})

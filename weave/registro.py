@@ -59,6 +59,16 @@ CREATE TABLE IF NOT EXISTS paradas (
   ts_utc       TEXT NOT NULL,
   motivo       TEXT
 );
+-- Lo que el usuario autorizó a mano para un proyecto sensible (weave/autorizacion.py).
+-- Revocar no borra: pone hasta_utc.
+CREATE TABLE IF NOT EXISTS autorizaciones (
+  id           INTEGER PRIMARY KEY,
+  ruta         TEXT NOT NULL,
+  proyecto     TEXT NOT NULL,
+  proveedor    TEXT NOT NULL,
+  desde_utc    TEXT NOT NULL,
+  hasta_utc    TEXT
+);
 """
 
 # Columnas añadidas después de crear la tabla (fase 2). conectar() las agrega
@@ -126,6 +136,9 @@ def conectar(ruta=RUTA_DB):
                     if col not in existentes:
                         con.execute(f"ALTER TABLE runs ADD COLUMN {col} {tipo}")
                 con.execute("CREATE INDEX IF NOT EXISTS runs_turno ON runs(turno_id)")
+                # el coste de una tarea suma también lo de sus subagentes: sin este índice, cada
+                # consulta recorría la tabla entera
+                con.execute("CREATE INDEX IF NOT EXISTS runs_madre ON runs(sesion_madre)")
         hacer(migrar)
         if clave:
             _PREPARADAS.add(clave)
@@ -264,17 +277,44 @@ def reclasificar(con, proyecto, clase, sombra):
     return len(filas)
 
 
-PROVEEDORES_SENSIBLES = ("anthropic",)  # los únicos permitidos para proyectos .weave-sensible
+def anotar_tests(con, sesion_id, ok):
+    """Los tests de la tarea acaban de correr: lo apunta en las llamadas de esa sesión (y de sus
+    subagentes) que aún no tenían resultado. Devuelve cuántas cambió."""
+    with con:
+        return con.execute("UPDATE runs SET tests_ok = ? WHERE (sesion_id = ? OR sesion_madre = ?) AND tests_ok IS NULL",
+                           (int(bool(ok)), sesion_id, sesion_id)).rowcount
+
+
+def anotar_escalada(con, sesion_nueva, sesion_anterior):
+    """Una escalada por tests: las llamadas de la sesión nueva apuntan, en `escalada_de`, a la
+    última llamada de la sesión que falló. Devuelve cuántas cambió (0 si aquella no dejó ninguna)."""
+    f = con.execute("SELECT MAX(id) FROM runs WHERE sesion_id = ?", (sesion_anterior,)).fetchone()
+    if not f or f[0] is None:
+        return 0
+    with con:
+        return con.execute("UPDATE runs SET escalada_de = ? WHERE sesion_id = ? AND escalada_de IS NULL",
+                           (f[0], sesion_nueva)).rowcount
+
+
+# Los únicos permitidos para proyectos .weave-sensible sin autorización a mano. Gemini (la API con
+# clave, no OpenRouter ni Vertex) entró por decisión del usuario el 20-12-2026. Ojo: con la cuota
+# gratuita de la API de Gemini, Google usa lo que recibe para mejorar sus productos
+# (https://aistudio.google.com/docs/terms); con facturación activa, no.
+PROVEEDORES_SENSIBLES = ("anthropic", "gemini")
 
 
 def fugas_sensibles(con, desde_utc, hasta_utc=None):
-    """Llamadas de proyectos sensibles que salieron a otro proveedor (principal o auxiliar)."""
+    """Llamadas de proyectos sensibles que salieron a otro proveedor (principal o auxiliar) sin
+    que el usuario lo tuviera autorizado en ese momento para ese proyecto."""
     marcas = ", ".join("?" for _ in PROVEEDORES_SENSIBLES)
     return con.execute(
         f"""SELECT proyecto, proveedor, modelo, COALESCE(tarea_aux, 'principal') AS tarea,
                    COUNT(*) AS llamadas, MIN(ts_utc) AS primera, MAX(ts_utc) AS ultima
             FROM runs WHERE sensible = 1 AND proveedor NOT IN ({marcas})
               AND ts_utc >= ? AND ts_utc < ?
+              AND NOT EXISTS (SELECT 1 FROM autorizaciones a WHERE a.proyecto = runs.proyecto
+                              AND a.proveedor = runs.proveedor AND a.desde_utc <= runs.ts_utc
+                              AND (a.hasta_utc IS NULL OR runs.ts_utc < a.hasta_utc))
             GROUP BY proyecto, proveedor, modelo, tarea ORDER BY ultima DESC""",
         (*PROVEEDORES_SENSIBLES, desde_utc, hasta_utc or "9999"),
     ).fetchall()

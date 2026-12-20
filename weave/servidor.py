@@ -5,21 +5,33 @@ Protecciones, porque esta API lanza agentes que gastan dinero y ejecutan código
 - todo POST exige la cabecera `X-Weave: 1` y JSON: una web de otro origen no
   puede mandarla sin un preflight CORS, que aquí nunca se concede.
 
-Rutas (JSON salvo las dos primeras):
+Rutas (JSON salvo la primera):
   GET  /                              la página (weave/vista/panel.html)
-  GET  /peli/<proyecto>               película de la comparativa
-  GET  /api/resumen?excluir=a,b       gasto, comparativa, sombra y fugas
-  GET  /api/modelos                   modelos y esfuerzos para elegir a mano
+  GET  /api/resumen?excluir=a,b       gasto, sombra y fugas
+  GET  /api/modelos                   modelos, proveedores (con su color) y esfuerzos para elegir a mano
+  GET  /api/ajustes                   POST: {seleccion_automatica?, modelo_code?, modelo_chat?, orquestador?, escalada?, favoritos?}
+  GET  /api/exito?dias=N              tasa de éxito (tests en verde) por clase, modelo y esfuerzo
+  GET  /api/catalogo?proveedor=&q=&gratis=1   modelos del catálogo diario (OpenRouter y models.dev)
+  POST /api/catalogo/refrescar        vuelve a bajar el catálogo ya
   GET  /api/proyectos                 POST: {ruta, comando_tests}
   POST /api/proyectos/<id>/sensible   {sensible: bool}
+  POST /api/proyectos/<id>/autorizar  {proveedor, autorizar: bool, confirmo: true} → el usuario deja (o deja de dejar) que
+                                      un proyecto sensible salga también a ese proveedor
   POST /api/proyectos/<id>/tests      {comando}
   POST /api/enrutar                   {proyecto_id, texto} → lo que elegiría Weave
-  GET  /api/tareas                    POST: {proyecto_id, texto, manual?}
+  GET  /api/tareas                    POST: {proyecto_id, texto, manual?: {proveedor?, modelo, esfuerzo?}, orquestar?}
   GET  /api/tareas/<id>
   GET  /api/tareas/<id>/eventos?desde=N
   GET  /api/tareas/<id>/diff
   POST /api/tareas/<id>/mensaje       {texto}
   POST /api/tareas/<id>/parar | tests | fusionar | descartar
+  POST /api/tareas/<id>/presupuesto   {usd?, vueltas?} (null quita el tope) → cómo va la tarea contra sus topes
+  GET  /api/cola                      la cola en su orden de salida, qué la retiene y cuánto puede costar (rango)
+  POST /api/tareas/<id>/lanzar        saca la tarea de la cola y la arranca ya
+  GET  /api/pico                      ¿hora pico de DeepSeek ahora?: hasta cuándo y qué usar en su lugar (Claude, gratuitos de OpenRouter)
+  GET  /api/progreso                  por proyecto: tareas verificadas por tests (lo único que cuenta), sin tests, en rojo y pendientes
+  GET  /api/tutorial                  los pasos de «crea tu primer proyecto», cuál toca y lo que cuesta (estimación)
+  GET  /api/kanban                    el tablero de Hermes (su kanban); POST: {titulo, cuerpo?, asignado?} crea una tarjeta
   POST /api/paquete                   bugs y valoraciones → bugs/paquete-*.md
 """
 
@@ -38,14 +50,25 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from weave import actualizar as _actualizar
+from weave import ajustes as _ajustes
+from weave import autorizacion as _autorizacion
+from weave import catalogo as _catalogo
 from weave import chat as _chat
 from weave import cine as _cine
+from weave import cola as _cola
 from weave import ejecutor as _ejecutor
 from weave import entrevista as _entrevista
+from weave import exito as _exito
 from weave import github as _github
+from weave import kanban as _kanban
 from weave import modulos as _modulos
+from weave import orquestador as _orquestador
 from weave import panel as _panel
+from weave import pico as _pico
 from weave import precios as _precios
+from weave import presupuesto as _presupuesto
+from weave import progreso as _progreso
+from weave import proveedores as _proveedores
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import registro as _registro
@@ -112,11 +135,13 @@ class ErrorUsuario(Exception):
     """Algo que el usuario puede arreglar: se devuelve como 400 con el mensaje."""
 
 
-def _proyecto_json(p):
+def _proyecto_json(p, con=None):
+    """`con`: con ella, también lo que el usuario autorizó a mano si el proyecto es sensible."""
     ruta = Path(p["ruta"])
     d = dict(p)
     d["existe"] = ruta.is_dir()
     d["sensible"] = (ruta / _proyecto.MARCA_SENSIBLE).exists()
+    d["autorizados"] = _autorizacion.detalle(con, ruta) if con is not None and d["sensible"] else []
     try:
         d["rama_actual"] = _ramas.rama_actual(ruta) if d["existe"] else None
     except _ramas.ErrorGit:
@@ -161,30 +186,50 @@ def _purgar_si_toca(con, cada=3600):
     return _tareas.purgar_archivadas(con)
 
 
-def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=()):
+_LINEAS = {}          # tarea → (clave, último evento, cuándo, (más, menos))
+LINEAS_TRABAJANDO_S = 4   # mientras trabaja, el diff se recuenta como mucho cada tantos segundos
+LINEAS_QUIETA_S = 30      # y quieta, solo si hay eventos nuevos o pasó este rato (un commit a mano)
+
+
+def _lineas_de(con, t, trabajando):
+    """(añadidas, quitadas) de la rama de la tarea. El cliente pide la tarea abierta cada segundo y
+    cada cuenta es un `git diff`: se guarda y solo se repite cuando puede haber cambiado."""
+    ultimo = con.execute("SELECT MAX(id) FROM eventos WHERE tarea_id = ?", (t["id"],)).fetchone()[0]
+    clave, ahora = (t["rama"], t["base"], t["estado"]), time.monotonic()
+    v = _LINEAS.get(t["id"])
+    if v and v[0] == clave:
+        edad = ahora - v[2]
+        if edad < LINEAS_TRABAJANDO_S if trabajando else (v[1] == ultimo and edad < LINEAS_QUIETA_S):
+            return v[3]
+    r = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
+    if len(_LINEAS) > 500:
+        _LINEAS.clear()
+    _LINEAS[t["id"]] = (clave, ultimo, ahora, r)
+    return r
+
+
+def _tarea_json(con, t, ej, ids_upgrades=(), ids_cine=(), costes=None):
+    """`costes`: lo que devuelve tareas.costes() para la lista entera (una consulta para todas);
+    sin él, se calcula el de esta tarea."""
     if t["estado"] in _tareas.ABIERTAS:
         t = _rescatar(con, _tareas.tarea(con, t["id"]), ej)
     d = dict(t)
     d["seccion"] = _tareas.seccion_de(t, ids_upgrades, ids_cine)
-    ses = _tareas.sesiones(t)
-    d.update(_tareas.coste(con, ses))
+    d.update((costes if costes is not None else _tareas.costes(con, [t]))[t["id"]])
     d["trabajando"] = ej.trabajando(t["id"])
-    d["ultima_llamada"] = None
-    if ses:
-        marcas = ", ".join("?" for _ in ses)
-        f = con.execute(f"SELECT MAX(ts_utc) FROM runs WHERE sesion_id IN ({marcas}) OR sesion_madre IN ({marcas})",
-                        (*ses, *ses)).fetchone()
-        d["ultima_llamada"] = f[0]
+    # proveedores que el usuario autorizó a mano para su proyecto sensible (los ofrece «escalar»)
+    # (solo en el detalle de una tarea: la lista no trae ni la marca ni la ruta del proyecto)
+    d["autorizados"] = _autorizacion.vigentes(con, d["proyecto_ruta"]) if d.get("sensible") and d.get("proyecto_ruta") else []
     return d
 
 
 class Manejador(BaseHTTPRequestHandler):
     server_version = "Weave/0.2"
     ruta_db = _registro.RUTA_DB
-    dir_peliculas = _panel.DIR_PELICULAS
     dir_bugs = _panel.DIR_BUGS
     dir_capturas = DIR_CAPTURAS
     ejecutor = None  # se pone en servir(); los tests ponen uno con un Hermes falso
+    despachador = None  # el de la cola (weave/cola.py); se pone en servir()
     modulos = _modulos.Modulos()
     # El propio repo de Weave: el proyecto «núcleo» de la automejora. En una copia de rescate
     # (guardian.py), el núcleo es la instalación rota que hay que reparar, no la copia.
@@ -196,13 +241,17 @@ class Manejador(BaseHTTPRequestHandler):
         pass
 
     # ---------- respuesta ----------
-    def _enviar(self, codigo, cuerpo, tipo="application/json; charset=utf-8"):
+    def _enviar(self, codigo, cuerpo, tipo="application/json; charset=utf-8", csp=None):
         datos = cuerpo if isinstance(cuerpo, bytes) else cuerpo.encode("utf-8")
         self.send_response(codigo)
         self.send_header("Content-Type", tipo)
         self.send_header("Content-Length", str(len(datos)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        # nadie enmarca el cliente (otra web abierta en el navegador podría ponerlo en un iframe
+        # invisible y llevar los clics del usuario a sus botones)
+        self.send_header("Content-Security-Policy", csp or "frame-ancestors 'self'")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.end_headers()
         self.wfile.write(datos)
 
@@ -292,17 +341,10 @@ class Manejador(BaseHTTPRequestHandler):
     def pagina(self, con, url, _):
         return self._enviar(200, _panel.VISTA.read_bytes(), "text/html; charset=utf-8")
 
-    def pelicula(self, con, url, _, nombre):
-        nombre = unquote(nombre).strip("/")
-        archivo = Path(self.dir_peliculas) / nombre / "dist" / "pelicula.html"
-        if _panel.NOMBRE_VALIDO.match(nombre) and archivo.is_file():
-            return self._enviar(200, archivo.read_bytes(), "text/html; charset=utf-8")
-        return self._texto(404, "No hay película para ese proyecto.")
-
     # ---------- gasto y paquete ----------
     def api_resumen(self, con, url, _):
         excluir = [p for p in parse_qs(url.query).get("excluir", [""])[0].split(",") if p]
-        return self._json(200, _panel.resumen(con, excluir, self.dir_peliculas))
+        return self._json(200, _panel.resumen(con, excluir))
 
     def api_gasto(self, con, url, _):
         """Gasto por día (hora local), proyecto y modelo de los últimos N días, hoy incluido. Es una estimación."""
@@ -314,25 +356,89 @@ class Manejador(BaseHTTPRequestHandler):
         return self._json(200, {"dias": dias, "desde_utc": inicio.isoformat(), "estimacion": True,
                                 "total": sum(f["coste_usd"] or 0 for f in filas), "filas": filas})
 
+    def api_exito(self, con, url, _):
+        """Intentos y tasa de éxito suavizada, (éxitos + 1) / (intentos + 2), por clase, modelo y esfuerzo."""
+        from datetime import datetime, timedelta, timezone
+        dias = max(0, min(int(parse_qs(url.query).get("dias", ["0"])[0] or 0), 3660))
+        desde = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(timespec="milliseconds") if dias else None
+        return self._json(200, {"dias": dias, "min_intentos": _exito.MIN_INTENTOS, "filas": _exito.tasas(con, desde)})
+
     def api_paquete(self, con, url, datos):
         ruta = _panel.escribir_paquete(datos, self.dir_bugs)
         rel = ruta.relative_to(_panel.RAIZ) if ruta.is_relative_to(_panel.RAIZ) else ruta
         return self._json(200, {"ok": True, "paquete": rel.as_posix()})
 
-    def api_modelos(self, con, url, _):
-        d = _precios.leer()
+    def _modelos_a_mano(self, aj):
+        """Los modelos que se ofrecen para elegir: los de precios.yaml, los favoritos del usuario y
+        los gratuitos de OpenRouter del catálogo de hoy. `origen` dice de dónde sale cada uno."""
         vistos, modelos = set(), []
-        for m in _precios.modelos(d).values():
-            if m.get("id_api") and m["id_api"] not in vistos:
-                vistos.add(m["id_api"])
-                modelos.append({"id": m["id_api"], "proveedor": m["proveedor"],
-                                "nombre": m["nombre"].split(",")[0]})
-        return self._json(200, {"modelos": modelos, "esfuerzos": ESFUERZOS})
+
+        def poner(proveedor, mid, nombre, origen, entrada=None, salida=None, herramientas=None, abierto=None):
+            if (proveedor, mid) in vistos:
+                return
+            vistos.add((proveedor, mid))
+            modelos.append({"id": mid, "proveedor": proveedor, "nombre": nombre, "origen": origen,
+                            "entrada": entrada, "salida": salida, "gratis": entrada == 0 and salida == 0,
+                            "herramientas": herramientas, "abierto": abierto})
+
+        for m in _precios.modelos(_precios.leer()).values():
+            if m.get("id_api"):
+                poner(m["proveedor"], m["id_api"], m["nombre"].split(",")[0], "precios", m.get("entrada"), m.get("salida"), True)
+        for f in aj["favoritos"]:
+            c = _catalogo.modelo(f["proveedor"], f["modelo"], self.ruta_db) or {}
+            poner(f["proveedor"], f["modelo"], f["nombre"], "favorito", c.get("entrada"), c.get("salida"), c.get("herramientas"),
+                  c.get("abierto"))
+        for g in _catalogo.gratuitos(self.ruta_db):
+            poner("openrouter", g["id"], g["nombre"], "gratis", g["entrada"], g["salida"], g.get("herramientas"), g.get("abierto"))
+        return modelos
+
+    def api_modelos(self, con, url, _):
+        """Lo que hace falta para elegir modelo y pintarlo. Sin nada de las claves ni de los ajustes:
+        esta ruta la pueden leer los módulos."""
+        aj = _ajustes.leer(self.ruta_db)
+        provs = [{"id": p["id"], "nombre": p["nombre"], "color": p["color"], "sensible_ok": p["sensible_ok"]} for p in _proveedores.lista(entorno={}, env_file=os.devnull)]
+        return self._json(200, {"modelos": self._modelos_a_mano(aj), "esfuerzos": ESFUERZOS, "proveedores": provs})
+
+    # ---------- ajustes y catálogo de modelos ----------
+    env_hermes = None          # None: el .env de Hermes de este equipo (solo se miran los nombres de las variables)
+    catalogo_bajar = staticmethod(_catalogo.bajar)   # los tests ponen uno que no sale a la red
+
+    def _ajustes_json(self, aj=None):
+        aj = aj or _ajustes.leer(self.ruta_db)
+        orq = aj["orquestador"]
+        return {"ajustes": aj, "esfuerzos": ESFUERZOS, "interfaces": _ajustes.INTERFACES, "rendimientos": _ajustes.RENDIMIENTOS,
+                "proveedores": _proveedores.lista(self.env_hermes),
+                "catalogo": _catalogo.estado(self.ruta_db),
+                # lo que haría hoy el orquestador en un proyecto normal: quién dirige y a quién reparte
+                "orquestador": {"director": _orquestador.director(False, orq["director"]),
+                                "equipo": _orquestador.equipo(False, orq["equipo"])}}
+
+    def api_ajustes(self, con, url, _):
+        return self._json(200, self._ajustes_json())
+
+    def api_ajustes_guardar(self, con, url, datos):
+        return self._json(200, self._ajustes_json(_ajustes.guardar(datos, self.ruta_db)))
+
+    def api_catalogo(self, con, url, _):
+        qs = parse_qs(url.query)
+        prov = qs.get("proveedor", [""])[0].strip()
+        if prov and not _proveedores.conocido(prov):
+            raise ErrorUsuario("No conozco ese proveedor.")
+        gratis = qs.get("gratis", ["0"])[0] in ("1", "true")
+        abiertos = qs.get("abiertos", ["0"])[0] in ("1", "true")
+        return self._json(200, {"estado": _catalogo.estado(self.ruta_db), "estimacion": True,
+                                "modelos": _catalogo.buscar(prov or None, qs.get("q", [""])[0], gratis, self.ruta_db,
+                                                            abiertos=abiertos)})
+
+    def api_catalogo_refrescar(self, con, url, _):
+        """Baja el catálogo ahora (OpenRouter y models.dev). Tarda unos segundos; no manda ninguna clave."""
+        r = _catalogo.refrescar(self.ruta_db, bajar=self.catalogo_bajar)
+        return self._json(200, {"resultado": r, "estado": _catalogo.estado(self.ruta_db)})
 
     # ---------- proyectos ----------
     def api_proyectos(self, con, url, _):
         # el proyecto interno del chat no sale entre los del usuario
-        return self._json(200, [_proyecto_json(p) for p in _tareas.proyectos(con)
+        return self._json(200, [_proyecto_json(p, con) for p in _tareas.proyectos(con)
                                 if not _chat.es_carpeta_de_chat(p["ruta"])])
 
     def api_proyecto_alta(self, con, url, datos):
@@ -443,10 +549,27 @@ class Manejador(BaseHTTPRequestHandler):
         p = self._proyecto_o_404(con, pid)
         marca = Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE
         if datos.get("sensible"):
-            marca.write_text("Proyecto sensible: Weave nunca lo envía a DeepSeek.\n", encoding="utf-8")
+            if not marca.exists():   # marcarlo empieza de cero: lo autorizado en otra época no vuelve solo
+                _autorizacion.revocar(con, p["ruta"])
+            marca.write_text(f"Proyecto sensible: Weave solo lo envía a {_proveedores.nombres_sensibles()}, salvo a "
+                             "los proveedores que su dueño autorice a mano en el cliente.\n", encoding="utf-8")
         elif marca.exists():
             marca.unlink()
-        return self._json(200, _proyecto_json(p))
+            _autorizacion.revocar(con, p["ruta"])
+        return self._json(200, _proyecto_json(p, con))
+
+    def api_proyecto_autorizar(self, con, url, datos, pid):
+        """El usuario autoriza (o revoca) a mano que un proyecto sensible salga a otro proveedor.
+        `confirmo` tiene que venir a True: es el visto bueno explícito del diálogo del cliente."""
+        p = self._proyecto_o_404(con, pid)
+        proveedor = str(datos.get("proveedor") or "").strip()
+        if datos.get("autorizar", True):
+            if datos.get("confirmo") is not True:
+                raise ErrorUsuario("Falta tu confirmación: autorizar a otro proveedor saca el proyecto de Anthropic.")
+            _autorizacion.autorizar(con, p["ruta"], proveedor)
+        else:
+            _autorizacion.revocar(con, p["ruta"], proveedor)
+        return self._json(200, _proyecto_json(p, con))
 
     def api_proyecto_tests(self, con, url, datos, pid):
         self._proyecto_o_404(con, pid)
@@ -455,10 +578,45 @@ class Manejador(BaseHTTPRequestHandler):
 
     # ---------- tareas ----------
     def api_enrutar(self, con, url, datos):
+        """Lo que se usaría para ese encargo, sin lanzarlo: la elección a mano si viene, el modelo
+        fijo si la selección automática está apagada, o lo que elija Weave."""
+        aj = _ajustes.leer(self.ruta_db)
+        manual = datos.get("manual") or None
+        if datos.get("tipo") == _chat.TIPO:   # un chat nuevo: sin proyecto, el interno (que no es sensible)
+            sensible = False
+            if datos.get("proyecto_id"):
+                sensible = _autorizacion.marca(con, self._proyecto_o_404(con, datos["proyecto_id"])["ruta"])
+            try:
+                e = _chat.eleccion(sensible, manual, fijo=aj.get("modelo_chat"))
+            except ValueError as err:
+                raise ErrorUsuario(str(err))
+            return self._json(200, dict(e, sensible=bool(sensible), orquestar=False, hora_pico=_cola.retenida(e),
+                                        alerta_pico=_pico.alerta(e["proveedor"], sensible=sensible, chat=True,
+                                                                 ruta_db=self.ruta_db)))
         p = self._proyecto_o_404(con, datos.get("proyecto_id"))
-        _, sensible = _proyecto.describir(p["ruta"])
-        e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible)
-        return self._json(200, dict(e, sensible=sensible))
+        sensible = _autorizacion.marca(con, p["ruta"])
+        e = _ejecutor.elegir_modelo(str(datos.get("texto") or ""), sensible, manual=manual, ajustes=aj,
+                                    ruta_db=self.ruta_db)
+        orquestar = (aj["orquestador"]["activo"] and not manual) if datos.get("orquestar") is None else bool(datos["orquestar"])
+        if orquestar and not manual:
+            e = dict(e, **_orquestador.director(sensible, aj["orquestador"]["director"]))
+        if orquestar:
+            e["origen"] = "orquestador"
+        # si ese proveedor está en hora pico (tarifa doble), se avisa: la cola puede esperar al valle
+        pico = _cola.retenida(e)
+        # y la alerta con lo que usar en su lugar: Claude por defecto, o un gratuito de OpenRouter
+        alerta = _pico.alerta(e["proveedor"], e.get("clase"), sensible, ruta_db=self.ruta_db)
+        if orquestar and not manual:   # el director puede ser de Claude y aun así repartir pasos a DeepSeek
+            equipo = _orquestador.equipo(sensible, aj["orquestador"]["equipo"])
+            de_pico = sorted({m["proveedor"] for m in equipo} | {e["proveedor"]})
+            alerta = next((a for a in (_pico.alerta(p, e.get("clase"), sensible, ruta_db=self.ruta_db) for p in de_pico) if a), None)
+            if alerta:
+                alerta["miembros"] = [m["clave"] for m in equipo if m["proveedor"] == alerta["proveedor"]]
+        return self._json(200, dict(e, sensible=bool(sensible), orquestar=orquestar, hora_pico=pico, alerta_pico=alerta))
+
+    def api_pico(self, con, url, _):
+        """Si DeepSeek está ahora en hora pico (tarifa doble), hasta cuándo y qué usar en su lugar."""
+        return self._json(200, _pico.estado(self.ruta_db))
 
     def api_tareas(self, con, url, _):
         """?archivadas=1 lista las archivadas; ?q=texto busca en título y proyecto; ?proyecto=id filtra;
@@ -476,7 +634,8 @@ class Manejador(BaseHTTPRequestHandler):
         ids, cine = self._ids_upgrades(con), self._ids_cine(con)
         filas = _tareas.lista(con, 400 if (q or pid or archivadas or seccion) else 100, archivadas, q,
                               int(pid) if pid.isdigit() else None, seccion or None, ids, cine)
-        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids, cine) for t in filas])
+        costes = _tareas.costes(con, filas)   # una consulta para toda la lista, no dos por tarea
+        return self._json(200, [_tarea_json(con, t, self.ejecutor, ids, cine, costes) for t in filas])
 
     def api_archivar(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
@@ -503,8 +662,81 @@ class Manejador(BaseHTTPRequestHandler):
                 raise ErrorUsuario(str(e))
             return self._json(200, {"id": tid})
         self._proyecto_o_404(con, datos.get("proyecto_id"))
-        tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual)
-        return self._json(200, {"id": tid})
+        orquestar = datos.get("orquestar")
+        tid = self.ejecutor.nueva(int(datos["proyecto_id"]), texto, manual=manual,
+                                  orquestar=None if orquestar is None else bool(orquestar),
+                                  presupuesto=self._topes(datos.get("presupuesto")), en_cola=bool(datos.get("en_cola")))
+        return self._json(200, {"id": tid, "en_cola": bool(datos.get("en_cola"))})
+
+    def api_cola(self, con, url, _):
+        """La cola en el orden en que saldrá. Lo que puede costar es un rango, nunca una cifra."""
+        aj = _ajustes.leer(self.ruta_db)["cola"]
+        d = self.despachador
+        en_orden = _cola.ordenar(_cola.pendientes(con), d.ultima if d else None, d.seguidas if d else 0)
+        e = _cola.estimar(con, en_orden)
+        fin = _cola.fin_del_pico()
+        tareas = [{"id": t["id"], "titulo": t["titulo"], "proyecto": t["proyecto"], "clase": t["clase"],
+                   "proveedor": t["proveedor"], "modelo": t["modelo"], "esfuerzo": t["esfuerzo"], "creada": t["creada"],
+                   "tope_usd": t["tope_usd"], "tope_vueltas": t["tope_vueltas"],
+                   "retenida": _cola.retenida(t, esperar_valle=aj["esperar_valle"]), "rango": e["por_tarea"][t["id"]]}
+                  for t in en_orden]
+        return self._json(200, {"tareas": tareas, "ajustes": aj, "trabajando": d.trabajando() if d else None,
+                                "hora_pico": fin is not None, "fin_del_pico_utc": fin.isoformat() if fin else None,
+                                "estimacion": {k: e[k] for k in ("bajo", "tipico", "alto", "tareas", "sin_historial")},
+                                "texto": _cola.texto_estimacion(e), "min_historial": _cola.MIN_HISTORIAL})
+
+    def api_progreso(self, con, url, _):
+        """El progreso se cuenta sobre tareas verificadas por tests, no sobre lo que el agente dice."""
+        chats = [p["id"] for p in _tareas.proyectos(con) if _chat.es_carpeta_de_chat(p["ruta"])]
+        return self._json(200, _progreso.de_proyectos(con, chats))
+
+    def api_tutorial(self, con, url, _):
+        from weave import tutorial as _tutorial
+        return self._json(200, _tutorial.estado(con, _ajustes.leer(self.ruta_db), self.ruta_db))
+
+    kanban_correr = None   # los tests ponen un `hermes kanban` falso
+
+    def _kanban(self):
+        return {"hermes": self.ejecutor.hermes, **({"correr": self.kanban_correr} if self.kanban_correr else {})}
+
+    def api_kanban(self, con, url, _):
+        """El tablero es el kanban de Hermes. Si no se puede leer, se dice por qué (no es un error del cliente)."""
+        try:
+            tarjetas = _kanban.listar(**self._kanban())
+        except _kanban.ErrorKanban as e:
+            return self._json(200, {"disponible": False, "error": str(e), "estados": _kanban.ESTADOS, "columnas": {}})
+        return self._json(200, {"disponible": True, "error": None, "estados": _kanban.ESTADOS,
+                                "columnas": _kanban.tablero(tarjetas), "total": len(tarjetas)})
+
+    def api_kanban_crear(self, con, url, datos):
+        r = _kanban.crear(datos.get("titulo"), datos.get("cuerpo"), datos.get("asignado") or None, **self._kanban())
+        return self._json(200, {"ok": True, "tarjeta": r})
+
+    def api_lanzar(self, con, url, _, tid):
+        self._tarea_o_404(con, tid)
+        self.ejecutor.lanzar_de_cola(int(tid))
+        return self._json(200, {"ok": True})
+
+    @staticmethod
+    def _topes(datos):
+        """{usd?, vueltas?} validado, solo con lo que venga; None si no viene nada."""
+        if datos is None:
+            return None
+        if not isinstance(datos, dict):
+            raise ErrorUsuario("presupuesto: se esperaba {usd?, vueltas?}.")
+        topes = {}
+        if "usd" in datos:
+            topes["usd"] = _presupuesto.tope_usd(datos["usd"])
+        if "vueltas" in datos:
+            topes["vueltas"] = _presupuesto.tope_vueltas(datos["vueltas"])
+        return topes
+
+    def api_presupuesto(self, con, url, datos, tid):
+        """Cambia los topes de la tarea (lo que venga; null lo quita) y dice cómo va contra ellos."""
+        t = self._tarea_o_404(con, tid)
+        if t["estado"] in _tareas.CERRADAS:
+            raise ErrorUsuario(f"La tarea ya está {t['estado']}.")
+        return self._json(200, _presupuesto.fijar(con, t["id"], **(self._topes(datos) or {})))
 
     def _tarea_o_404(self, con, tid):
         t = _tareas.tarea(con, int(tid))
@@ -517,7 +749,7 @@ class Manejador(BaseHTTPRequestHandler):
         d = _tarea_json(con, t, self.ejecutor, self._ids_upgrades(con), self._ids_cine(con))
         d["diff_mas"] = d["diff_menos"] = 0
         if t["rama"] and t["estado"] not in _tareas.CERRADAS:
-            d["diff_mas"], d["diff_menos"] = _ramas.lineas_cambiadas(t["proyecto_ruta"], t["rama"], t["base"])
+            d["diff_mas"], d["diff_menos"] = _lineas_de(con, t, d["trabajando"])
         return self._json(200, d)
 
     def api_archivo(self, con, url, _, tid):
@@ -551,14 +783,15 @@ class Manejador(BaseHTTPRequestHandler):
         texto = str(datos.get("texto") or "").strip()
         if not texto:
             raise ErrorUsuario("Escribe el mensaje.")
-        self.ejecutor.continuar(int(tid), texto)
+        self.ejecutor.continuar(int(tid), texto, orquestar=bool(datos.get("orquestar")))
         return self._json(200, {"ok": True})
 
     def api_escalar(self, con, url, datos, tid):
         self._tarea_o_404(con, tid)
         texto = str(datos.get("texto") or "").strip() or None
         antes, despues = self.ejecutor.escalar(int(tid), datos.get("modelo") or None,
-                                               datos.get("esfuerzo") or None, texto)
+                                               datos.get("esfuerzo") or None, texto,
+                                               proveedor=datos.get("proveedor") or None)
         return self._json(200, {"de": antes, "a": despues, "mensaje_enviado": bool(texto)})
 
     def api_parar(self, con, url, _, tid):
@@ -588,6 +821,7 @@ class Manejador(BaseHTTPRequestHandler):
         ok, salida = _ramas.correr_tests(t["worktree"], comando)
         _tareas.actualizar(con, t["id"], tests_ok=int(ok), tests_salida=salida)
         _tareas.evento(con, t["id"], "tests", "Tests en verde" if ok else "Tests en rojo", {"ok": ok, "salida": salida})
+        self.ejecutor._anotar_tests(con, t, ok)   # cuenta para la tasa de éxito del modelo
         return self._json(200, {"ok": ok, "salida": salida})
 
     def api_fusionar(self, con, url, datos, tid):
@@ -671,7 +905,7 @@ class Manejador(BaseHTTPRequestHandler):
                               "AND estado NOT IN ('fusionada', 'descartada') ORDER BY id DESC", (p["id"],)).fetchone()
         if abierta:   # una sola reparación a la vez: recargar la página no lanza otra
             return self._json(200, {"id": abierta["id"], "nueva": False})
-        tid = self.ejecutor.nueva(p["id"], _salud.texto_reparacion(self.raiz_weave))
+        tid = self.ejecutor.nueva(p["id"], _salud.texto_reparacion(self.raiz_weave), orquestar=False)
         return self._json(200, {"id": tid, "nueva": True})
 
     def api_salud_descongelar(self, con, url, datos):
@@ -694,11 +928,11 @@ class Manejador(BaseHTTPRequestHandler):
             raise ErrorUsuario(str(e))
         nombre = str(datos.get("nombre"))
         p = self._asegurar_modulos(con) if "-modulo-" in nombre else self._nucleo(con)
-        return self._json(200, {"id": self.ejecutor.nueva(p["id"], texto)})
+        return self._json(200, {"id": self.ejecutor.nueva(p["id"], texto, orquestar=False)})
 
     def api_postmortem_restaurar(self, con, url, datos):
         try:
-            return self._json(200, _salud.restaurar(str((datos or {}).get("nombre") or "")))
+            return self._json(200, _salud.restaurar(str((datos or {}).get("nombre") or ""), modulos=self.modulos.ruta))
         except (ValueError, OSError, KeyError) as e:
             raise ErrorUsuario(str(e))
 
@@ -823,7 +1057,8 @@ class Manejador(BaseHTTPRequestHandler):
             texto = _cine.texto_tarea((datos or {}).get("tiquete") or {}, con_skill=bool(_cine.skill_lista(self.hermes_cine)))
         except _cine.ErrorCine as e:
             raise ErrorUsuario(str(e))
-        tid = self.ejecutor.nueva(p["id"], texto, manual=(datos or {}).get("manual") or None)
+        # una película carga su skill al abrir sesión: repartirla en pasos la cargaría (y cobraría) en cada uno
+        tid = self.ejecutor.nueva(p["id"], texto, manual=(datos or {}).get("manual") or None, orquestar=False)
         return self._json(200, {"id": tid})
 
     def api_cine_origen(self, con, url, _, clave):
@@ -853,7 +1088,10 @@ class Manejador(BaseHTTPRequestHandler):
         """Propuestas de título con un modelo barato (una llamada corta: gasta muy poco, pero gasta)."""
         try:
             hermes = self.ejecutor.hermes
-            return self._json(200, {"titulos": _cine.pedir_titulos((datos or {}).get("idea"), (datos or {}).get("cuantos") or 8, hermes=hermes)})
+            p = self._proyecto_cine(con)   # si el proyecto de películas es sensible, la idea no sale de Anthropic
+            sensible = bool(p) and _autorizacion.marca(con, p["ruta"])
+            return self._json(200, {"titulos": _cine.pedir_titulos((datos or {}).get("idea"), (datos or {}).get("cuantos") or 8,
+                                                                   hermes=hermes, sensible=sensible)})
         except _cine.ErrorCine as e:
             raise ErrorUsuario(str(e))
 
@@ -931,11 +1169,11 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_entrevista(self, con, url, datos):
         p = self._asegurar_modulos(con)
-        sensible = (Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE).exists()
+        sensible = _autorizacion.marca(con, p["ruta"])
         historial = [h for h in (datos.get("historial") or []) if isinstance(h, dict)][:80]
         r = _entrevista.ronda(str(datos.get("idea") or ""), historial, datos.get("ronda") or 1, sensible,
                               cwd=p["ruta"], hermes=self.ejecutor.hermes)
-        return self._json(200, dict(r, sensible=sensible))
+        return self._json(200, dict(r, sensible=bool(sensible)))
 
     def api_modulo_crear(self, con, url, datos):
         p = self._asegurar_modulos(con)
@@ -973,6 +1211,10 @@ class Manejador(BaseHTTPRequestHandler):
 
     def api_modulo_b(self, con, url, cuerpo, mid, ruta):
         """El backend del módulo (solo si el usuario aprobó ese backend.py exacto)."""
+        if self.headers.get("X-Weave") != "1":
+            # también en GET: sin la cabecera, cualquier web abierta en el navegador podía disparar
+            # el backend con una imagen o un enlace (un GET no pide permiso a nadie)
+            raise PermissionError("falta la cabecera X-Weave")
         consulta = {k: v[0] for k, v in parse_qs(url.query).items() if k != "t"}
         peticion = {"metodo": self.command, "ruta": ruta or "/", "consulta": consulta,
                     "cuerpo": cuerpo if self.command != "GET" else None}
@@ -1049,13 +1291,18 @@ def _limpiar_luego(repo, intentos=30, espera=30):
 
 RUTAS = [
     ("GET", r"/(?:index\.html)?", "pagina"),
-    ("GET", r"/peli/(.+)", "pelicula"),
     ("GET", r"/api/resumen", "api_resumen"),
     ("GET", r"/api/gasto", "api_gasto"),
+    ("GET", r"/api/exito", "api_exito"),
     ("GET", r"/api/modelos", "api_modelos"),
+    ("GET", r"/api/ajustes", "api_ajustes"),
+    ("POST", r"/api/ajustes", "api_ajustes_guardar"),
+    ("GET", r"/api/catalogo", "api_catalogo"),
+    ("POST", r"/api/catalogo/refrescar", "api_catalogo_refrescar"),
     ("GET", r"/api/proyectos", "api_proyectos"),
     ("POST", r"/api/proyectos", "api_proyecto_alta"),
     ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),
+    ("POST", r"/api/proyectos/(\d+)/autorizar", "api_proyecto_autorizar"),
     ("POST", r"/api/proyectos/(\d+)/tests", "api_proyecto_tests"),
     ("POST", r"/api/proyectos/(\d+)/limpiar", "api_proyecto_limpiar"),
     ("POST", r"/api/proyectos/(\d+)/traer", "api_proyecto_traer"),
@@ -1074,6 +1321,14 @@ RUTAS = [
     ("POST", r"/api/tareas/(\d+)/guardar", "api_guardar"),
     ("POST", r"/api/tareas/(\d+)/archivar", "api_archivar"),
     ("POST", r"/api/tareas/(\d+)/escalar", "api_escalar"),
+    ("POST", r"/api/tareas/(\d+)/presupuesto", "api_presupuesto"),
+    ("POST", r"/api/tareas/(\d+)/lanzar", "api_lanzar"),
+    ("GET", r"/api/cola", "api_cola"),
+    ("GET", r"/api/pico", "api_pico"),
+    ("GET", r"/api/progreso", "api_progreso"),
+    ("GET", r"/api/tutorial", "api_tutorial"),
+    ("GET", r"/api/kanban", "api_kanban"),
+    ("POST", r"/api/kanban", "api_kanban_crear"),
     ("POST", r"/api/tareas/(\d+)/tests", "api_tests"),
     ("POST", r"/api/tareas/(\d+)/fusionar", "api_fusionar"),
     ("POST", r"/api/tareas/(\d+)/descartar", "api_descartar"),
@@ -1222,12 +1477,11 @@ def enlazar(puerto, esperar=0, manejador=None):
             time.sleep(0.5)
 
 
-def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
+def servir(puerto=8765, esperar=0):
     srv = enlazar(puerto, esperar)  # primero el puerto: si ya hay un cliente abierto, este no toca nada
     if srv is None:
         print(f"Weave ya está abierto en http://127.0.0.1:{puerto} (u otro programa usa el puerto).")
         return 3
-    Manejador.dir_peliculas = Path(dir_peliculas)
     Manejador.ejecutor = _ejecutor.Ejecutor(Manejador.ruta_db)
     for mid, que in _salud.al_arrancar(Manejador.modulos):   # ¿el cliente anterior murió dentro de un módulo?
         print(f"Módulo {mid}: {que}")
@@ -1235,6 +1489,8 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
         _registro.ancla(Manejador.ruta_db)
     except Exception as e:
         print(f"Aviso: no pude dejar abierta la base ({e}).")
+    # el catálogo de modelos (OpenRouter y models.dev) se refresca solo una vez al día, salvo que se apague en ajustes
+    _catalogo.Diario(Manejador.ruta_db, activo=lambda: _ajustes.leer(Manejador.ruta_db)["catalogo_diario"]).start()
     contenido = enlazar(puerto + 1, min(esperar, 10), ManejadorContenido)  # módulos y visor, en otro origen
     if contenido is None:
         print(f"Aviso: el puerto {puerto + 1} está ocupado; los módulos y el visor de webs no estarán.")
@@ -1259,6 +1515,9 @@ def servir(puerto=8765, dir_peliculas=_panel.DIR_PELICULAS, esperar=0):
                     print(f"No se pudo limpiar (en uso): {x}")
     finally:
         con.close()
+    # la cola: lo que quedó en ella antes de cerrar sigue ahí y va saliendo cuando le toca
+    Manejador.despachador = _cola.Despachador(Manejador.ejecutor, Manejador.ruta_db)
+    Manejador.despachador.start()
     print(f"Weave en http://127.0.0.1:{puerto}  (Ctrl+C para parar)")
     try:
         srv.serve_forever()

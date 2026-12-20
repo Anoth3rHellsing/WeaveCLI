@@ -192,6 +192,48 @@ class TestRescate(Base):
         self.assertTrue((self.repo / "ROTO").exists())                  # la instalación rota no se tocó
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")
 
+    def test_si_contesta_el_cliente_viejo_no_apunta_como_bueno_un_commit_que_no_arranco(self):
+        # Al reiniciar tras una actualización rota, el cliente viejo seguía un momento en el puerto:
+        # su 200 se tomaba por el del nuevo, el commit roto quedaba como «último bueno» y ya no
+        # había copia de rescate que hacer.
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        guardian.guardar_estado(self.repo, ultimo_bueno=self.bueno)
+        self.rompe()
+        contestadas = []
+
+        class Viejo(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+                contestadas.append(self.path)
+                if len(contestadas) == 2:   # contesta a dos arranques y se va
+                    threading.Thread(target=lambda: (viejo.shutdown(), viejo.server_close()), daemon=True).start()
+
+        viejo = ThreadingHTTPServer(("127.0.0.1", self.puerto), Viejo)
+        threading.Thread(target=viejo.serve_forever, daemon=True).start()
+        self.assertTrue(guardian.puerto_ocupado(self.puerto))
+        self.vigilar()
+        e = self.esperar_modo("rescate")
+        self.assertEqual(e["ultimo_bueno"], self.bueno)            # el commit roto nunca se apuntó
+        self.assertEqual(len(contestadas), 2)
+        self.assertEqual(Path(self.pedir()["raiz"]).resolve(), (self.casa / "rescate" / self.bueno[:12]).resolve())
+
+    def test_puerto_ocupado(self):
+        self.assertFalse(guardian.puerto_ocupado(self.puerto))
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", self.puerto))
+            s.listen(1)
+            self.assertTrue(guardian.puerto_ocupado(self.puerto))
+            threading.Timer(0.5, s.close).start()
+            t = time.time()
+            self.assertFalse(guardian.puerto_ocupado(self.puerto, esperar=10))   # espera a que lo suelten
+            self.assertLess(time.time() - t, 5)
+
     def test_sin_commit_bueno_baja_la_ultima_version_publicada(self):
         remoto = self.tmp / "github.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remoto)], check=True)

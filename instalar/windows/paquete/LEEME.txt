@@ -5,6 +5,10 @@ Weave reparte tareas de programación entre modelos de Claude y de DeepSeek
 gastando los menos tokens posibles. Funciona encima de Hermes Agent (Nous
 Research) y se usa desde su propia ventana.
 
+Weave es un proyecto independiente: no está afiliado a Nous Research ni tiene
+su respaldo. Hermes Agent es de Nous Research (licencia MIT); este paquete no
+lo trae: se instala aparte, con su instalador oficial y solo si dices que sí.
+
 Este paquete trae el código de Weave y sus módulos. NO trae claves de nadie:
 necesitas las tuyas.
 

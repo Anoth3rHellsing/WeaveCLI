@@ -25,9 +25,12 @@ def _iso(dt):
 
 
 def inicio_del_dia_local(dias_atras=0, ahora=None):
-    ahora = (ahora or datetime.now()).astimezone()
-    medianoche = ahora.replace(hour=0, minute=0, second=0, microsecond=0)
-    return medianoche - timedelta(days=dias_atras)
+    """Medianoche de hace `dias_atras` días. Un `ahora` con zona manda; sin zona es la hora del equipo."""
+    ahora = ahora or datetime.now()
+    medianoche = ahora.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dias_atras)
+    # La zona se pone DESPUÉS de restar los días: así lleva el desfase de ese día y no el de hoy
+    # (con cambio de hora por medio, la ventana empezaba una hora antes o después de la medianoche).
+    return medianoche if medianoche.tzinfo else medianoche.astimezone()
 
 
 def aviso_precios(datos, hoy=None):
@@ -114,10 +117,15 @@ def leer_saldo(respuesta):
     return {b["currency"]: float(b["total_balance"]) for b in respuesta.get("balance_infos", [])}
 
 
+class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirección bloqueada por seguridad", headers, fp)
+
+
 def pedir_saldo_deepseek(clave):
     req = urllib.request.Request(URL_SALDO_DEEPSEEK, headers={
         "Authorization": f"Bearer {clave}", "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
+    with urllib.request.build_opener(_SinRedireccion).open(req, timeout=20) as r:
         return json.load(r)
 
 
@@ -150,6 +158,105 @@ def cmd_sombra(con, dias, excluir=()):
     print(f"Modo sombra desde el {inicio_del_dia_local(dias):%d-%m-%Y} (hora local).{sin} ESTIMACIÓN.\n")
     print(tabla_sombra(_registro.sombra_por_clase(con, desde, excluir=excluir),
                        _registro.sin_sombra(con, desde, excluir=excluir)))
+
+
+def cmd_exito(con, dias):
+    """Tasa de éxito por (clase, modelo, esfuerzo), de los intentos de las tareas del cliente."""
+    from weave import exito, tareas
+    con_t = tareas.conectar()   # prepara la tabla de intentos si la base es anterior a ella
+    try:
+        desde = _iso(inicio_del_dia_local(dias)) if dias else None
+        print(f"Tasa de éxito por clase, modelo y esfuerzo ({'últimos ' + str(dias) + ' días' if dias else 'todo'})\n")
+        print(exito.tabla(exito.tasas(con_t, desde)))
+    finally:
+        con_t.close()
+    return 0
+
+
+def cmd_progreso(ruta_db=None, out=print):
+    """Progreso por proyecto, contado sobre tareas verificadas por tests (weave/progreso.py)."""
+    from weave import chat, progreso, tareas
+    con = tareas.conectar(ruta_db)
+    try:
+        chats = [p["id"] for p in tareas.proyectos(con) if chat.es_carpeta_de_chat(p["ruta"])]
+        out(progreso.tabla(progreso.de_proyectos(con, chats)))
+    finally:
+        con.close()
+    return 0
+
+
+def cmd_horarios(aplicar=False, ruta=None, hermes=None, hermes_home=None, correr=None, out=print):
+    """Valida Instructions/horarios.yaml y enseña los `hermes cron` que haría; con `aplicar`, los ejecuta."""
+    from weave import ejecutor, horarios
+    try:
+        jobs = horarios.leer(ruta or horarios.RUTA)
+    except horarios.ErrorHorarios as e:
+        out(f"horarios.yaml no vale: {e}")
+        return 2
+    cmds = horarios.comandos(jobs, horarios.existentes(hermes_home), hermes or ejecutor.HERMES)
+    out(horarios.texto_plan(jobs, cmds))
+    if not cmds:
+        return 0
+    if not aplicar:
+        out("\nNo he cambiado nada. Para aplicarlo en Hermes: python -m weave horarios --aplicar")
+        return 0
+    hechos = horarios.aplicar(cmds, **({"correr": correr} if correr else {}))
+    for c, codigo, salida in hechos:
+        out(f"{'hecho' if codigo == 0 else 'FALLÓ'}: {' '.join(c[c.index('cron'):][:3])}" + (f"\n  {salida}" if codigo else ""))
+    if len(hechos) < len(cmds) or hechos[-1][1] != 0:
+        out("Me he parado en el primer fallo: lo que venía detrás no se ha tocado.")
+        return 1
+    out("Los jobs los corre el gateway de Hermes: tiene que estar arrancado (`hermes gateway start`).")
+    return 0
+
+
+def cmd_banco(a, raiz=None, out=print, **opciones):
+    """`weave banco lista | correr | informe | importar`: el banco de pruebas de bench/."""
+    from weave import banco
+    raiz = raiz or banco.RAIZ
+    try:
+        if a.accion == "lista":
+            ts, bs = banco.tareas(raiz), banco.brazos(raiz)
+            out(f"{len(ts)} tarea(s) en el banco:")
+            for t in ts:
+                out(f"  {t['id']} · {t['clase']} · tests: {t['tests']}" + (" · sensible" if t["sensible"] else ""))
+            out(f"{len(bs)} brazo(s):")
+            for b in bs:
+                out(f"  {b['nombre']}: {b['proveedor']} {b['modelo']} · {b['esfuerzo']} · "
+                    f"{'con reglas' if b['con_reglas'] else 'sin reglas'}" + (f" · contra {b['contra']}" if b["contra"] else "")
+                    + (f"\n    ⚠ {b['falta']}" if b["falta"] else ""))
+            hacer, _ = banco.plan(ts, bs, a.veces)
+            out(f"Una corrida con --veces {a.veces} son {len(hacer)} ejecuciones. Para fiarse de una diferencia hacen "
+                f"falta al menos {banco.MIN_EJECUCIONES} por brazo y tarea.")
+            return 0
+        if a.accion == "correr":
+            ruta, filas = banco.correr(raiz, a.tarea or None, a.brazo or None, a.veces, a.tope, a.semilla, out=out, **opciones)
+            out(f"\nResultados en {ruta}\n")
+            out(banco.informe(filas, banco.brazos(raiz)))
+            return 0
+        if a.accion == "informe":
+            ruta = a.archivo or banco.ultima_corrida(raiz)
+            if not ruta:
+                out("Todavía no hay ninguna corrida en bench/resultados/. Lanza una con: python -m weave banco correr")
+                return 1
+            out(banco.informe(banco.leer_resultados(ruta), banco.brazos(raiz)))
+            return 0
+        if a.accion == "importar":
+            if not a.archivo or not str(a.archivo).isdigit():
+                out("Di el número de la tarea: python -m weave banco importar 42")
+                return 2
+            from weave import tareas as _tareas
+            con = _tareas.conectar(opciones.get("ruta_db")) if opciones.get("ruta_db") else _tareas.conectar()
+            try:
+                destino = banco.importar(con, int(a.archivo), raiz, a.id)
+            finally:
+                con.close()
+            out(f"Tarea del banco creada en {destino}. Revisa su encargo.md y su verificacion/ antes de usarla.")
+            return 0
+    except (banco.ErrorBanco, ValueError) as e:
+        out(f"banco: {e}")
+        return 2
+    return 2
 
 
 def cmd_reclasificar(con, proyecto, clase):
@@ -298,7 +405,7 @@ def cuadre(con, state_db, desde_utc):
         "WHERE ts_utc >= ? AND sesion_id IS NOT NULL GROUP BY sesion_id", (desde_utc,)).fetchall()
     if not filas:
         return []
-    h = sqlite3.connect(f"file:{Path(state_db).as_posix()}?mode=ro", uri=True, timeout=5)
+    h = sqlite3.connect(f"{Path(state_db).resolve().as_uri()}?mode=ro", uri=True, timeout=5)
     try:
         res = []
         for f in filas:
@@ -329,6 +436,40 @@ def cmd_cuadre(con, dias):
           "lo primero a mirar son llamadas auxiliares en streaming, que llegan sin tokens.")
 
 
+def _precio(m):
+    if m.get("entrada") is None or m.get("salida") is None:
+        return "sin precio"
+    return "gratis" if m.get("gratis") else f"{m['entrada']:g} / {m['salida']:g} USD por millón (entrada / salida)"
+
+
+def cmd_catalogo(refrescar=False, gratis=False, proveedor=None, buscar="", ruta_db=None, bajar=None, out=print,
+                 abiertos=False):
+    """El catálogo diario de modelos (OpenRouter y models.dev): su estado y, con --gratis,
+    --abiertos, --proveedor o --buscar, los modelos. Los precios son los que publica cada fuente."""
+    from weave import catalogo
+    if refrescar:
+        r = catalogo.refrescar(ruta_db, **({"bajar": bajar} if bajar else {}))
+        for fuente, x in r.items():
+            out(f"{fuente}: " + (f"{x['modelos']} modelos" if x["ok"] else f"no se pudo ({x['error']})"))
+    for fuente, e in catalogo.estado(ruta_db).items():
+        if not e["ts"]:
+            out(f"{fuente}: sin bajar todavía" + (f" (último intento: {e['error']})" if e["error"] else "")
+                + ". Prueba: python -m weave catalogo --refrescar")
+            continue
+        out(f"{fuente}: {e['modelos']} modelos, {e['gratis']} gratuitos, del {e['ts'][:16].replace('T', ' ')} UTC"
+            + (" (caducado: tiene más de un día)" if e["caducado"] else "")
+            + (f" · el último intento falló: {e['error']}" if e["error"] else ""))
+    if gratis or abiertos or proveedor or buscar:
+        lista = catalogo.buscar(proveedor or ("openrouter" if gratis or abiertos else None), buscar, gratis, ruta_db,
+                                abiertos=abiertos)
+        out("")
+        for m in lista:
+            herr = {True: "", False: " · sin herramientas (solo CHAT)", None: ""}[m.get("herramientas")]
+            out(f"  {m['proveedor']}:{m['id']}  —  {_precio(m)}{herr}{' · pesos abiertos' if m.get('abierto') else ''}")
+        out(f"\n{len(lista)} modelo(s). Precios publicados por la fuente; el coste que muestre Weave es una estimación.")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python -m weave", description=__doc__.splitlines()[0])
     sub = p.add_subparsers(dest="cmd")
@@ -342,13 +483,25 @@ def main(argv=None):
     s.add_argument("--dias", type=int, default=7)
     s.add_argument("--excluir", action="append", default=[], metavar="PROYECTO",
                    help="deja fuera un proyecto (repetible), p. ej. weave-pruebas")
+    ex = sub.add_parser("exito", help="tasa de éxito (tests en verde) por clase, modelo y esfuerzo")
+    ex.add_argument("--dias", type=int, default=0, help="solo los últimos N días (por defecto, todo)")
+    sub.add_parser("progreso", help="por proyecto: tareas verificadas por tests (lo único que cuenta como hecho)")
+    ho = sub.add_parser("horarios", help="Instructions/horarios.yaml → jobs de cron de Hermes (sin --aplicar, solo lo enseña)")
+    ho.add_argument("--aplicar", action="store_true", help="ejecuta los `hermes cron` que hagan falta")
+    bn = sub.add_parser("banco", help="banco de pruebas (bench/): lista | correr | informe [ARCHIVO] | importar TAREA")
+    bn.add_argument("accion", choices=["lista", "correr", "informe", "importar"])
+    bn.add_argument("archivo", nargs="?", help="informe: el .jsonl de una corrida (por defecto, la última); importar: el número de la tarea")
+    bn.add_argument("--tarea", action="append", help="correr solo esta tarea (se puede repetir)")
+    bn.add_argument("--brazo", action="append", help="correr solo este brazo (se puede repetir)")
+    bn.add_argument("--veces", type=int, default=1, help="ejecuciones por tarea y brazo")
+    bn.add_argument("--tope", type=float, help="para la corrida al llegar a este gasto estimado, en dólares")
+    bn.add_argument("--semilla", type=int, help="para repetir el mismo orden de ejecuciones")
+    bn.add_argument("--id", help="importar: el id de la tarea nueva del banco")
     rc = sub.add_parser("reclasificar", help="corrige a mano la clase de un proyecto y recalcula su sombra")
     rc.add_argument("proyecto")
     rc.add_argument("clase")
     pn = sub.add_parser("panel", help="panel web local (solo 127.0.0.1)")
     pn.add_argument("--puerto", type=int, default=8765)
-    pn.add_argument("--peliculas", default=None,
-                    help="carpeta con un subdirectorio por proyecto que tenga dist/pelicula.html")
     pn.add_argument("--esperar", type=float, default=0, metavar="S",
                     help="si el puerto está ocupado, reintentar hasta S segundos (al reiniciar)")
     rn = sub.add_parser("reiniciar", help="reinicia el cliente (carga el código nuevo); nunca con tareas trabajando")
@@ -360,6 +513,12 @@ def main(argv=None):
     ws.add_argument("que", nargs="?", help="id del módulo (en tu proyecto de módulos) o carpeta de la skill")
     ac = sub.add_parser("actualizar", help="trae la última versión de GitHub y reinicia; nunca con tareas trabajando")
     ac.add_argument("--puerto", type=int, default=8765)
+    ct = sub.add_parser("catalogo", help="modelos de OpenRouter y models.dev (se refresca solo una vez al día)")
+    ct.add_argument("--refrescar", action="store_true", help="bajarlo ahora")
+    ct.add_argument("--gratis", action="store_true", help="lista los modelos gratuitos")
+    ct.add_argument("--abiertos", action="store_true", help="lista solo los de pesos abiertos (lo dice la fuente)")
+    ct.add_argument("--proveedor", default=None, help="lista los de un proveedor de Hermes (p. ej. openrouter, gemini)")
+    ct.add_argument("--buscar", default="", metavar="TEXTO")
     ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
     ap.add_argument("--puerto", type=int, default=8765)
     a = p.parse_args(argv)
@@ -371,7 +530,7 @@ def main(argv=None):
         return app.abrir(a.puerto)
     if a.cmd == "panel":
         from weave import panel
-        return panel.servir(a.puerto, a.peliculas or panel.DIR_PELICULAS, esperar=a.esperar)
+        return panel.servir(a.puerto, esperar=a.esperar)
     if a.cmd == "reiniciar":
         return cmd_reiniciar(a.puerto)
     if a.cmd == "version":
@@ -380,6 +539,12 @@ def main(argv=None):
         return cmd_workshop(a.accion, a.tipo, a.que)
     if a.cmd == "actualizar":
         return cmd_actualizar(a.puerto)
+    if a.cmd == "catalogo":
+        return cmd_catalogo(a.refrescar, a.gratis, a.proveedor, a.buscar, abiertos=a.abiertos)
+    if a.cmd == "banco":
+        return cmd_banco(a)
+    if a.cmd == "horarios":
+        return cmd_horarios(a.aplicar)
     aviso = aviso_precios(_precios.leer())
     if aviso:
         print(aviso + "\n")
@@ -391,6 +556,10 @@ def main(argv=None):
             return cmd_cuadre(con, a.dias)
         if a.cmd == "sombra":
             return cmd_sombra(con, a.dias, a.excluir)
+        if a.cmd == "progreso":
+            return cmd_progreso()
+        if a.cmd == "exito":
+            return cmd_exito(con, a.dias)
         if a.cmd == "reclasificar":
             return cmd_reclasificar(con, a.proyecto, a.clase)
         return cmd_gasto(con, a.n if a.cmd == "dias" else 0)

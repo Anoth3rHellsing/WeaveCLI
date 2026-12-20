@@ -38,8 +38,6 @@ def _poblar(con):
 class TestResumen(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
-        (self.dir / "corto-claude" / "dist").mkdir(parents=True)
-        (self.dir / "corto-claude" / "dist" / "pelicula.html").write_text("<p>peli</p>", encoding="utf-8")
         self.con = registro.conectar(":memory:")
         _poblar(self.con)
 
@@ -47,12 +45,10 @@ class TestResumen(unittest.TestCase):
         self.con.close()
         shutil.rmtree(self.dir, ignore_errors=True)
 
-    def test_proyectos_y_comparativa(self):
-        r = panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)
+    def test_proyectos_y_resumen(self):
+        r = panel.resumen(self.con, ahora=AHORA)
         p = {x["proyecto"]: x for x in r["proyectos"]}
         self.assertEqual(list(p)[0], "corto-claude")  # ordenado por coste
-        self.assertTrue(p["corto-claude"]["pelicula"])
-        self.assertFalse(p["corto-deepseek"]["pelicula"])
         self.assertAlmostEqual(p["corto-deepseek"]["coste"], 0.40)
         self.assertEqual(p["corto-deepseek"]["tareas"], 1)
         self.assertEqual(p["corto-deepseek"]["minutos"], 20.0)
@@ -60,8 +56,8 @@ class TestResumen(unittest.TestCase):
         self.assertAlmostEqual(r["hoy"]["total"], 2.41)
 
     def test_sombra_con_exclusion(self):
-        todo = panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)["sombra"]
-        sin = panel.resumen(self.con, ["weave-pruebas"], self.dir, AHORA)["sombra"]
+        todo = panel.resumen(self.con, ahora=AHORA)["sombra"]
+        sin = panel.resumen(self.con, ["weave-pruebas"], AHORA)["sombra"]
         self.assertAlmostEqual(todo["real"], 2.41)
         self.assertAlmostEqual(sin["real"], 2.40)
         self.assertAlmostEqual(sin["ahorro"], 2.40 - 2.20)
@@ -77,7 +73,7 @@ class TestResumen(unittest.TestCase):
                                          tarea_aux="vision", api_request_id="s2"))
         registro.insertar(self.con, dict(base, proveedor="nous", modelo="nous/welcome",
                                          tarea_aux="vision", api_request_id="s3"))
-        r = panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)
+        r = panel.resumen(self.con, ahora=AHORA)
         self.assertEqual(len(r["fugas"]), 1)
         f = r["fugas"][0]
         self.assertEqual((f["proyecto"], f["proveedor"], f["tarea"], f["llamadas"]),
@@ -89,7 +85,7 @@ class TestResumen(unittest.TestCase):
         self.assertIsNone(consulta.texto_fugas([]))
 
     def test_sin_fugas_si_no_hay_sensibles(self):
-        self.assertEqual(panel.resumen(self.con, dir_peliculas=self.dir, ahora=AHORA)["fugas"], [])
+        self.assertEqual(panel.resumen(self.con, ahora=AHORA)["fugas"], [])
 
     def test_paquete_markdown(self):
         ruta = panel.escribir_paquete({
@@ -126,16 +122,12 @@ class TestServidor(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.dir = Path(tempfile.mkdtemp())
-        (cls.dir / "pelis" / "corto-claude" / "dist").mkdir(parents=True)
-        (cls.dir / "pelis" / "corto-claude" / "dist" / "pelicula.html").write_text("<p>peli</p>", encoding="utf-8")
-        (cls.dir / "secreto.txt").write_text("no", encoding="utf-8")
         con = registro.conectar(cls.dir / "weave.db")
         _poblar(con)
         con.close()
 
         class M(servidor.Manejador):
             ruta_db = cls.dir / "weave.db"
-            dir_peliculas = cls.dir / "pelis"
             dir_bugs = cls.dir / "bugs"
 
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), M)
@@ -160,9 +152,8 @@ class TestServidor(unittest.TestCase):
         datos = json.loads(cuerpo)
         self.assertEqual(datos["sombra"]["excluidos"], ["weave-pruebas"])
 
-    def test_pelicula_y_rutas_prohibidas(self):
-        self.assertEqual(self.get("/peli/corto-claude")[1], "<p>peli</p>")
-        for ruta in ("/peli/..%2Fsecreto.txt", "/peli/../secreto.txt", "/peli/no-existe", "/nada"):
+    def test_rutas_prohibidas(self):
+        for ruta in ("/peli/corto-claude", "/nada"):
             with self.subTest(ruta=ruta):
                 with self.assertRaises(urllib.error.HTTPError) as e:
                     self.get(ruta)

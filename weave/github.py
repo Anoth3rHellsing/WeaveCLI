@@ -50,9 +50,11 @@ def pagina(repo):
 
 
 def git(*args, cwd=None, espera=ESPERA, check=True):
-    """git sin preguntas: si haría falta una contraseña, falla. Devuelve el proceso terminado."""
+    """git sin preguntas: si haría falta una contraseña, falla. Devuelve el proceso terminado.
+    Los mensajes salen en inglés aunque el sistema esté en otro idioma: `explicar` y quien mira
+    «rejected» o «couldn't find remote ref» leen el texto de git."""
     entorno = dict(os.environ, GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_OPTIONAL_LOCKS="0",
-                   GIT_ASKPASS="", SSH_ASKPASS="")
+                   GIT_ASKPASS="", SSH_ASKPASS="", LC_ALL="C", LANGUAGE="C")
     try:
         r = subprocess.run(["git", *args], cwd=str(cwd) if cwd else None, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=espera, env=entorno, stdin=subprocess.DEVNULL)

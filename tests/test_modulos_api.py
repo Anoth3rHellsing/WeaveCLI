@@ -162,7 +162,7 @@ class TestModulosAPI(unittest.TestCase):
         self.preparar()
         escribir_modulo(self.mods.ruta, "con-back", backend=BACKEND +
                         "\n\ndef _no():\n    pass\n")
-        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1")
+        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1", cabeceras={"X-Weave": "1"})
         self.assertEqual(st, 403)
         self.assertIn("aprobación", r["error"])
         _, info, _ = self.pedir("GET", "/api/modulos/con-back/backend")
@@ -170,6 +170,9 @@ class TestModulosAPI(unittest.TestCase):
         st, _, _ = self.pedir("POST", "/api/modulos/con-back/aprobar", {"hash": info["hash"]})
         self.assertEqual(st, 200)
         st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1")
+        self.assertEqual(st, 403)   # sin la cabecera del cliente, ni por GET: otra web no dispara el backend
+        self.assertIn("X-Weave", r["error"])
+        st, r, _ = self.pedir("GET", "/api/modulos/con-back/b/hola?x=1", cabeceras={"X-Weave": "1"})
         self.assertEqual((st, r), (200, {"ruta": "/hola", "v": 1}))
         # un backend que falla devuelve 500 con el error, sin tumbar nada
         (self.mods.ruta / "con-back" / "backend.py").write_text("def manejar(p):\n    return 1/0\n")
@@ -260,6 +263,13 @@ class TestModulosAPI(unittest.TestCase):
         st, html, _ = self.pedir("GET", f"/v/p{p['id']}/web/", base=self.curl)
         self.assertEqual(st, 200)
         self.assertIn(b"<head><script src=\"/_weave/puente.js\"></script>", html)
+        # el visor no sirve secretos ni .git, se escriba como se escriba: cualquier página que se
+        # esté viendo podría pedirlos y leerlos
+        (self.repo / "web" / ".env").write_text("CLAVE=secreta", encoding="utf-8")
+        (self.repo / "web" / "credentials.json").write_text("{}", encoding="utf-8")
+        for rel in ("web/.env", "web/credentials.json", ".git/config", ".GIT/config", ".git/HEAD"):
+            st, _, _ = self.pedir("GET", f"/v/p{p['id']}/{rel}", base=self.curl)
+            self.assertEqual(st, 404, rel)
         st, js, h = self.pedir("GET", f"/v/p{p['id']}/web/app.js", base=self.curl)
         self.assertEqual(h["Content-Type"], "text/javascript; charset=utf-8")
         self.assertNotIn(b"puente", js)

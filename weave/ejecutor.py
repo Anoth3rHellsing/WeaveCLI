@@ -22,12 +22,22 @@ import threading
 import time
 from pathlib import Path
 
+from weave import ajustes as _ajustes
+from weave import autorizacion as _autorizacion
+from weave import catalogo as _catalogo
 from weave import cortar as _cortar
 from weave import chat as _chat
+from weave import directo as _directo
+from weave import cola as _cola
 from weave import enrutado as _enrutado
+from weave import exito as _exito
+from weave import orquestador as _orquestador
 from weave import precios as _precios
+from weave import presupuesto as _presupuesto
+from weave import proveedores as _proveedores
 from weave import proyecto as _proyecto
 from weave import ramas as _ramas
+from weave import registro as _registro
 from weave import tareas as _tareas
 from weave import vida as _vida
 
@@ -47,21 +57,47 @@ AUTOR = "Weave <weave@localhost>"
 JUNTAR_TEXTO_S = 0.4
 
 
-def elegir_modelo(texto, sensible, enrutado=None, datos_precios=None, manual=None):
-    """Lo que Weave elige para la tarea (o la elección manual, validada)."""
+def modelo_manual(manual, sensible, datos_precios=None, con_herramientas=True, esfuerzo="medium", ruta_db=None):
+    """(proveedor, modelo, esfuerzo) de una elección hecha a mano, validada: el proveedor tiene
+    que ser de Hermes, el identificador no puede colarse como opción de la línea de comandos, un
+    proyecto sensible solo sale a Anthropic y, si el catálogo dice que el modelo no admite
+    herramientas, no sirve para una tarea que las necesita."""
+    if not isinstance(manual, dict) or not manual.get("modelo"):
+        raise ValueError("Falta el modelo.")
+    proveedor, modelo = _enrutado.resolver(datos_precios or _precios.leer(), str(manual["modelo"]).strip(),
+                                           str(manual.get("proveedor") or "").strip() or None)
+    _proveedores.exigir(proveedor, sensible)
+    esfuerzo = str(manual.get("esfuerzo") or esfuerzo).lower()
+    if esfuerzo not in _enrutado.ESFUERZOS:
+        raise ValueError(f"Esfuerzo no válido: {esfuerzo}. Valen: {', '.join(_enrutado.ESFUERZOS)}.")
+    if con_herramientas:
+        m = _catalogo.modelo(proveedor, modelo, ruta_db)
+        if m is not None and m.get("herramientas") is False:
+            raise ValueError(f"{modelo} no admite herramientas (según el catálogo): solo sirve para CHAT.")
+    return proveedor, modelo, esfuerzo
+
+
+def elegir_modelo(texto, sensible, enrutado=None, datos_precios=None, manual=None, ajustes=None, ruta_db=None):
+    """El modelo de una tarea, por este orden: el que el usuario eligió a mano; el fijo de ajustes,
+    si la selección automática está apagada; lo que diga la tabla de enrutado.md.
+    `ajustes=None` es la selección automática de siempre."""
     enrutado = enrutado or _enrutado.leer()
     datos_precios = datos_precios or _precios.leer()
     clase, motivo = _enrutado.clasificar(enrutado, texto)
     if manual:
-        modelo = manual["modelo"]
-        proveedor = _enrutado._proveedor(datos_precios, modelo)
-        if sensible and proveedor == "deepseek":
-            raise ValueError("Este proyecto es sensible: no puede ir a DeepSeek.")
+        proveedor, modelo, esfuerzo = modelo_manual(manual, sensible, datos_precios, ruta_db=ruta_db)
         return {"clase": clase, "motivo": motivo, "proveedor": proveedor, "modelo": modelo,
-                "esfuerzo": manual.get("esfuerzo") or "medium", "origen": "manual"}
+                "esfuerzo": esfuerzo, "origen": "manual"}
+    fijo = (ajustes or {}).get("modelo_code") if ajustes and not ajustes.get("seleccion_automatica", True) else None
+    if fijo and _proveedores.permitido(fijo["proveedor"], sensible):
+        return {"clase": clase, "motivo": motivo, "proveedor": fijo["proveedor"], "modelo": fijo["modelo"],
+                "esfuerzo": fijo["esfuerzo"], "origen": "ajustes"}
     proveedor, modelo, esfuerzo = _enrutado.elegir(enrutado, datos_precios, clase, 0, sensible)
-    return {"clase": clase, "motivo": motivo, "proveedor": proveedor, "modelo": modelo,
-            "esfuerzo": esfuerzo, "origen": "weave"}
+    e = {"clase": clase, "motivo": motivo, "proveedor": proveedor, "modelo": modelo,
+         "esfuerzo": esfuerzo, "origen": "weave"}
+    if fijo:   # el fijo no vale para un proyecto sensible: decide la tabla, y se dice
+        e["aviso"] = f"el modelo fijo de ajustes ({fijo['modelo']}) no vale para un proyecto sensible"
+    return e
 
 
 def nota_rama(rama, base, proyecto):
@@ -153,17 +189,31 @@ def mensaje_commit(tarea_id, titulo, resumen):
 
 
 def texto_eleccion(e):
-    if e["origen"] != "weave":
-        return f"Elegido a mano: {e['modelo']} · {e['esfuerzo']}"
+    cual = f"{e['modelo']} · {e['esfuerzo']}"
+    if e["origen"] == "manual":
+        return f"Elegido a mano: {cual}"
+    if e["origen"] == "ajustes":
+        return f"Modelo fijo de ajustes: {cual} (la selección automática está apagada)"
+    if e["origen"] == "orquestador":
+        return f"Orquestador: dirige {cual}; repartirá el encargo entre otros modelos"
     porque = ("ninguna palabra clave: clase por defecto" if e["motivo"] == "por defecto"
               else f"por «{e['motivo']}»")
-    return f"Weave elige {e['modelo']} · {e['esfuerzo']} (clase {e['clase']}; {porque})"
+    aviso = f"; {e['aviso']}" if e.get("aviso") else ""
+    return f"Weave elige {cual} (clase {e['clase']}; {porque}{aviso})"
+
+
+def nota_director_rama(rama, base, proyecto):
+    """La nota de rama del director: las mismas barreras, sin las reglas de quien programa."""
+    return (f"[Weave] Estás en la rama {rama} del proyecto {proyecto}, en una carpeta aparte; lo que se haga se "
+            f"fusionará en {base} cuando el usuario dé el visto bueno. No hagas commit, push ni merge, y no cambies "
+            "de rama.\n\n")
 
 
 def comando(tarea, archivo_prompt, hermes=HERMES, imagen=None):
     base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
     cmd = [*base, "chat", "--query-file", str(archivo_prompt), "--provider", tarea["proveedor"],
-           "-m", tarea["modelo"], "--reasoning", tarea["esfuerzo"], "--format", "stream-json"]
+           "-m", tarea["modelo"], "--reasoning", _enrutado.razonamiento(tarea["esfuerzo"]),
+           "--format", "stream-json"]
     if tarea["sesion_id"]:
         cmd += ["--resume", tarea["sesion_id"]]
     elif _chat.es_chat(tarea):  # al crear la sesión: el gateway la congela y la mantiene al retomar
@@ -217,6 +267,13 @@ def interpretar(linea):
     return ("sistema", linea[:2000], None)
 
 
+# Orígenes del modelo de una tarea en los que Weave puede escalar solo: lo eligió la tabla, o ya
+# viene de una escalada por tests. Si lo eligió el usuario (a mano, fijo de ajustes, /escalar),
+# se queda con ese modelo.
+ELECCIONES_DE_WEAVE = ("weave", "tests")
+
+INTERVALO_PRESUPUESTO = 5   # s entre dos miradas al gasto de una vuelta en marcha
+
 ESPERA_FIN = 90    # s que se espera a que una vuelta parada termine dentro de Hermes
 ESPERA_CORTE = 8   # s que se espera tras cortarla, antes de rechazar una orden nueva
 
@@ -235,6 +292,8 @@ class Ejecutor:
         self.procesos = {}
         self.hilos = {}
         self.parar_pedido = set()
+        self.orquestando = set()   # tareas con el orquestador en marcha: sus tests son de varios modelos
+        self.sin_presupuesto = set()   # tareas cuya vuelta se cortó por llegar al tope en dólares
         self.cerrojo = threading.Lock()
 
     def _con(self):
@@ -260,27 +319,73 @@ class Ejecutor:
             raise ValueError(AVISO_VIVA)
 
     # ----- API -----
-    def nueva(self, proyecto_id, texto, manual=None, esperar=False, tipo=None):
+    def ajustes(self):
+        return _ajustes.leer(self.ruta_db)
+
+    def nueva(self, proyecto_id, texto, manual=None, esperar=False, tipo=None, orquestar=None, presupuesto=None,
+              en_cola=False):
+        """`orquestar`: True/False lo fuerza; None, lo que digan los ajustes (y nunca si el modelo
+        se eligió a mano: quien elige un modelo quiere ese modelo). Un chat no se orquesta.
+        `presupuesto`: {usd?, vueltas?} de esta tarea; lo que no venga, de ajustes.
+        `en_cola`: no arranca ya; la suelta el despachador cuando le toque (weave/cola.py)."""
+        if en_cola and tipo == _chat.TIPO:
+            raise ValueError("Un chat no se pone en cola: se contesta en el momento.")
         con = self._con()
         try:
             p = _tareas.proyecto(con, proyecto_id)
             if p is None:
                 raise ValueError("No existe ese proyecto.")
-            _, sensible = _proyecto.describir(p["ruta"])
+            sensible = _autorizacion.marca(con, p["ruta"])   # con lo que el usuario autorizó a mano, si algo
+            aj = self.ajustes()
             if tipo == _chat.TIPO:
-                eleccion = _chat.eleccion(sensible, manual=manual)
+                eleccion = _chat.eleccion(sensible, manual=manual, fijo=aj["modelo_chat"])
+                orquestar = False
             else:
                 tipo = None
-                eleccion = elegir_modelo(texto, sensible, manual=manual)
-            tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible, tipo=tipo)
+                eleccion = elegir_modelo(texto, sensible, manual=manual, ajustes=aj, ruta_db=self.ruta_db)
+                orquestar = (aj["orquestador"]["activo"] and not manual) if orquestar is None else bool(orquestar)
+                if orquestar and not manual:   # dirige el director; con modelo a mano, dirige ese
+                    eleccion = dict(eleccion, **_orquestador.director(sensible, aj["orquestador"]["director"]))
+                if orquestar:
+                    eleccion["origen"] = "orquestador"
+            tid = _tareas.crear(con, proyecto_id, texto, eleccion, sensible, tipo=tipo,
+                                modo=_orquestador.MODO if orquestar else None)
+            topes = dict(aj["presupuesto"], **(presupuesto or {})) if tipo is None else (presupuesto or {})
+            if any(v is not None for v in topes.values()):
+                _presupuesto.fijar(con, tid, **{k: topes[k] for k in ("usd", "vueltas") if k in topes})
             _tareas.evento(con, tid, "usuario", texto)
             _tareas.evento(con, tid, "sistema", texto_eleccion(eleccion))
+            if en_cola:
+                _tareas.actualizar(con, tid, estado=_cola.ESTADO)
+                _tareas.evento(con, tid, "sistema", "En cola: saldrá cuando le toque. Para lanzarla ya, [Y].")
         finally:
             con.close()
-        self._lanzar(tid, texto, esperar)
+        if not en_cola:
+            self._lanzar(tid, texto, esperar, orquestar=orquestar)
         return tid
 
-    def continuar(self, tarea_id, texto, esperar=False, imagen=None):
+    def lanzar_de_cola(self, tarea_id, esperar=False):
+        """Saca una tarea de la cola y la pone a trabajar (el despachador, o el usuario con [L])."""
+        con = self._con()
+        try:
+            t = _tareas.tarea(con, tarea_id)
+            if t is None:
+                raise ValueError("No existe esa tarea.")
+            if t["estado"] != _cola.ESTADO:
+                raise ValueError("La tarea no está en cola.")
+            agotado = _presupuesto.estado(con, t)["texto"]
+            if agotado:
+                raise ValueError(agotado)
+            _tareas.actualizar(con, tarea_id, estado="preparando", error=None)
+            _tareas.evento(con, tarea_id, "sistema", "Sale de la cola.")
+        finally:
+            con.close()
+        self._lanzar(tarea_id, t["texto"], esperar, orquestar=t["modo"] == _orquestador.MODO)
+        return tarea_id
+
+    def continuar(self, tarea_id, texto, esperar=False, imagen=None, orquestar=False):
+        """Otra vuelta con el mensaje del usuario. `orquestar`: el mensaje va al director, que lo
+        reparte de nuevo (si no, lo recibe el modelo que hizo la última vuelta)."""
         con = self._con()
         try:
             t = _tareas.tarea(con, tarea_id)
@@ -290,6 +395,13 @@ class Ejecutor:
                 raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
             if t["estado"] in _tareas.CERRADAS:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
+            if t["estado"] == _cola.ESTADO:
+                raise ValueError("La tarea está en cola y aún no ha empezado: espera a que salga o lánzala ya con [Y].")
+            if orquestar and _chat.es_chat(t):
+                raise ValueError("Un chat de solo texto no se orquesta: no hay nada que repartir.")
+            agotado = _presupuesto.estado(con, t)["texto"]
+            if agotado:   # paró y preguntó: no sigue hasta que el usuario suba el tope
+                raise ValueError(agotado)
             self._exigir_sesiones_libres(t)
             _vida.quitar_parada(t["sesion_id"], self.ruta_db)  # se retoma: vuelve a poder usar herramientas
             _tareas.evento(con, tarea_id, "usuario", texto, {"imagen": str(imagen)} if imagen else None)
@@ -297,11 +409,12 @@ class Ejecutor:
             _tareas.actualizar(con, tarea_id, estado="trabajando", error=None)
         finally:
             con.close()
-        self._lanzar(tarea_id, texto, esperar, imagen)
+        self._lanzar(tarea_id, texto, esperar, imagen, orquestar=orquestar)
 
-    def escalar(self, tarea_id, destino=None, esfuerzo=None, texto=None, esperar=False):
-        """Cambia el modelo de la tarea (la sesión de Hermes sigue: el modelo nuevo
-        ve todo lo anterior). Si viene `texto`, lo manda ya con el modelo nuevo.
+    def escalar(self, tarea_id, destino=None, esfuerzo=None, texto=None, esperar=False, proveedor=None):
+        """Cambia el modelo de la tarea: el nuevo abre sesión con un relevo de lo hecho. Si viene
+        `texto`, lo manda ya con el modelo nuevo. `destino` es un alias, un modelo de precios.yaml
+        o, con `proveedor` (o escrito «proveedor:modelo»), cualquier modelo de un proveedor de Hermes.
         Devuelve (antes, después) como textos 'modelo · esfuerzo'."""
         con = self._con()
         try:
@@ -312,12 +425,22 @@ class Ejecutor:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
             if self.trabajando(tarea_id) or t["estado"] in _tareas.ABIERTAS:
                 raise ValueError("La tarea sigue trabajando: párala antes de escalar.")
-            if destino and not _enrutado.modelo_de_alias(destino):
-                raise ValueError(f"No conozco el modelo «{destino}». Prueba: opus, sonnet, haiku, fable, pro, flash.")
+            datos_precios = _precios.leer()
+            ref = None
+            if destino and proveedor:
+                ref = (str(proveedor).strip(), str(destino).strip())
+            elif destino:
+                ref = _enrutado.referencia(destino, datos_precios)
+                if ref is None:
+                    raise ValueError(f"No conozco el modelo «{destino}». Prueba: opus, sonnet, haiku, fable, pro, flash, "
+                                     "o proveedor:modelo (p. ej. openrouter:casa/modelo).")
+            if ref:   # validado igual que una elección a mano (proveedor de Hermes, id seguro, sensible, herramientas)
+                ref = modelo_manual({"proveedor": ref[0], "modelo": ref[1]}, _autorizacion.marca_de_tarea(con, t), datos_precios,
+                                    con_herramientas=not _chat.es_chat(t), ruta_db=self.ruta_db)[:2]
             self._exigir_sesiones_libres(t)
-            modelo, nuevo_esf = _enrutado.escalar(t["modelo"], t["esfuerzo"], bool(t["sensible"]),
-                                                  _enrutado.modelo_de_alias(destino) if destino else None, esfuerzo)
-            proveedor = _enrutado._proveedor(_precios.leer(), modelo)
+            modelo, nuevo_esf = _enrutado.escalar(t["modelo"], t["esfuerzo"], _autorizacion.marca_de_tarea(con, t),
+                                                  ref[1] if ref else None, esfuerzo, ref[0] if ref else None)
+            proveedor = ref[0] if ref else _enrutado._proveedor(datos_precios, modelo)
             antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {nuevo_esf}"
             # Hermes no deja retomar una sesión con otro -m/--reasoning (solo /model en el chat
             # interactivo). Se abre una sesión nueva con un relevo: además sale más barato que
@@ -386,19 +509,24 @@ class Ejecutor:
         return (p is not None and p.poll() is None) or (h is not None and h.is_alive())
 
     # ----- interno -----
-    def _lanzar(self, tarea_id, texto, esperar, imagen=None):
-        h = threading.Thread(target=self._vuelta, args=(tarea_id, texto, imagen), daemon=True, name=f"weave-t{tarea_id}")
+    def _lanzar(self, tarea_id, texto, esperar, imagen=None, orquestar=False):
+        h = threading.Thread(target=self._vuelta, args=(tarea_id, texto, imagen, orquestar), daemon=True,
+                             name=f"weave-t{tarea_id}")
         with self.cerrojo:
             self.hilos[tarea_id] = h
         h.start()
         if esperar:
             h.join()
 
-    def _vuelta(self, tarea_id, texto, imagen=None):
+    def _vuelta(self, tarea_id, texto, imagen=None, orquestar=False):
         con = None
         try:
             con = self._con()
-            self._vuelta_con(con, tarea_id, texto, imagen=imagen)
+            if orquestar:
+                self.orquestando.add(tarea_id)
+                self._orquestar(con, tarea_id, texto, imagen=imagen)
+            else:
+                self._vuelta_con(con, tarea_id, texto, imagen=imagen)
         except Exception as e:  # cualquier fallo, también al conectar, queda visible en la tarea
             self._marcar_error(con, tarea_id, f"{type(e).__name__}: {e}")
         finally:
@@ -406,6 +534,8 @@ class Ejecutor:
                 self.procesos.pop(tarea_id, None)
                 self.hilos.pop(tarea_id, None)
                 self.parar_pedido.discard(tarea_id)
+                self.orquestando.discard(tarea_id)
+                self.sin_presupuesto.discard(tarea_id)
             if con is not None:
                 con.close()
 
@@ -423,8 +553,140 @@ class Ejecutor:
                 time.sleep(0.5 * (i + 1))
                 con = None
 
-    def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None):
+    # ----- orquestador: un director reparte y otros modelos hacen los pasos -----
+    def _cambiar_modelo(self, con, tarea_id, m, sesion_nueva=False):
+        """Pone a trabajar a otro modelo en la tarea: sesión nueva con relevo, como al escalar.
+        Si ya es el mismo (proveedor, modelo y esfuerzo), sigue su sesión y no se paga el relevo,
+        salvo con `sesion_nueva`."""
         t = _tareas.tarea(con, tarea_id)
+        if not sesion_nueva and (t["proveedor"], t["modelo"], t["esfuerzo"]) == (m["proveedor"], m["modelo"], m["esfuerzo"]):
+            return False
+        _tareas.actualizar(con, tarea_id, proveedor=m["proveedor"], modelo=m["modelo"], esfuerzo=m["esfuerzo"],
+                           sesion_id=None, relevo=1, sesiones_previas=json.dumps(_tareas.sesiones(t)))
+        return True
+
+    def _orquestar(self, con, tarea_id, texto, imagen=None):
+        """El encargo va al director; su plan se ejecuta paso a paso, cada paso con el modelo de su
+        miembro del equipo, sin preguntar. Se detiene si un paso acaba en error o lo paran. Los
+        tests se corren una vez, al final."""
+        t = _tareas.tarea(con, tarea_id)
+        aj = self.ajustes()["orquestador"]
+        sensible = _autorizacion.marca_de_tarea(con, t)
+        miembros = _orquestador.equipo(sensible, aj["equipo"])
+        if t["vueltas"]:   # un mensaje posterior: vuelve a dirigir el director
+            d = _orquestador.director(sensible, aj["director"])
+            if self._cambiar_modelo(con, tarea_id, d):
+                _tareas.evento(con, tarea_id, "sistema", f"Orquestador: dirige {d['modelo']} · {d['esfuerzo']}.",
+                               {"orquestador": {"director": d}})
+        estado, resultado = self._vuelta_con(
+            con, tarea_id, _orquestador.nota_director(miembros, aj["max_pasos"]) + texto, imagen=imagen,
+            con_tests=False, nota=nota_director_rama)
+        if estado != "lista":
+            return
+        try:
+            pasos = _orquestador.leer_plan((resultado or {}).get("texto"), miembros, aj["max_pasos"])
+        except _orquestador.ErrorPlan as e:
+            _tareas.evento(con, tarea_id, "sistema", f"Orquestador: el director no dejó un plan que seguir ({e}). "
+                           "La tarea queda como una vuelta normal: lee su respuesta y dile cómo seguir.")
+            pasos = []
+        else:
+            _tareas.evento(con, tarea_id, "sistema", _orquestador.texto_plan(pasos), {"orquestador": {"plan": pasos}})
+        if not self._hacer_pasos(con, tarea_id, pasos):
+            return
+        if pasos:
+            _tareas.evento(con, tarea_id, "sistema", f"Orquestador: los {len(pasos)} paso(s) están hechos.")
+            if aj["revisor"] and not self._revisar(con, tarea_id, pasos, miembros, aj["director"], sensible):
+                return
+            self._tests_tras_vuelta(con, tarea_id, automatica=False)
+        elif _tareas.tarea(con, tarea_id)["ultimo_commit"]:   # el director cambió algo por su cuenta
+            self._tests_tras_vuelta(con, tarea_id, automatica=False)
+
+    def _hacer_pasos(self, con, tarea_id, pasos, arreglo=False):
+        """Lanza cada paso, en orden y sin preguntar, con el modelo de su miembro del equipo.
+        `arreglo`: son las correcciones que pidió el revisor. False si lo pararon o un paso no acabó bien."""
+        que = "corrección" if arreglo else "paso"
+        for paso in pasos:
+            with self.cerrojo:
+                if tarea_id in self.parar_pedido:
+                    return False
+            # el primero abre sesión siempre, aunque le toque al mismo modelo que dirigió o revisó: esa
+            # sesión empezó con «no cambies archivos» y sin las reglas de quien programa
+            self._cambiar_modelo(con, tarea_id, paso, sesion_nueva=paso["n"] == 1)
+            _tareas.evento(con, tarea_id, "sistema",
+                           f"Orquestador: {que} {paso['n']}/{len(pasos)} → {paso['modelo']} · {paso['esfuerzo']}: {paso['titulo']}",
+                           {"orquestador": {"arreglo" if arreglo else "paso": paso["n"], "de": len(pasos),
+                                            "modelo": paso["modelo"], "proveedor": paso["proveedor"]}})
+            pedido = _orquestador.texto_paso(paso, len(pasos), arreglo)
+            _tareas.evento(con, tarea_id, "usuario", pedido,
+                           {"automatico": True, "orquestador": f"arreglo-{paso['n']}" if arreglo else paso["n"]})
+            _tareas.actualizar(con, tarea_id, estado="trabajando")
+            estado, _ = self._vuelta_con(con, tarea_id, pedido, automatica=True, con_tests=False)
+            if estado != "lista":
+                _tareas.evento(con, tarea_id, "sistema",
+                               f"Orquestador: {'la' if arreglo else 'el'} {que} {paso['n']} no terminó bien; "
+                               f"quedan {len(pasos) - paso['n']} sin hacer. Escribe para seguir desde aquí.")
+                return False
+        return True
+
+    def _revisar(self, con, tarea_id, pasos, miembros, fijado, sensible):
+        """Tras el último paso, el modelo director mira si lo hecho cumple el encargo. Si falta algo
+        reparte las correcciones (pocas, una sola ronda) y se hacen como los pasos del plan.
+        False si la tarea se paró o falló por el camino: entonces no toca correr los tests."""
+        with self.cerrojo:
+            if tarea_id in self.parar_pedido:
+                return False
+        d = _orquestador.director(sensible, fijado)
+        self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)   # sesión propia: no hereda la de quien programó
+        _tareas.evento(con, tarea_id, "sistema", f"Orquestador: revisa {d['modelo']} · {d['esfuerzo']}.",
+                       {"orquestador": {"revisor": d}})
+        pedido = _orquestador.texto_revision(pasos, miembros)
+        # en el registro va una línea, no el pedido entero: quien haga después una corrección recibe la
+        # conversación en su relevo y no debe leer ahí «no cambies ningún archivo» como si fuera para él
+        _tareas.evento(con, tarea_id, "usuario", _orquestador.AVISO_REVISION, {"automatico": True, "orquestador": "revision"})
+        _tareas.actualizar(con, tarea_id, estado="trabajando")
+        estado, resultado = self._vuelta_con(con, tarea_id, pedido, automatica=True, con_tests=False,
+                                             nota=nota_director_rama)
+        if estado != "lista":
+            _tareas.evento(con, tarea_id, "sistema", "Orquestador: la revisión no terminó bien. Los pasos del plan sí "
+                           "están hechos y guardados en la rama: [T] corre los tests.")
+            return False
+        try:
+            cumple, motivo, arreglos = _orquestador.leer_revision((resultado or {}).get("texto"), miembros)
+        except _orquestador.ErrorPlan as e:
+            _tareas.evento(con, tarea_id, "sistema", f"Orquestador: el revisor no dejó un veredicto que seguir ({e}). "
+                           "Lee su respuesta.")
+            self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)
+            return True
+        _tareas.evento(con, tarea_id, "sistema", _orquestador.texto_veredicto(cumple, motivo, arreglos),
+                       {"orquestador": {"revision": {"cumple": cumple, "motivo": motivo, "arreglos": arreglos}}})
+        if not self._hacer_pasos(con, tarea_id, arreglos, arreglo=True):
+            return False
+        if arreglos:
+            _tareas.evento(con, tarea_id, "sistema", f"Orquestador: las {len(arreglos)} corrección(es) están hechas.")
+        else:   # lo siguiente que escriba el usuario no sigue en la sesión del revisor («no cambies ningún archivo»)
+            self._cambiar_modelo(con, tarea_id, d, sesion_nueva=True)
+        return True
+
+    def _vuelta_con(self, con, tarea_id, texto, automatica=False, imagen=None, con_tests=True, nota=nota_rama,
+                    escalada_de=None):
+        """Una vuelta de Hermes con `texto`. Devuelve (estado final, resultado de Hermes).
+        `nota`: la que se antepone al abrir sesión; `con_tests=False`: no corre los tests al acabar
+        (el orquestador los corre una vez, tras el último paso); `escalada_de`: la sesión del
+        intento que falló, si esta vuelta es una escalada por tests (se anota en el registro)."""
+        t = _tareas.tarea(con, tarea_id)
+        agotado = _presupuesto.estado(con, t)
+        if agotado["agotado"]:   # también las vueltas automáticas: el tope es de la tarea entera
+            _tareas.actualizar(con, tarea_id, estado="parada", error=agotado["texto"])
+            _tareas.evento(con, tarea_id, "error", agotado["texto"], {"presupuesto": agotado})
+            return "parada", None
+        if not _proveedores.permitido(t["proveedor"], _autorizacion.marca_de_tarea(con, t)):
+            # tarea de un proyecto sensible con un proveedor que el usuario autorizó y luego revocó
+            texto_rev = (f"Proyecto sensible: {_proveedores.nombre(t['proveedor'])} ya no está autorizado para este "
+                         "proyecto. Escala la tarea a un modelo de Claude (/escalar) o vuelve a autorizarlo en "
+                         "[p] proyectos.")
+            _tareas.actualizar(con, tarea_id, estado="parada", error=texto_rev)
+            _tareas.evento(con, tarea_id, "error", texto_rev, {"autorizacion": {"proveedor": t["proveedor"]}})
+            return "parada", None
         chat = t["tipo"] == _chat.TIPO; cwd = None
         if chat:  # sin rama ni carpeta de trabajo: la carpeta del chat, donde el plugin bloquea las herramientas
             cwd = str(_chat.preparar(self.ruta_db))
@@ -445,9 +707,9 @@ class Ejecutor:
             elif primera:
                 prompt = _chat.NOTA + texto
         elif relevo:
-            prompt = nota_rama(t["rama"], t["base"], t["proyecto"]) + texto_relevo(con, t, texto)
+            prompt = nota(t["rama"], t["base"], t["proyecto"]) + texto_relevo(con, t, texto)
         elif primera:
-            prompt = nota_rama(t["rama"], t["base"], t["proyecto"]) + texto
+            prompt = nota(t["rama"], t["base"], t["proyecto"]) + texto
         _tareas.actualizar(con, tarea_id, estado="trabajando", error=None, relevo=0,
                            vueltas=(t["vueltas"] or 0) + 1)
 
@@ -455,8 +717,17 @@ class Ejecutor:
             f.write(prompt)
             archivo = f.name
         entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+        directo = chat and _directo.toca(t, self.ajustes(), imagen)
+        if directo:   # chat de texto sin Hermes: mismo protocolo de salida, otro proceso
+            marca = _autorizacion.marca_de_tarea(con, t)
+            orden = _directo.comando(t, archivo, self.ruta_db, marca)
+            for p in sorted(_proveedores.autorizados(marca)):
+                orden += ["--autorizado", p]
+            cwd = str(Path(__file__).resolve().parent.parent)   # `python -m weave.directo`, desde la instalación
+        else:
+            orden = comando(t, archivo, self.hermes, imagen)
         try:
-            proc = subprocess.Popen(comando(t, archivo, self.hermes, imagen), cwd=cwd, stdout=subprocess.PIPE,
+            proc = subprocess.Popen(orden, cwd=cwd, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
                                     encoding="utf-8", errors="replace", bufsize=1, env=entorno)
             with self.cerrojo:
@@ -480,14 +751,24 @@ class Ejecutor:
         if parada or desconectada:  # el cliente ya no está, pero la vuelta puede seguir en el gateway
             self._cortar_en_hermes(con, tarea_id, "usuario" if parada else "desconexion")
         h, fallo_guardar = (None, None) if chat else self._guardar_rama(con, t, (resultado or {}).get("texto"))
-        if parada:
+        if escalada_de:
+            nueva = _tareas.tarea(con, tarea_id)["sesion_id"]
+            if nueva:
+                self._sin_perder(lambda: _registro.anotar_escalada(con, nueva, escalada_de))
+        with self.cerrojo:
+            sin_dinero = tarea_id in self.sin_presupuesto
+        if sin_dinero:
+            estado, error = "parada", _presupuesto.estado(con, _tareas.tarea(con, tarea_id))["texto"] or \
+                "Presupuesto agotado: la vuelta se cortó al llegar al tope en dólares."
+        elif parada:
             estado, error = "parada", "Parada por el usuario."
         elif desconectada:
             estado, error = "parada", ("Se perdió la conexión con Hermes a media vuelta y Weave la paró. Lo que "
                                        "llevaba hecho está en la carpeta de la tarea: escribe para que siga, o "
                                        "pulsa [G] para guardarlo y probarlo tal cual.")
         elif codigo != 0 or (resultado and resultado.get("exit_code")):
-            estado, error = "error", f"Hermes terminó con código {codigo or resultado.get('exit_code')}."
+            quien = "El motor directo" if directo else "Hermes"
+            estado, error = "error", f"{quien} terminó con código {codigo or resultado.get('exit_code')}."
         else:
             estado, error = "lista", None
         if fallo_guardar:  # el trabajo sigue en la carpeta: que no parezca que hay que repetir la vuelta
@@ -496,8 +777,11 @@ class Ejecutor:
         _tareas.actualizar(con, tarea_id, estado=estado, error=error, ultimo_commit=h or t["ultimo_commit"])
         if error:
             _tareas.evento(con, tarea_id, "error", error)
-        elif estado == "lista" and not chat:
-            self._tests_tras_vuelta(con, tarea_id, automatica)
+        elif estado == "lista" and not chat and con_tests:
+            # una vuelta automática con tests es el arreglo que pidió Weave: si no basta, se escala
+            self._tests_tras_vuelta(con, tarea_id, automatica, escalable=automatica)
+            estado = _tareas.tarea(con, tarea_id)["estado"]
+        return estado, resultado
 
     def _cortar_en_hermes(self, con, tarea_id, motivo):
         """La vuelta dejó de verse desde Weave (parada o desconexión) pero puede seguir dentro
@@ -505,7 +789,7 @@ class Ejecutor:
         espera un poco a que termine antes de guardar la carpeta."""
         try:
             sid = _tareas.tarea(con, tarea_id)["sesion_id"]
-            if not sid:
+            if not sid or _directo.es_sesion(sid):   # una sesión del motor directo no vive dentro de Hermes
                 return
             _vida.marcar_parada(sid, self.ruta_db, motivo)
             if self._viva(sid) is not True:
@@ -582,9 +866,11 @@ class Ejecutor:
             _tareas.evento(con, t["id"], "sistema", f"Comando de tests detectado en la rama y guardado en el proyecto: {detectado}")
         return detectado
 
-    def _tests_tras_vuelta(self, con, tarea_id, automatica):
+    def _tests_tras_vuelta(self, con, tarea_id, automatica, escalable=False):
         """Tests obligatorios: se corren solos al acabar cada vuelta. Si no hay o están en
-        rojo, se le pide al agente que lo arregle, una sola vez por mensaje del usuario."""
+        rojo, se le pide al agente que lo arregle, una sola vez por mensaje del usuario. Si tras
+        ese arreglo siguen en rojo y la vuelta es `escalable`, Weave sube el esfuerzo o cambia de
+        modelo (`_escalar_por_tests`)."""
         t = _tareas.tarea(con, tarea_id)
         comando = self.comando_tests(con, t)
         if comando:
@@ -592,7 +878,12 @@ class Ejecutor:
             _tareas.actualizar(con, tarea_id, tests_ok=int(ok), tests_salida=salida)
             _tareas.evento(con, tarea_id, "tests", ("Tests en verde" if ok else "Tests en rojo") + f" ({comando})",
                            {"ok": ok, "salida": salida, "automatico": True})
-            if ok or automatica:
+            self._anotar_tests(con, t, ok)
+            if ok:
+                return
+            if automatica:
+                if escalable:
+                    self._escalar_por_tests(con, tarea_id, comando, salida)
                 return
             pedido = ("(Weave) Los tests están en rojo. Arréglalos —el código o el test, lo que esté mal— y déjalos "
                       f"pasando. Comando: {comando}\n\nÚltimas líneas:\n{salida[-1500:]}")
@@ -610,6 +901,66 @@ class Ejecutor:
         _tareas.evento(con, tarea_id, "usuario", pedido, {"automatico": True})
         _tareas.actualizar(con, tarea_id, estado="trabajando")
         self._vuelta_con(con, tarea_id, pedido, automatica=True)
+
+    def _anotar_tests(self, con, t, ok):
+        """El resultado de los tests, en el intento del modelo (weave/exito.py) y en las llamadas
+        de su sesión que aún no tenían uno (`runs.tests_ok`). El orquestador no cuenta: sus tests
+        se corren una vez y son de varios modelos."""
+        if t["id"] in self.orquestando:
+            return
+        self._sin_perder(lambda: _exito.anotar(con, t, ok))
+        if t["sesion_id"]:
+            self._sin_perder(lambda: _registro.anotar_tests(con, t["sesion_id"], ok))
+
+    def _escalar_por_tests(self, con, tarea_id, comando, salida):
+        """Los tests siguen en rojo después del arreglo que pidió Weave: sube el esfuerzo o pasa
+        al modelo siguiente (regla de dos ejes), y ese intento nuevo recibe el mismo encargo, lo
+        hecho y el registro del fallo. Solo en tareas cuyo modelo eligió Weave, y como mucho
+        `escalada.max` veces por mensaje del usuario. Devuelve si escaló."""
+        t = _tareas.tarea(con, tarea_id)
+        aj = self.ajustes()["escalada"]
+        if not aj["activa"] or t["eleccion"] not in ELECCIONES_DE_WEAVE or tarea_id in self.orquestando:
+            return False
+        evs = _tareas.eventos(con, tarea_id)
+        del_usuario = max((e["id"] for e in evs if e["tipo"] == "usuario" and not (e["datos"] or {}).get("automatico")),
+                          default=0)
+        hechas = sum(1 for e in evs if e["id"] > del_usuario
+                     and ((e["datos"] or {}).get("escalada") or {}).get("automatica"))
+        if hechas >= aj["max"]:
+            _tareas.evento(con, tarea_id, "sistema", f"Escalada automática: ya van {hechas} con este mensaje (el tope "
+                           "de ajustes) y los tests siguen en rojo. Decide tú cómo seguir: escribe, o escala a mano.")
+            return False
+        inicio = max((e["id"] for e in evs if (e["datos"] or {}).get("escalada")), default=0)
+        eje, motivo = _enrutado.eje_de_escalada([e for e in evs if e["id"] > inicio], comando)
+        destino = _enrutado.escalada_por_tests(t["modelo"], t["esfuerzo"], eje, _autorizacion.marca_de_tarea(con, t))
+        if destino is None:
+            _tareas.evento(con, tarea_id, "sistema", f"Escalada automática: {t['modelo']} · {t['esfuerzo']} ya es lo "
+                           "más alto de la escalera y los tests siguen en rojo. Decide tú cómo seguir.")
+            return False
+        with self.cerrojo:
+            if tarea_id in self.parar_pedido:
+                return False
+        modelo, esfuerzo, eje = destino
+        proveedor = t["proveedor"] if modelo == t["modelo"] else _enrutado._proveedor(_precios.leer(), modelo)
+        _proveedores.exigir(proveedor, _autorizacion.marca_de_tarea(con, t))
+        fallido = _exito.actual(con, t)
+        antes, despues = f"{t['modelo']} · {t['esfuerzo']}", f"{modelo} · {esfuerzo}"
+        _tareas.actualizar(con, tarea_id, modelo=modelo, proveedor=proveedor, esfuerzo=esfuerzo, eleccion="tests",
+                           sesion_id=None, relevo=1, sesiones_previas=json.dumps(_tareas.sesiones(t)))
+        _exito.abrir(con, _tareas.tarea(con, tarea_id), escalada_de=fallido, eje=eje)
+        que = "sube el esfuerzo" if eje == _enrutado.EJE_ESFUERZO else "cambia de modelo"
+        _tareas.evento(con, tarea_id, "sistema",
+                       f"Escalada automática {hechas + 1}/{aj['max']}: los tests siguen en rojo y el modelo {motivo}. "
+                       f"Weave {que}: {antes} → {despues}. Recibe el encargo, lo hecho y el registro del fallo.",
+                       {"escalada": {"de": antes, "a": despues, "automatica": True, "eje": eje, "motivo": motivo}})
+        pedido = ("(Weave) Los tests de esta tarea siguen en rojo después de un intento de arreglarlos. Arriba tienes "
+                  "el encargo y lo que ya hay en la rama: sigue ese mismo plan, sin empezar de cero. Mira el código, "
+                  "corre los tests y déjalos pasando —el código o el test, lo que esté mal—. "
+                  f"Comando: {comando}\n\nRegistro del fallo (últimas líneas):\n{salida[-1500:]}")
+        _tareas.evento(con, tarea_id, "usuario", pedido, {"automatico": True})
+        _tareas.actualizar(con, tarea_id, estado="trabajando")
+        self._vuelta_con(con, tarea_id, pedido, automatica=True, escalada_de=t["sesion_id"])
+        return True
 
     @staticmethod
     def _sin_perder(escribir, intentos=40):
@@ -645,6 +996,25 @@ class Ejecutor:
 
         threading.Thread(target=vaciar, daemon=True, name=f"weave-t{tarea_id}-salida").start()
         buffer, desde, resultado, desconexion = [], time.monotonic(), None, False
+        mirado = time.monotonic()
+
+        def vigilar_presupuesto():
+            """Con tope en dólares: si la vuelta en marcha ya lo pasó, se para como con [parar]."""
+            nonlocal mirado
+            if time.monotonic() - mirado < INTERVALO_PRESUPUESTO:
+                return
+            mirado = time.monotonic()
+            with self.cerrojo:
+                if tarea_id in self.parar_pedido:
+                    return
+            t = self._sin_perder(lambda: _tareas.tarea(con, tarea_id))
+            if t is None or t["tope_usd"] is None:
+                return
+            est = self._sin_perder(lambda: _presupuesto.estado(con, t))
+            if est and est["agotado"] == "usd":
+                with self.cerrojo:
+                    self.sin_presupuesto.add(tarea_id)
+                self.parar(tarea_id)
 
         def anotar(tipo, texto, datos=None):
             self._sin_perder(lambda: _tareas.evento(con, tarea_id, tipo, texto, datos))
@@ -656,6 +1026,7 @@ class Ejecutor:
                 buffer = []
 
         while True:
+            vigilar_presupuesto()
             try:
                 linea = cola.get(timeout=JUNTAR_TEXTO_S)
             except queue.Empty:

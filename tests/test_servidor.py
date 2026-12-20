@@ -78,6 +78,11 @@ class TestAPI(unittest.TestCase):
         st, _ = self.pedir("GET", "/api/tareas", cabeceras={"Host": f"localhost:{self.puerto}"})
         self.assertEqual(st, 200)
 
+    def test_nadie_enmarca_el_cliente(self):
+        with urllib.request.urlopen(self.url + "/", timeout=30) as r:
+            self.assertEqual(r.headers["Content-Security-Policy"], "frame-ancestors 'self'")
+            self.assertEqual(r.headers["X-Frame-Options"], "SAMEORIGIN")
+
     def test_proyectos_y_errores_de_alta(self):
         p = self.proyecto()
         self.assertEqual((p["nombre"], p["rama_actual"], p["sensible"]), ("mi-app", "main", False))
@@ -253,7 +258,7 @@ class TestUnSoloCliente(unittest.TestCase):
         antes = servidor.Manejador.ruta_db
         servidor.Manejador.ruta_db = db
         try:
-            self.assertEqual(servidor.servir(primero.server_address[1], d), 3)
+            self.assertEqual(servidor.servir(primero.server_address[1]), 3)
             self.assertEqual(tareas.tarea(con, tid)["estado"], "trabajando")
         finally:
             servidor.Manejador.ruta_db = antes

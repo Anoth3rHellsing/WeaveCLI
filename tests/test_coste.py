@@ -32,11 +32,11 @@ class TestHoraPico(unittest.TestCase):
             with self.subTest(ts=ts):
                 self.assertEqual(coste.es_hora_pico(D, ts), esperado)
 
-    def test_hora_bogota(self):
-        # Domingo 22:00 en Bogotá (UTC-5) = lunes 03:00 UTC: pico.
+    def test_hora_local_con_desfase(self):
+        # Domingo 22:00 en UTC-5 = lunes 03:00 UTC: pico.
         from datetime import timedelta
-        bogota = timezone(timedelta(hours=-5))
-        self.assertTrue(coste.es_hora_pico(D, datetime(2026, 11, 29, 22, 0, tzinfo=bogota)))
+        local = timezone(timedelta(hours=-5))
+        self.assertTrue(coste.es_hora_pico(D, datetime(2026, 11, 29, 22, 0, tzinfo=local)))
 
 
 class TestCoste(unittest.TestCase):

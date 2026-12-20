@@ -23,6 +23,7 @@ from weave import ejecutor as _ejecutor
 from weave import enrutado as _enrutado
 from weave import modulos as _modulos
 from weave import precios as _precios
+from weave import proveedores as _proveedores
 
 MARCA = "[entrevista de Weave]"
 MAX_RONDAS = 5
@@ -70,7 +71,7 @@ def prompt(idea, historial, ronda):
 
 def extraer_json(texto):
     """El primer objeto JSON del texto (quita ``` y texto alrededor)."""
-    t = re.sub(r"```(?:json)?", "", texto or "").strip()
+    t = (texto or "").strip()   # las ``` de fuera quedan fuera de las llaves; las de dentro son de la especificación
     ini, fin = t.find("{"), t.rfind("}")
     if ini < 0 or fin <= ini:
         raise ErrorEntrevista("La respuesta no trae JSON.")
@@ -113,10 +114,13 @@ def normalizar(d):
 
 
 def modelo_para(sensible):
-    modelo, esfuerzo = BARATO_SENSIBLE if sensible else BARATO
+    modelo, esfuerzo = BARATO
     proveedor = _enrutado._proveedor(_precios.leer(), modelo)
-    if sensible and proveedor == "deepseek":
-        raise ErrorEntrevista("Proyecto sensible: la entrevista no puede ir a DeepSeek.")
+    if sensible and proveedor not in _proveedores.autorizados(sensible):   # sin autorización a mano, el de Claude
+        modelo, esfuerzo = BARATO_SENSIBLE
+        proveedor = _enrutado._proveedor(_precios.leer(), modelo)
+    if not _proveedores.permitido(proveedor, sensible):
+        raise ErrorEntrevista(f"Proyecto sensible: la entrevista solo puede ir a {_proveedores.nombres_sensibles()}.")
     return proveedor, modelo, esfuerzo
 
 
@@ -127,7 +131,8 @@ def consultar(texto, sensible, cwd, hermes=_ejecutor.HERMES, timeout=240):
         f.write(texto)
         archivo = f.name
     base = list(hermes) if isinstance(hermes, (list, tuple)) else [hermes]
-    cmd = [*base, "chat", "--query-file", archivo, "--provider", proveedor, "-m", modelo, "--reasoning", esfuerzo,
+    cmd = [*base, "chat", "--query-file", archivo, "--provider", proveedor, "-m", modelo,
+           "--reasoning", _enrutado.razonamiento(esfuerzo),
            "--format", "stream-json", "--ignore-rules", "-t", "todo", "--max-turns", "2"]
     entorno = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     try:

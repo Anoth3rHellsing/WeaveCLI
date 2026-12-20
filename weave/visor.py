@@ -16,6 +16,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from weave import ramas as _ramas
+
 PUENTE = r"""(()=>{if(window.weave)return;const P=window.parent;if(!P||P===window)return;
 let n=0;const pend=new Map();
 addEventListener('message',e=>{if(e.source!==P)return;const d=e.data;if(!d||d.weave!==1||!pend.has(d.id))return;
@@ -54,7 +56,7 @@ ETIQUETA = b'<script src="/_weave/puente.js"></script>'
 
 def inyectar(html):
     """El puente va lo primero, para ver también los errores del principio."""
-    m = re.search(rb"<head[^>]*>", html, re.I)
+    m = re.search(rb"<head(\s[^>]*)?>", html, re.I)
     if m:
         return html[:m.end()] + ETIQUETA + html[m.end():]
     m = re.search(rb"<html[^>]*>", html, re.I)
@@ -68,12 +70,15 @@ def ruta_segura(base, rel):
     base = Path(base).resolve()
     rel = (rel or "").replace("\\", "/").lstrip("/")
     p = (base / rel).resolve()
+    if p.is_dir():
+        p = (p / "index.html").resolve()
     if p != base and base not in p.parents:
         return None
-    if any(parte == ".git" for parte in p.relative_to(base).parts):
+    rel_real = p.relative_to(base)
+    # en macOS y Windows «.GIT» es la misma carpeta; y los secretos (.env, claves) no se sirven
+    # nunca: cualquier página del visor podría pedirlos y leerlos
+    if any(parte.lower() == ".git" for parte in rel_real.parts) or _ramas._SECRETO.search(rel_real.as_posix()):
         return None
-    if p.is_dir():
-        p = p / "index.html"
     return p if p.is_file() else None
 
 

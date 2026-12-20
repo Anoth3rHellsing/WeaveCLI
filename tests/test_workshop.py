@@ -151,6 +151,37 @@ class TestInstalar(Base):
         c = self.cat()["modulos"][0]
         self.assertEqual((c["instalado"], c["al_dia"]), (True, True))
 
+    def test_los_tests_de_un_modulo_del_workshop_no_se_ejecutan(self):
+        # Son código de otra persona: correr_tests.py los ejecutaba, sin aprobación de nadie, al
+        # acabar cualquier tarea del proyecto de módulos.
+        import subprocess
+        import sys
+        from weave import modulos
+        chivato = self.tmp / "se-ejecuto.txt"
+        malo = dict(MODULO)
+        malo["tests/test_gasto_semanal.py"] = f"open({str(chivato)!r}, 'w').write('x')\nimport unittest\n"
+        self.mods.preparar()
+        # un proyecto creado con la versión anterior del corredor, sin tocar: se pone al día solo
+        (self.mods.ruta / "correr_tests.py").write_text(modulos.CORRER_TESTS_ANTERIOR, encoding="utf-8")
+        git(self.mods.ruta, "add", "-A")
+        git(self.mods.ruta, "commit", "-q", "-m", "corredor viejo")
+        self.publica("modulo", "gasto-semanal", malo)
+        self.cat()
+        workshop.instalar("modulo", "gasto-semanal", self.cache, self.mods, self.hermes)
+        self.assertEqual((self.mods.ruta / modulos.INSTALADOS_WORKSHOP).read_text(encoding="utf-8").split(), ["gasto-semanal"])
+        self.assertEqual(git(self.mods.ruta, "status", "--porcelain"), "")      # la lista y el corredor van en el commit
+        r = subprocess.run([sys.executable, "correr_tests.py"], cwd=self.mods.ruta, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("es del Workshop; sus tests no se corren", r.stdout)
+        self.assertFalse(chivato.exists())
+        c = self.cat()["modulos"][0]
+        self.assertEqual((c["instalado"], c["al_dia"]), (True, True))
+        # un corredor que el usuario cambió no se pisa
+        (self.mods.ruta / "correr_tests.py").write_text("# el mío\n", encoding="utf-8")
+        self.assertFalse(self.mods.poner_al_dia())
+        with self.assertRaises(workshop.ErrorWorkshop):   # un id que pisaría la carpeta de tests del proyecto
+            workshop.instalar_modulo("tests", self.cache, self.mods)
+
     def test_actualizar_un_modulo_pisa_el_viejo_y_deja_de_estar_al_dia_si_lo_tocas(self):
         self.publica("modulo", "gasto-semanal", MODULO)
         self.cat()

@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -151,7 +152,7 @@ def base_corrupta(raiz):
     if not db.is_file():
         return False
     try:
-        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=5)
+        con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
         try:
             return con.execute("PRAGMA quick_check").fetchone()[0] != "ok"
         finally:
@@ -265,30 +266,34 @@ def preparar_rescate(raiz, estado=None, casa=None):
     motivos = []
     # 1. El último commit que funcionó: sale del propio git, sin red.
     bueno = estado.get("ultimo_bueno")
+    bueno_ok = isinstance(bueno, str) and bool(re.fullmatch(r"[0-9a-f]{7,40}", bueno))
     actual, limpio = commit_actual(raiz)
-    if bueno and not (bueno == actual and limpio):
+    if bueno_ok and not (bueno == actual and limpio):
         copia = base / bueno[:12]
         if not _vale(copia):
             r = git(raiz, "-c", "core.autocrlf=false", "archive", "--format=tar", bueno, espera=120)
             if r is not None and r.returncode == 0:
                 shutil.rmtree(copia, ignore_errors=True)
                 copia.mkdir(parents=True)
+                extraer = {"filter": "data"} if hasattr(tarfile, "data_filter") else {}
                 with tarfile.open(fileobj=io.BytesIO(r.stdout)) as tar:
                     for m in tar:   # solo archivos y carpetas normales, siempre dentro de la copia
                         if (m.isfile() or m.isdir()) and not m.name.startswith(("/", "..")) and ".." not in Path(m.name).parts:
-                            tar.extract(m, copia)
+                            tar.extract(m, copia, **extraer)
             else:
                 motivos.append("git no pudo sacar el último commit que funcionó")
         if _vale(copia) and enlazar_datos(copia, raiz):
             return copia, f"el último commit que funcionó ({bueno[:7]})"
         motivos.append("la copia del último commit que funcionó no sirve")
-    elif bueno:
+    elif bueno_ok:
         motivos.append("el código es el mismo que funcionaba: el fallo no está en el código")
+    elif bueno:
+        motivos.append("el commit apuntado en guardian.json no es válido")
     else:
         motivos.append("no hay apuntado ningún commit que funcionara")
     # 2. La última versión publicada en GitHub.
     url = repo_remoto(raiz)
-    r = git(base, "ls-remote", "--tags", "--refs", url, espera=40)
+    r = git(base, "ls-remote", "--tags", "--refs", "--", url, espera=40)
     tags = []
     for linea in (r.stdout.decode().splitlines() if r is not None and r.returncode == 0 else []):
         m = re.search(r"refs/tags/(v(\d+)\.(\d+)\.(\d+))$", linea)
@@ -311,17 +316,38 @@ def modulos_de(raiz):
     return os.environ.get("WEAVE_MODULOS") or str(Path(raiz).parent / "Weave-modulos")
 
 
+def puerto_ocupado(puerto, esperar=0):
+    """True si alguien escucha ya en el puerto. Con `esperar`, le da esos segundos para soltarlo
+    (al reiniciar, el cliente viejo sigue ahí un momento después de lanzar al nuevo)."""
+    fin = time.time() + esperar
+    while True:
+        try:
+            socket.create_connection(("127.0.0.1", puerto), timeout=1).close()
+        except OSError:
+            return False
+        if time.time() >= fin:
+            return True
+        time.sleep(0.2)
+
+
 def vigilar(raiz, puerto, esperar, casa=None):
     """Arranca el cliente como sea y espera a que termine. Devuelve el código de salida."""
     raiz = Path(raiz)
     caidas = []
+    primera = True
     congelar = False
     por_que, traza_fallo = None, None   # por qué se congelaron los módulos; se anota cuando arranca así
     while True:
         extra = {"WEAVE_MODULOS_CONGELADOS": "todos"} if congelar else {}
+        # Si otro Weave contesta ya en el puerto (al reiniciar, el cliente viejo sigue ahí un
+        # momento), un 200 es suyo y no dice nada del cliente que lanzamos: no se apunta el commit
+        # como bueno. Apuntaba como «último bueno» uno que ni había arrancado, y el rescate se
+        # quedaba sin de dónde tirar.
+        ajeno = puerto_ocupado(puerto, esperar if primera else 0)
+        primera = False
         c = Cliente(raiz, puerto, esperar, extra)
         if c.sano():
-            bueno, limpio = commit_actual(raiz)
+            bueno, limpio = (None, False) if ajeno else commit_actual(raiz)
             if congelar:
                 guardar_estado(raiz, modo="modulos_congelados", desde=time.time(), motivo=por_que, traza=traza_fallo)
             else:

@@ -1,0 +1,29 @@
+# Los brazos del banco de pruebas (ver bench/README.md).
+# Cada bloque es una configuración: modelo, esfuerzo y, si acaso, un archivo de reglas que se
+# antepone al encargo. `referencia` es el brazo contra el que se comparan los demás.
+#
+# De fábrica, la prueba de ponytail de la fase 5: sin reglas, con reglas en Claude y con reglas
+# en DeepSeek. El archivo reglas/ponytail.md no viene en el repositorio: lo pones tú.
+
+referencia: control
+
+control:
+  modelo: sonnet
+  esfuerzo: medium
+
+ponytail-claude:
+  modelo: sonnet
+  esfuerzo: medium
+  reglas: reglas/ponytail.md
+
+ponytail-deepseek:
+  modelo: deepseek-v4-pro
+  esfuerzo: medium
+  reglas: reglas/ponytail.md
+
+# Tal cual, «ponytail-deepseek» se compara con un control que usa otro modelo: la diferencia
+# mezcla el efecto de las reglas con el del modelo. Para separarlos, quita los «#» de abajo y
+# añade `contra: control-deepseek` al brazo de arriba.
+#control-deepseek:
+#  modelo: deepseek-v4-pro
+#  esfuerzo: medium

@@ -84,7 +84,7 @@ select option{background:#120c1e}
 
 /* barra superior */
 .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;white-space:nowrap;color:var(--dim);min-height:34px}
-.top .ttl{color:var(--ink);overflow:hidden;text-overflow:ellipsis;max-width:38ch}
+.top .ttl{color:var(--ink);overflow:hidden;text-overflow:ellipsis;max-width:38ch;flex:1000 1 8ch}   /* el título cede sitio antes de que la barra parta en dos */
 .seg{display:inline-flex}
 .seg button{color:var(--dim);padding:6px 1ch}
 .seg button.on{color:var(--mode);background:color-mix(in srgb,var(--mode) 16%,transparent)}
@@ -194,6 +194,21 @@ select option{background:#120c1e}
 .hero{display:grid;place-items:center;align-content:center;gap:14px;text-align:center}
 #logo{margin:0;font-size:clamp(14px,3.4vw,30px);line-height:1.04;white-space:pre;font-weight:600}
 .sub{color:#9a8bc0}
+/* logo de «clean»: «weave» de un trazo (la urdimbre) y un hilo del color del modelo que lo teje (la trama) */
+#logov{display:none;width:clamp(210px,24vw,340px);height:auto;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#logov .lv-letras{stroke:var(--ink);stroke-width:8}
+#logov .lv-hueco{stroke:var(--bg);stroke-width:13.5}
+#logov .lv-hilo{stroke:var(--acc);stroke-width:5.5}
+#logov .lv-luz{stroke:#fff;stroke-width:5.5;stroke-dasharray:.05 1;stroke-dashoffset:.06;opacity:0}
+/* al entrar: las letras se escriben una tras otra y luego el hilo las cruza de lado a lado */
+#logov.teje .lv-letras path{stroke-dasharray:1;animation:lv-traza .7s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i)*80ms)}
+#logov.teje .lv-hilo{stroke-dasharray:1;animation:lv-traza 1.15s cubic-bezier(.65,0,.35,1) .55s backwards}
+/* de tarde en tarde, una lanzadera de luz recorre el hilo */
+#logov.pasa .lv-luz{animation:lv-pasa 2.2s cubic-bezier(.45,0,.55,1)}
+@keyframes lv-traza{from{stroke-dashoffset:1}}
+@keyframes lv-pasa{0%{stroke-dashoffset:.06;opacity:0}12%{opacity:.75}88%{opacity:.75}100%{stroke-dashoffset:-1;opacity:0}}
+@media(prefers-reduced-motion:reduce){#logov.teje *,#logov.pasa *{animation:none!important}}
+html[data-ahorro] #logov *{animation:none!important}
 .pend{height:auto;min-height:calc(var(--lh)*7);max-height:46vh}
 .pend .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;overflow-y:auto;max-height:calc(46vh - var(--lh)*2)}
 .pend button{display:grid;grid-template-columns:4ch 30ch minmax(0,1fr);gap:1ch;width:100%;white-space:normal;line-height:var(--lh)}
@@ -238,10 +253,10 @@ select option{background:#120c1e}
 .foot{height:calc(var(--lh)*3 + 8px)}
 .foot .a{color:var(--mode)}
 .foot .in{display:flex;align-items:center;gap:1ch;top:calc(var(--lh) - 4px);bottom:calc(var(--lh) - 4px)}
-#q{flex:1;font-size:16px;color:#fff;background:transparent;border:0;outline:none;caret-color:var(--mode);min-height:32px;padding:0}
+#q{flex:1 1 26ch;min-width:22ch;font-size:16px;color:#fff;background:transparent;border:0;outline:none;caret-color:var(--mode);min-height:32px;padding:0}
 #q::placeholder{color:#5a5070}
-.hints{display:flex;overflow-x:auto;scrollbar-width:none}
-.hints button{color:var(--dim);padding:4px 1ch;min-height:30px}
+.hints{display:flex;flex:0 1 auto;overflow-x:auto;scrollbar-width:none}
+.hints button{flex:none;color:var(--dim);padding:4px 1ch;min-height:30px}
 
 /* modal */
 #modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(3,2,6,.7)}
@@ -255,6 +270,7 @@ select option{background:#120c1e}
 #toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);z-index:70;background:rgba(10,7,18,.96);color:#fff;padding:8px 2ch;border-left:2px solid var(--acc);max-width:calc(100vw - 24px);white-space:pre-wrap;display:none}
 #toast.on{display:block}
 
+@media(max-width:1340px){.top #clk{display:none}}   /* el reloj es lo primero que cede: la barra no parte en dos */
 @media(max-width:1100px){#codev{grid-template-columns:minmax(0,1fr) 30ch}}
 @media(max-width:900px){
  .app,.app.nosb{grid-template-columns:minmax(0,1fr);gap:0}
@@ -274,7 +290,82 @@ select option{background:#120c1e}
  .msg{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){.blk,.blink,.dec.rojo,.v.show{animation:none}}
+/* modo ahorro (equipos modestos): sin la capa que obliga a recomponer toda la ventana, sin brillos y sin animaciones sin fin */
+html[data-ahorro] .scan{display:none}
+html[data-ahorro] #logo{text-shadow:none!important}
+html[data-ahorro] *,html[data-ahorro] *::before,html[data-ahorro] *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+
+/* ajustes: opciones en tarjeta, filas y listas de modelos */
+.ops2{display:grid;grid-template-columns:repeat(auto-fit,minmax(30ch,1fr));gap:8px 1ch;margin:6px 0}
+.ops2 button{display:grid;gap:2px;white-space:normal;line-height:var(--lh);padding:8px 1.5ch;margin:0;border:1px solid color-mix(in srgb,var(--acc) 22%,transparent)}
+.ops2 button.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.ops2 b{font-weight:600}.ops2 span{color:var(--dim)}
+.ajs .fila3{display:grid;grid-template-columns:16ch minmax(0,1fr) 12ch;gap:6px 1ch;align-items:center;margin:8px 0}
+.ajs .fila3>span{color:var(--dim)}.ajs select,.ajs input[type=text],.ajs input[type=search],.ajs input[type=number]{max-width:100%}
+.ajs .lin input[type=number]{width:10ch}
+.alerta{border:1px solid #ffcf6a;border-left-width:4px;color:#ffcf6a;padding:6px 1.5ch;margin:6px 0;white-space:pre-wrap;font-weight:bold}
+html[data-ui=clean] .alerta{border-color:#d9bd7a;color:#d9bd7a}
+.prog{white-space:pre-wrap}.tpaso{margin:8px 0;padding-left:1.5ch;border-left:1px solid var(--dim)}.tpaso.act{border-left:2px solid var(--acc)}.tpaso button{margin-top:4px}
+.tabl{display:grid;grid-template-columns:repeat(auto-fit,minmax(22ch,1fr));gap:12px;align-items:start}.tcol h2{margin-top:0}.tarj{border:1px solid var(--dim);padding:4px 8px;margin:6px 0;overflow-wrap:anywhere}.ajs .lin{display:flex;flex-wrap:wrap;align-items:center;gap:4px 1ch;margin:4px 0}.ajs .lin button{margin:0;padding:2px 1ch;min-height:26px}
+.ajs .lm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 1ch;align-items:center;padding:1px 0;border-bottom:1px dashed color-mix(in srgb,var(--dim) 22%,transparent)}
+.ajs .lm button{margin:0;padding:0 1ch;min-height:24px}.ajs .lm .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ajs .lista{max-height:34vh;overflow-y:auto;scrollbar-width:thin;margin:6px 0}
+.ajs .pt{display:inline-block;width:1ch;height:1ch;border-radius:50%;margin-right:1ch;vertical-align:baseline}
+.ajs .provs{display:grid;grid-template-columns:repeat(auto-fill,minmax(40ch,1fr));gap:0 2ch}
+.ajs .provs div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mdl{flex:none;max-width:34ch;overflow:hidden;text-overflow:ellipsis;padding:4px 1ch;min-height:30px;border:1px solid color-mix(in srgb,var(--mode) 30%,transparent);color:var(--dim)}
+#mdl b{font-weight:600}
+.seg button.aj{margin-left:1ch}
+
+/* ---------- interfaz «clean»: sin olas, marcos ni brillos; colores suaves para la noche ---------- */
+html[data-ui=clean]{--bg:#17181c;--ink:#d3cfc6;--dim:#86847e;--pn:#1d1e23;--ln:#2c2e35}
+html[data-ui=clean] #bg,html[data-ui=clean] .scan,html[data-ui=clean] .vig,html[data-ui=clean] #ccv,html[data-ui=clean] #kcv,html[data-ui=clean] #wbcv,html[data-ui=clean] .frm,html[data-ui=clean] .si .mw,html[data-ui=clean] #sea,html[data-ui=clean] .ola,html[data-ui=clean] .wsalta{display:none!important}
+html[data-ui=clean] .pnl{border:1px solid var(--ln);border-radius:10px}
+html[data-ui=clean] .pnl[data-t]:not([data-t=""])::before{content:attr(data-t);position:absolute;top:1px;left:2ch;max-width:calc(100% - 4ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;letter-spacing:.07em;text-transform:lowercase;color:var(--dim)}
+html[data-ui=clean] button{border-radius:6px}
+html[data-ui=clean] button:hover,html[data-ui=clean] button:focus-visible{background:color-mix(in srgb,var(--acc) 13%,transparent);color:var(--ink)}
+html[data-ui=clean] input,html[data-ui=clean] select,html[data-ui=clean] textarea{color:var(--ink);background:#22242a;border:1px solid var(--ln);border-radius:6px}
+html[data-ui=clean] input:focus,html[data-ui=clean] select:focus,html[data-ui=clean] textarea:focus{background:#25272e;border-color:color-mix(in srgb,var(--acc) 60%,var(--ln))}
+html[data-ui=clean] #q{background:transparent;border:0;color:var(--ink)}html[data-ui=clean] #q::placeholder{color:#6d6b66}
+html[data-ui=clean] select option{background:#1d1e23}
+html[data-ui=clean] .sbh b{background:none;color:var(--ink)}
+html[data-ui=clean] .si.on{background:color-mix(in srgb,var(--acc) 11%,transparent);color:var(--ink)}
+html[data-ui=clean] .sw .si:hover,html[data-ui=clean] .sw .si.on{transform:none}
+html[data-ui=clean] .sbq input:focus{box-shadow:none}
+html[data-ui=clean] #sbar.on{color:var(--ink);background:color-mix(in srgb,var(--acc) 16%,transparent)}
+html[data-ui=clean] .sa{background:var(--pn)}html[data-ui=clean] .sa:hover{color:var(--ink)}
+html[data-ui=clean] .grp{color:#6d6b66}
+html[data-ui=clean] .st{color:#a9b89c}html[data-ui=clean] .cm{color:#6f6e69}html[data-ui=clean] .ln{color:#55545a}
+html[data-ui=clean] .sy{color:#9a988f}html[data-ui=clean] .tu{color:var(--ink)}
+html[data-ui=clean] .us,html[data-ui=clean] .er,html[data-ui=clean] .del,html[data-ui=clean] .neg,html[data-ui=clean] .fuga{color:#e0897e}
+html[data-ui=clean] .okc,html[data-ui=clean] .add,html[data-ui=clean] .pos{color:#8ec79a}
+html[data-ui=clean] .aviso{color:#d9bd7a}
+html[data-ui=clean] .tabs{border-bottom:1px solid var(--ln)}
+html[data-ui=clean] .tabs button.on{color:var(--ink)}
+html[data-ui=clean] .seg button.on{background:color-mix(in srgb,var(--mode) 13%,transparent)}
+html[data-ui=clean] #logo{display:none}   /* en «clean» no hay ASCII: el logo es el SVG */
+html[data-ui=clean] #logov{display:block}
+html[data-ui=clean] .sub{color:var(--dim)}
+html[data-ui=clean] #weavev{background:transparent}
+html[data-ui=clean] .wmenu,html[data-ui=clean] .wmenu.on{bottom:auto;top:50%;transform:translate(-50%,-50%);opacity:1;pointer-events:auto;background:var(--pn);transition:none}
+html[data-ui=clean] .wmenu .in{max-height:calc(76vh - var(--lh)*2)}
+html[data-ui=clean] .wops b{color:var(--ink)}html[data-ui=clean] .wops button:hover,html[data-ui=clean] .wops button:focus-visible{border-left-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}
+html[data-ui=clean] .wmodo button.on{color:var(--ink);background:color-mix(in srgb,var(--acc) 18%,transparent)}
+html[data-ui=clean] .escena{border:1px solid var(--ln);background:#131417}html[data-ui=clean] .cons{border-top:1px solid var(--ln)}
+html[data-ui=clean] .dec{background:#202228;border-radius:10px}html[data-ui=clean] .dec.rojo{background:#261c1d;animation:none}
+html[data-ui=clean] .dec.verde pre{color:#8ec79a}html[data-ui=clean] .dec.rojo pre{color:#e0897e}
+html[data-ui=clean] .msg pre,html[data-ui=clean] .agm pre,html[data-ui=clean] #mbox pre.codigo{background:#22242a;border-left:0;border-radius:6px}
+html[data-ui=clean] .msg code,html[data-ui=clean] .agm code{background:#26282f;border-radius:3px}
+html[data-ui=clean] #ot th{border-bottom:1px solid var(--ln)}html[data-ui=clean] #ot .pr,html[data-ui=clean] #mbox .preg,html[data-ui=clean] #mbox .bug{border-left-color:var(--ln)}
+html[data-ui=clean] .tnd .art{border-color:var(--ln);border-left-color:var(--acc);background:#202228}html[data-ui=clean] .tnd .art b{color:var(--ink)}
+html[data-ui=clean] #modal{background:rgba(12,12,14,.62)}
+html[data-ui=clean] #toast{background:#26282f;color:var(--ink);border-radius:8px}
+html[data-ui=clean] .v.show{animation:none}
+html[data-ui=clean] .blk{opacity:.8}
+@media(max-width:900px){html[data-ui=clean] .sb{background:var(--pn)}}
 </style>
+<style id="mcs"></style>
+<script id="pre">try{if(localStorage.getItem('weave-ui')==='clean')document.documentElement.dataset.ui='clean';if(localStorage.getItem('weave-ahorro')==='1')document.documentElement.dataset.ahorro='1'}catch(e){}</script>
 </head>
 <body>
 <canvas id="bg" aria-hidden="true"></canvas>
@@ -297,7 +388,7 @@ select option{background:#120c1e}
 <button id="sbt" aria-label="Mostrar u ocultar la lista de tareas">[=]</button>
 <span class="ttl" id="ttl">nueva tarea</span>
 <label class="sr" for="proy">Proyecto</label><select id="proy" title="Proyecto de la tarea nueva"></select>
-<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button><button data-s="cine">CINE</button></span>
+<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button><button data-s="cine">CINE</button><button class="aj" id="segaj" data-h="," title="Ajustes: modelos, orquestador, proveedores, catálogo e interfaz">AJUSTES</button></span>
 <span class="sp"></span>
 <button class="sos" id="sos" hidden></button><button class="upd" id="upd" hidden></button><span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
 <span class="tk">tokens <b id="tk">0</b></span>
@@ -312,6 +403,13 @@ select option{background:#120c1e}
 <section class="v" id="home">
 <div class="hero">
 <pre id="logo" aria-label="Weave"></pre>
+<svg id="logov" class="teje" viewBox="0 0 470 150" role="img" aria-label="Weave" focusable="false">
+<defs><clipPath id="lv-enc"><rect x="21" y="59" width="20" height="32"/><rect x="65" y="59" width="20" height="32"/><rect x="120" y="59" width="20" height="32"/><rect x="212" y="59" width="20" height="32"/><rect x="319" y="59" width="20" height="32"/><rect x="370" y="59" width="20" height="32"/></clipPath><path id="lv-h" d="M2 84 C6.8 81.5 22.5 69.5 31 69 C39.5 68.5 45.7 81 53 81 C60.3 81 67.7 69 75 69 C82.3 69 87.8 81 97 81 C106.2 81 118.7 69.9 130 69 C141.3 68.1 153.3 73.5 165 75.5 C176.7 77.5 190.5 82.1 200 81 C209.5 79.9 212.5 69.9 222 69 C231.5 68.1 245.3 73.5 257 75.5 C268.7 77.5 280 82.1 292 81 C304 79.9 318.5 69 329 69 C339.5 69 346.5 81 355 81 C363.5 81 370 69.9 380 69 C390 68.1 403.3 74.5 415 75.5 C426.7 76.5 444.2 75.1 450 75" pathLength="1"/></defs>
+<use href="#lv-h" class="lv-hilo"/><use href="#lv-h" class="lv-luz"/>
+<g class="lv-hueco"><path d="M20 40 L42 110 L64 40 L86 110 L108 40"/><path d="M200 75 A35 35 0 1 0 190.9 98.6"/><path d="M292 40 L292 110 M292 75 A35 35 0 1 0 222 75 A35 35 0 1 0 292 75"/><path d="M316 40 L342 110 L368 40"/><path d="M450 75 A35 35 0 1 0 440.9 98.6"/></g>
+<g class="lv-letras"><path d="M20 40 L42 110 L64 40 L86 110 L108 40" pathLength="1" style="--i:0"/><path d="M200 75 A35 35 0 1 0 190.9 98.6" pathLength="1" style="--i:1"/><path d="M292 40 L292 110 M292 75 A35 35 0 1 0 222 75 A35 35 0 1 0 292 75" pathLength="1" style="--i:2"/><path d="M316 40 L342 110 L368 40" pathLength="1" style="--i:3"/><path d="M450 75 A35 35 0 1 0 440.9 98.6" pathLength="1" style="--i:4"/></g>
+<g clip-path="url(#lv-enc)"><use href="#lv-h" class="lv-hilo"/><use href="#lv-h" class="lv-luz"/></g>
+</svg>
 <div class="sub" id="hsub">chat de solo texto :: modelo de bajo coste</div>
 </div>
 <section class="pnl pend" id="pendp" data-t="PENDIENTE :: debrief">
@@ -347,7 +445,7 @@ select option{background:#120c1e}
 </div>
 <section class="pnl right" data-t="ESTADO">
 <pre class="frm"></pre>
-<div class="in"><div class="dim">oleaje</div><pre id="sea"></pre><div id="mt"></div><div class="acts" id="acts"></div></div>
+<div class="in"><div class="dim ola">oleaje</div><pre id="sea"></pre><div id="mt"></div><div class="acts" id="acts"></div></div>
 </section>
 </section>
 
@@ -385,6 +483,7 @@ select option{background:#120c1e}
 <div class="in">
 <span class="a">&gt;</span>
 <input id="q" autocomplete="off" spellcheck="false" aria-label="Prompt: describe una tarea o escribe al agente">
+<button id="mdl" title="Modelo de lo que escribas: automático, uno fijo o el que elijas ahora (/modelo)" aria-label="Elegir el modelo">auto</button>
 <div class="hints">
 <button data-h="b">[b] tareas</button><button data-h="m">[m] sección</button><button data-h="n">[n] nueva</button><button data-h="p">[p] proyectos</button><button data-h="g">[g] gasto</button><button data-h="w">[w] visor</button><button data-h="o">[o] módulos</button><button data-h="k">[k] workshop</button><button data-h="!">[!] bugs</button>
 </div>
@@ -403,31 +502,123 @@ const $=id=>document.getElementById(id);
 const $$=(s,el=document)=>[...el.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RM0=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let RM=RM0;   /* movimiento reducido: lo pide el sistema o el modo ahorro (aplicarRendimiento) */
 const usd=n=>n==null?'—':'$'+(Math.abs(n)<1?n.toFixed(4):n.toFixed(2));
 const num=n=>n==null?'—':Number(n).toLocaleString('es');
 
 /* ---------- colores y estados ---------- */
-const C={idle:[188,160,255],claude:[255,138,46],deepseek:[64,112,255],decision:[255,52,52],ok:[64,226,118]};
+const C={idle:[188,160,255],decision:[255,52,52],ok:[64,226,118]};   // el color de «trabajando» es el del modelo: colorDe()
 const MODEC={code:[188,160,255],chat:[236,132,214]};
 const DEEPP=[46,16,92];
-const EN={idle:{s:.28,a:.7,c:0},claude:{s:1.05,a:1,c:.16},deepseek:{s:1.05,a:1,c:.16},decision:{s:2.7,a:1.4,c:.75},ok:{s:.7,a:.92,c:.05}};
-const SEA={idle:'calma',claude:'normal',deepseek:'normal',decision:'tormenta',ok:'suave'};
-const LBL={idle:'EN ESPERA',claude:'CLAUDE PROGRAMANDO',deepseek:'DEEPSEEK PROGRAMANDO',decision:'REQUIERE DECISION',ok:'LISTA PARA REVISAR'};
-const LBL_CHAT={claude:'CLAUDE RESPONDE',deepseek:'DEEPSEEK RESPONDE',ok:'LISTO'};  // un chat no programa ni se revisa
+const EN={idle:{s:.28,a:.7,c:0},modelo:{s:1.05,a:1,c:.16},decision:{s:2.7,a:1.4,c:.75},ok:{s:.7,a:.92,c:.05}};
+const SEA={idle:'calma',modelo:'normal',decision:'tormenta',ok:'suave'};
+const LBL={idle:'EN ESPERA',modelo:'PROGRAMANDO',decision:'REQUIERE DECISION',ok:'LISTA PARA REVISAR'};   // «modelo»: delante va quién (CLAUDE, DEEPSEEK, GEMINI…)
+const LBL_CHAT={modelo:'RESPONDE',ok:'LISTO'};  // un chat no programa ni se revisa
+/*colores:ini*/
+/* Cada modelo tiene su color. Sale del color de su proveedor (Instructions/proveedores.yaml, llega con
+   /api/modelos) movido unos grados de tono según el modelo: los de una misma casa se parecen sin ser
+   iguales. En las pasarelas (OpenRouter…) el modelo se llama «casa/modelo» y manda el color de la casa.
+   Un proveedor sin color recibe uno fijo, calculado de su nombre. */
+const PROV={};   // id → {nombre, color:[r,g,b]|null, sensible_ok}
+const CASAS={anthropic:'anthropic',deepseek:'deepseek',google:'gemini',openai:'openai-api','x-ai':'xai','z-ai':'zai',moonshotai:'kimi-coding',minimax:'minimax',qwen:'alibaba',nvidia:'nvidia',nousresearch:'nous'};
+const MARCAS={anthropic:'claude','openai-api':'openai','openai-codex':'codex','google-ai-ultra':'gemini','kimi-coding':'kimi','kimi-coding-cn':'kimi',alibaba:'qwen','alibaba-cn':'qwen',zai:'glm',xai:'grok','xai-oauth':'grok'};
+const _colores=new Map();
+function hexRgb(h){const m=/^#?([0-9a-f]{6})$/i.exec(String(h||''));if(!m)return null;const n=parseInt(m[1],16);return[n>>16,(n>>8)&255,n&255]}
+function hashTexto(s){s=String(s);let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rgbHsl(c){const r=c[0]/255,g=c[1]/255,b=c[2]/255,mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,d=mx-mn;if(!d)return[0,0,l];const h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;return[(h*60+360)%360,d/(1-Math.abs(2*l-1)),l]}
+function hslRgb(h,s,l){const a=s*Math.min(l,1-l),f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))))};return[f(0),f(8),f(4)]}
+function ponerProveedores(lista){_colores.clear();for(const p of lista||[])PROV[p.id]={nombre:p.nombre,color:hexRgb(p.color),sensible_ok:!!p.sensible_ok}}
+/* en un proyecto sensible solo valen los proveedores que el servidor marca; sin lista todavía, solo anthropic */
+const sensibleOk=p=>PROV[p]?PROV[p].sensible_ok:p==='anthropic';
+/*autorizacion:ini*/
+/* un proyecto sensible solo sale a los proveedores que el servidor marca (sensible_ok) y a los que su dueño autorizó a mano.
+   la «marca» que se pasa a los selectores: false (no es sensible) o la lista de proveedores autorizados */
+const idsAutorizados=p=>((p&&p.autorizados)||[]).map(a=>typeof a==='string'?a:a.proveedor);
+const marcaSensible=p=>p&&p.sensible?idsAutorizados(p):false;
+/* los que valen sin autorizar, con el nombre de proveedores.yaml: «anthropic (claude) o google gemini (clave de api)» */
+const nombresSensibles=()=>{const n=Object.keys(PROV).filter(p=>PROV[p].sensible_ok).map(p=>String(PROV[p].nombre||p).toLowerCase());return n.length>1?n.slice(0,-1).join(', ')+' o '+n[n.length-1]:n[0]||'anthropic (claude)'};
+const valeSensible=(prov,s)=>!s||sensibleOk(prov)||(Array.isArray(s)&&s.includes(prov));
+const textoSensible=s=>!s?'':'proyecto sensible: solo '+nombresSensibles()+(Array.isArray(s)&&s.length?' y lo que autorizaste a mano ('+s.join(', ')+')':'')+'.';
+/* a quién se puede autorizar: lo que aún no vale para ese proyecto; deepseek y openrouter, primero */
+function candidatosAutorizar(p){
+ const ya=idsAutorizados(p),orden=['deepseek','openrouter'];
+ return Object.keys(PROV).filter(id=>!sensibleOk(id)&&!ya.includes(id))
+  .sort((a,b)=>((orden.indexOf(a)+1)||9)-((orden.indexOf(b)+1)||9)||PROV[a].nombre.localeCompare(PROV[b].nombre));
+}
+function cuerpoAutorizar(p,candidatos,elegido){
+ return `<div class="alerta">⚠ vas a dejar que «${esc(p.nombre)}», un proyecto sensible, salga de anthropic.</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="au-p">proveedor al que autorizas</label><select id="au-p">${candidatos.map(id=>`<option value="${esc(id)}"${id===elegido?' selected':''}>${esc(PROV[id].nombre)} (${esc(id)})</option>`).join('')}</select></div>
+  <div style="margin-top:8px">weave podrá mandarle el código, los archivos y tus mensajes de este proyecto: cuando lo elijas a mano y también cuando weave elige el modelo solo (enrutado, orquestador y escalada).</div>
+  <div class="dim" style="margin-top:6px">vale solo para este proyecto y hasta que lo revoques en [p] proyectos. lo que ya se haya enviado no se puede retirar. qué hace ese proveedor con los datos lo dicen sus condiciones, no weave.</div>
+  <label style="display:block;margin-top:10px"><input type="checkbox" id="au-c"> entiendo que estos datos salen de anthropic y lo autorizo</label>`;
+}
+/* la línea de un proyecto sensible en [p] proyectos: lo autorizado, con su botón de revocar, y el de autorizar */
+function filaAutorizados(p){
+ if(!p.sensible)return'';
+ const f=d=>String(d||'').slice(0,10),a=p.autorizados||[];
+ return `<div class="dim" style="margin:2px 0 6px 3ch">${a.length?'autorizados a mano: '+a.map(x=>`<b>${esc(x.nombre||x.proveedor)}</b> desde ${esc(f(x.desde_utc))} · ${x.llamadas||0} llamada(s) <button data-revocar="${p.id}" data-prov="${esc(x.proveedor)}">[x] revocar</button>`).join(' '):'ningún otro proveedor autorizado.'} <button data-autorizar="${p.id}">[+] autorizar otro proveedor a mano</button></div>`;
+}
+/*autorizacion:fin*/
+/* de quién es el modelo: la casa de «casa/modelo» si viene así; si no, su proveedor */
+function casaDe(proveedor,modelo){const m=String(modelo||''),i=m.indexOf('/');if(i<1)return proveedor||'anthropic';const c=m.slice(0,i).toLowerCase().replace(/^~/,'');return CASAS[c]||c}
+/* cómo se le llama en pantalla a quien trabaja: claude, deepseek, gemini, qwen… */
+function marcaDe(proveedor,modelo){const casa=casaDe(proveedor,modelo);return MARCAS[casa]||casa}
+function colorDe(proveedor,modelo){
+ const k=proveedor+'|'+modelo;if(_colores.has(k))return _colores.get(k);
+ const casa=casaDe(proveedor,modelo),base=PROV[casa]&&PROV[casa].color;
+ let [h,s,l]=base?rgbHsl(base):[hashTexto(casa)%360,.7,.64];
+ const nombre=String(modelo||'').split('/').pop().replace(/:free$/,'');
+ if(nombre){const n=hashTexto(nombre);h=(h+n%25-12+360)%360;l=Math.max(.46,Math.min(.86,l+((n>>>8)%9-4)/100))}
+ const c=hslRgb(h,s,l);_colores.set(k,c);return c;
+}
+/* el mismo color, apagado hacia un gris cálido: el de la interfaz «clean» */
+const pastel=c=>c.map((v,i)=>Math.round(v+([214,208,196][i]-v)*.38));
+const corto=m=>String(m||'').split('/').pop().replace(/^claude-/,'').replace(/^deepseek-/,'ds-');
+/* «proveedor:modelo» ↔ {proveedor, modelo}. Un proveedor nunca lleva «:»; un modelo sí puede (x/y:free). */
+const claveModelo=m=>m&&(m.modelo||m.id)?m.proveedor+':'+(m.modelo||m.id):'';
+function partirModelo(v){const s=String(v||''),i=s.indexOf(':');return i>0&&s.length>i+1?{proveedor:s.slice(0,i),modelo:s.slice(i+1)}:null}
+/* lo que el usuario escribe a mano: «proveedor:modelo» si el proveedor existe; si no, un modelo de
+   precios.yaml (o su alias), y el servidor dice de quién es */
+function partirEscrito(v,alias){
+ const s=String(v||'').trim(),p=partirModelo(s);if(!s)return null;
+ if(p&&PROV[p.proveedor.toLowerCase()])return{proveedor:p.proveedor.toLowerCase(),modelo:p.modelo};
+ return{modelo:(alias&&alias[s.toLowerCase()])||s};
+}
+/* las opciones de un selector de modelo: [[grupo,[{v,t}]]]. `elegido` sale aunque ya no esté en la lista */
+function opcionesModelo(modelos,elegido,sensible,soloHerr){
+ const G=[['precios','con precio en precios.yaml'],['favorito','tus favoritos'],['gratis','gratuitos de openrouter (catálogo de hoy)']],por={},vistos=new Set();
+ for(const m of modelos||[]){
+  if(!valeSensible(m.proveedor,sensible))continue;if(soloHerr&&m.herramientas===false)continue;
+  const v=claveModelo(m);vistos.add(v);
+  (por[m.origen]=por[m.origen]||[]).push({v,t:(m.origen==='precios'?m.id:m.proveedor+' · '+m.id)+(m.gratis?' · gratis':'')+(m.abierto===true?' · pesos abiertos':'')+(m.herramientas===false?' · sin herramientas':'')});
+ }
+ const out=G.filter(g=>por[g[0]]).map(g=>[g[1],por[g[0]]]);
+ if(elegido&&!vistos.has(elegido)){const p=partirModelo(elegido);if(p)out.unshift(['elegido ahora',[{v:elegido,t:p.proveedor+' · '+p.modelo}]])}
+ return out;
+}
+/* lo que se dice al lanzar una tarea, según quién eligió el modelo (respuesta de /api/enrutar) */
+function textoEleccion(e){
+ const m=`${e.modelo} · ${e.esfuerzo}`,s=e.sensible?' · proyecto sensible':'',av=e.aviso?' · ⚠ '+e.aviso:'';
+ if(e.origen==='orquestador')return`orquestador: dirige ${m} y reparte el encargo en pasos${s}`;
+ if(e.origen==='manual')return`modelo elegido a mano: ${m}${s}`;
+ if(e.origen==='ajustes')return`modelo fijo de ajustes: ${m}${s}`;
+ return`weave elige ${m} (clase ${e.clase}${e.sensible?', proyecto sensible':''})${av}`;
+}
+/*colores:fin*/
 const abierta=e=>e==='preparando'||e==='trabajando';
 const cerrada=e=>e==='fusionada'||e==='descartada';
 /* un chat no programa ni se revisa: sus etiquetas mandan (un chat acabado sin rama también
    sería «solo mensaje», pero ahí lo natural es LISTO, no ESPERA TU RESPUESTA) */
-function etiqueta(t,st){if(t&&t.tipo==='chat'&&LBL_CHAT[st])return LBL_CHAT[st];return st==='ok'&&soloMensaje(t,S.evs)?'ESPERA TU RESPUESTA':LBL[st]}
-function estV(t){if(!t)return'idle';if(t.trabajando||abierta(t.estado))return t.proveedor==='deepseek'?'deepseek':'claude';if(t.estado==='lista')return'ok';if(t.estado==='error'||t.estado==='parada')return'decision';return'idle'}
+function etiqueta(t,st){const chat=!!t&&t.tipo==='chat';if(st==='modelo')return marcaDe(t&&t.proveedor,t&&t.modelo).toUpperCase()+' '+(chat?LBL_CHAT:LBL).modelo;if(chat&&LBL_CHAT[st])return LBL_CHAT[st];return st==='ok'&&soloMensaje(t,S.evs)?'ESPERA TU RESPUESTA':LBL[st]}
+function estV(t){if(!t)return'idle';if(t.trabajando||abierta(t.estado))return'modelo';if(t.estado==='lista')return'ok';if(t.estado==='error'||t.estado==='parada')return'decision';return'idle'}
 function deepOf(c){return c.map((v,i)=>v+(DEEPP[i]-v)*.68|0)}
 const HOVER=[120,200,255];
 
 /* ---------- API ---------- */
 async function api(m,ruta,cuerpo){
- const op={method:m,headers:{}};
- if(m!=='GET'){op.headers={'Content-Type':'application/json','X-Weave':'1'};op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
+ const op={method:m,headers:{'X-Weave':'1'}};
+ if(m!=='GET'){op.headers['Content-Type']='application/json';op.body=JSON.stringify(cuerpo===undefined?{}:cuerpo)}
  const r=await fetch(ruta,op);const ct=r.headers.get('Content-Type')||'';
  const d=ct.includes('json')?await r.json():await r.text();
  if(!r.ok)throw new Error((d&&d.error)||d||('HTTP '+r.status));return d;
@@ -436,7 +627,9 @@ let toastT=null;
 function toast(t,ms=3600){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),ms)}
 
 /* ---------- estado de la app ---------- */
-const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',archivo:null,archivoT:0,diff:null,verDiff:false,resumen:null,excluidos:new Set(['weave-pruebas']),sec:'chat'};
+const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',archivo:null,archivoT:0,diff:null,verDiff:false,resumen:null,excluidos:new Set(['weave-pruebas']),sec:'chat',
+ manual:{chat:null,code:null},   // el modelo elegido a mano para lo siguiente que se pida (null: decide weave o el fijo)
+ orq:null};                        // orquestar la tarea nueva: null = lo que digan los ajustes
 /* Tres secciones, cada una con su historial: chat (solo texto, modelo barato), code (tareas en ramas) y
    upgrades (mejoras de weave: núcleo y módulos). La app arranca en chat y cada pestaña abre una tarea nueva,
    nunca la última. La vista de una tarea sale de su sección: chat → transcripción; el resto → editor. */
@@ -453,18 +646,30 @@ const cv=$('bg'),x=cv.getContext('2d');
 const RAMP=' .,:-~=+*#%@';
 let cw=7.8,ch=14,cols=0,rows=0,mx=-1e4,my=-1e4,mxs=-1e4,mys=-1e4,ripples=[];
 const groups=Array.from({length:240},()=>[]);
-function size(){const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.font='12px "IBM Plex Mono",monospace';x.textBaseline='top';cw=x.measureText('M').width||7.2;cols=Math.ceil(innerWidth/cw);rows=Math.ceil(innerHeight/ch)}
+let sucio=true;   /* el lienzo se ha vaciado (tamaño nuevo) o hay que repintarlo */
+function size(){sucio=true;const d=Math.min(devicePixelRatio||1,2);cv.width=innerWidth*d;cv.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);x.font='12px "IBM Plex Mono",monospace';x.textBaseline='top';cw=x.measureText('M').width||7.2;cols=Math.ceil(innerWidth/cw);rows=Math.ceil(innerHeight/ch)}
 addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY});
 document.addEventListener('mouseleave',()=>{mx=my=-1e4});
 addEventListener('pointerdown',e=>{if(!e.target.closest('button,input,select,textarea,a,.pnl'))ripples.push({x:e.clientX/cw,y:e.clientY/ch,t:phase})});
-let last=0;
+let last=0,olas=false;
+/* el bucle de las olas solo corre cuando hay olas que ver: en «clean» se para del todo */
+function arrancarOlas(){sucio=true;if(!olas&&!limpia()){olas=true;requestAnimationFrame(wave)}}
+const olasQuietas=()=>{const e=EN[wstate];return Math.abs(wcol[0]-cur[0])+Math.abs(wcol[1]-cur[1])+Math.abs(wcol[2]-cur[2])<3&&Math.abs(e.a-en.a)+Math.abs(e.c-en.c)<.03&&tapaOlas===(CF.activo||KF.activo)};
+let tapaOlas=false;
 function wave(now){
- requestAnimationFrame(wave);
- if(document.hidden||now-last<(RM?120:45))return;  /* ~22 fps: suficiente para las olas y deja respirar a la CPU */
+ if(limpia()){olas=false;return}
+ fotograma(wave);
+ if(document.hidden||now-last<(ahorro()?900:RM?120:45))return;  /* ~22 fps: suficiente para las olas y deja respirar a la CPU; en ahorro, casi quietas */
+ medirRitmo(now-last);
+ /* en ahorro las olas son una imagen quieta: solo se repinta si cambia el estado, el color o el tamaño */
+ if(ahorro()&&!sucio&&olasQuietas()){last=now;return}
+ sucio=false;
  const dt=Math.min((now-last)/1000,.1);last=now;
- const tg=wcol,td=deepOf(wcol),k=1-Math.pow(.04,dt);
+ /* lo que tapa el fondo opaco de CODE o de CINE no se calcula ni se pinta */
+ let t0=-1,t1=-1,t2=-1,t3=-1;tapaOlas=CF.activo||KF.activo;if(tapaOlas){const b=$('ccv').parentElement.getBoundingClientRect();t0=Math.ceil(b.left/cw);t1=Math.floor(b.right/cw)-1;t2=Math.ceil(b.top/ch);t3=Math.floor(b.bottom/ch)-1}
+ const dtc=ahorro()?1.5:dt,tg=wcol,td=deepOf(wcol),k=1-Math.pow(.04,dtc);   /* en ahorro hay un fotograma cada 1,5 s: el color no puede ir a ese paso */
  for(let i=0;i<3;i++){cur[i]+=(tg[i]-cur[i])*k;cur2[i]+=(td[i]-cur2[i])*k}
- const te=EN[wstate],ke=1-Math.pow(.2,dt);for(const p in en)en[p]+=(te[p]-en[p])*ke;
+ const te=EN[wstate],ke=1-Math.pow(.2,dtc);for(const p in en)en[p]+=(te[p]-en[p])*ke;
  phase+=dt*(RM?.15:en.s);mxs+=(mx-mxs)*.25;mys+=(my-mys)*.25;
  const t=phase,mcx=mxs/cw,mcy=mys/ch,R=14;
  for(const g of groups)g.length=0;
@@ -472,6 +677,7 @@ function wave(now){
  const flick=wstate==='decision'?(.75+.25*Math.sin(t*9)):1;
  for(let r=0;r<rows;r++){const fy=r/rows,s1=Math.sin(r*.13+t*.4)*1.6;
   for(let c=0;c<cols;c++){
+   if(c===t0&&r>=t2&&r<t3&&t1>t0)c=t1;
    let v=Math.sin(c*.085+t*.9+s1)*.5+Math.sin(r*.22-t*1.1+c*.03)*.35+Math.sin(c*.04-r*.07+t*.6)*.4;v=(v+1.25)/2.5;
    if(en.c>.01)v+=en.c*.32*Math.sin(c*.31+r*.5-t*3.1)*Math.sin(r*.27-c*.05+t*2.3);
    v=.5+(v-.5)*en.a;v*=(.42+.6*fy)*(.8+.2*en.a);
@@ -497,10 +703,19 @@ $('logo').innerHTML=LOGO.map((l,r)=>[...l].map((c,i)=>c===' '?' ':`<span data-r=
 const lspans=[...$('logo').querySelectorAll('span')].map(s=>[s,+s.dataset.r,+s.dataset.c]);
 const lerp=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k|0);
 function logoTick(){
- if(!$('home').classList.contains('show'))return;
- const t=performance.now()/1000*(RM?.2:1);
+ if(limpia()||document.hidden||!$('home').classList.contains('show'))return;
+ const t=ahorro()?1.2:performance.now()/1000*(RM?.2:1);   /* en ahorro, el degradado se queda quieto */
  for(const [s,r,c] of lspans){const v=.5+.5*Math.sin(c*.22-t*1.8+Math.sin(r*.7+t*.9)*1.3);s.style.color=`rgb(${v<.5?lerp(DEEP,MID,v*2):lerp(MID,LAV,(v-.5)*2)})`}
- const g=.5+.5*Math.sin(t*.8);$('logo').style.textShadow=`0 0 ${10+g*10}px rgba(150,95,240,${.35+g*.25})`;
+ const g=.5+.5*Math.sin(t*.8);$('logo').style.textShadow=ahorro()?'':`0 0 ${10+g*10}px rgba(150,95,240,${.35+g*.25})`;
+}
+/* El logo de «clean» (SVG). Se teje al aparecer, una vez: la clase `teje` viene puesta en el marcado y se quita
+   al acabar. Luego, cada 16 s, una luz recorre el hilo. Con movimiento reducido o en ahorro se queda quieto. */
+const LV=$('logov');let lvN=0;
+LV.addEventListener('animationend',e=>{if(e.animationName==='lv-pasa')LV.classList.remove('pasa');else if(e.target.classList.contains('lv-hilo'))LV.classList.remove('teje')});
+function logoTeje(){if(RM)return;LV.classList.remove('teje','pasa');void LV.getBoundingClientRect();LV.classList.add('teje')}
+function logoPasa(){
+ if(RM||document.hidden||!$('home').classList.contains('show')||LV.classList.contains('teje')||++lvN%8)return;
+ LV.classList.remove('pasa');void LV.getBoundingClientRect();LV.classList.add('pasa');
 }
 
 /* ---------- marcos ASCII ---------- */
@@ -508,7 +723,7 @@ let fcw=7.8,flh=16;
 function measure(){const s=document.createElement('span');s.style.cssText='position:absolute;visibility:hidden;white-space:pre;font:'+getComputedStyle(document.body).fontSize+' "IBM Plex Mono",monospace';s.textContent='M'.repeat(100);document.body.appendChild(s);fcw=s.getBoundingClientRect().width/100;s.remove();flh=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lh'))||16}
 function frame(p){
  const w=Math.floor(p.clientWidth/fcw),h=Math.floor(p.clientHeight/flh),f=p.querySelector(':scope>.frm');
- if(!f)return;if(w<6||h<2){f.textContent='';return}
+ if(!f)return;if(limpia()||w<6||h<2){f.textContent='';return}   // en «clean» el título lo pone el CSS
  let t='[ '+(p.dataset.t||'')+' ]';if(t.length>w-6)t=t.slice(0,w-7)+'…]';
  f.textContent=['┌─'+t+'─'.repeat(Math.max(0,w-3-t.length))+'┐',...Array(Math.max(0,h-2)).fill('│'+' '.repeat(w-2)+'│'),'└'+'─'.repeat(w-2)+'┘'].join('\n');
 }
@@ -522,7 +737,14 @@ const hora=iso=>new Date(iso).toTimeString().slice(0,8);
 const KW=/('[^'\n]*'?|"[^"\n]*"?)|((?:\/\/|#).*$)|\b(import|from|export|class|def|return|if|elif|else|for|while|in|not|and|or|with|as|try|except|raise|lambda|None|True|False|const|let|var|function|async|await|new|SELECT|FROM|WHERE|AND|ORDER|BY|INSERT|UPDATE)\b/g;
 function hl(s){return esc(s).replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(KW,(m,a,b,k)=>a?`<span class="st">${esc(a)}</span>`:b?`<span class="cm">${esc(b)}</span>`:`<span class="kw">${k}</span>`)}
 function md(t){const p=String(t||'').split(/```(?:[\w+-]*)\n?/);return p.map((x,i)=>i%2?`<pre>${x.replace(/\n$/,'').split('\n').map(hl).join('\n')}</pre>`:esc(x).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>')).join('')}
-const quien=t=>t&&t.proveedor==='deepseek'?['ds','deepseek']:['cl','claude'];
+/* la interfaz elegida en ajustes: «open-coded» (la de siempre) o «clean» */
+const limpia=()=>document.documentElement.dataset.ui==='clean';
+const colorTarea=t=>t&&t.modelo?colorDe(t.proveedor,t.modelo):C.idle;
+/* una clase CSS por color de modelo (y su versión apagada para «clean»): se crean según hacen falta */
+const _clases=new Set();
+function claseColor(c){const k='mc'+c.join('-');if(!_clases.has(k)){_clases.add(k);const h=$('mcs').sheet;h.insertRule(`.${k}{color:rgb(${c})}`,h.cssRules.length);h.insertRule(`html[data-ui=clean] .${k}{color:rgb(${pastel(c)})}`,h.cssRules.length)}return k}
+/* [clase de color, nombre en 8 letras] de quien trabaja en la tarea */
+const quien=t=>t&&t.modelo?[claseColor(colorTarea(t)),marcaDe(t.proveedor,t.modelo).slice(0,8)]:['dim','modelo'];
 /*mensajes:ini*/
 /* Hermes manda el texto del agente por trozos y a veces pierde saltos de línea entre ellos
    («…del de Code.2. **Proyecto…»). El evento «fin» trae el mensaje final entero y bien formado. */
@@ -592,7 +814,7 @@ function renderSb(){
  const item=t=>{
   const nueva=!SBF.vistos.has(t.id);SBF.vistos.add(t.id);
   const ab=t.trabajando||abierta(t.estado);
-  const cola=arch?`archivada ${ago(t.archivada)} · <span class="borra">se borra en ${Math.max(0,DIAS_ARCH-diasArch(t))}d</span>`:`${esc(t.modelo.replace('claude-','').replace('deepseek-','ds-'))} · ${ago(t.actualizada)}`;
+  const cola=arch?`archivada ${ago(t.archivada)} · <span class="borra">se borra en ${Math.max(0,DIAS_ARCH-diasArch(t))}d</span>`:`${esc(corto(t.modelo))} · ${t.estado==='en_cola'?'<span class="aviso">en cola</span>':ago(t.actualizada)}`;
   return `<div class="sw${nueva?' nueva':''}${arch?' arch':''}" style="--i:${Math.min(n++,12)}" data-sw="${t.id}"><button class="si${t.id===S.act&&S.vista==='sesion'?' on':''}" data-id="${t.id}"><span class="t">${mark(t)} ${esc(t.titulo)}</span>${viva(t)&&!arch?`<span class="mw" data-w="${t.id}"></span>`:''}<span class="m">    #${t.id} ${esc(t.tipo==='chat'&&t.proyecto==='weave-chat'?'libre':t.proyecto)} · ${cola}</span></button>`+
    (arch?`<button class="sa" data-ar="${t.id}" data-des="1" title="sacar del archivo" aria-label="Desarchivar la tarea ${t.id}">[r]</button>`:ab?'':`<button class="sa" data-ar="${t.id}" title="archivar (se borra a los ${DIAS_ARCH} días)" aria-label="Archivar la tarea ${t.id}">[a]</button>`)+`</div>`};
  const grp=txt=>`<div class="grp${entra?' nueva':''}">${txt}</div>`;
@@ -616,11 +838,12 @@ async function archivarTarea(id,desarchivar){
 }
 const MR=' ._-~=^';
 function miniWaves(){
- const t=performance.now()/1000*(RM?.15:1);
+ if(limpia())return;
+ const t=ahorro()?0:performance.now()/1000*(RM?.15:1);
  $$('.mw').forEach(el=>{const tt=(S.sbv||S.tareas).find(z=>z.id==el.dataset.w);if(!tt)return;
   const st=estV(tt),e=EN[st],seed=tt.id*.37;const w=Math.max(8,Math.floor(el.clientWidth/(fcw*.93))-4);let o='    ';
   for(let i=0;i<w;i++){let h=.5+.32*Math.sin(i*.42+t*e.s*3.2+seed)*e.a+.18*Math.sin(i*.17-t*e.s*1.3);h+=e.c*.45*Math.sin(i*1.9-t*e.s*4.1+seed)*Math.sin(i*.7+t*2);o+=MR[Math.max(0,Math.min(6,Math.round(h*6)))]}
-  el.textContent=o;el.style.color=`rgb(${C[st]})`});
+  if(el.textContent!==o)el.textContent=o;el.style.color=`rgb(${st==='modelo'?colorTarea(tt):C[st]})`});
 }
 $('sl').addEventListener('click',e=>{const a=e.target.closest('.sa');if(a){e.stopPropagation();archivarTarea(+a.dataset.ar,!!a.dataset.des);return}const b=e.target.closest('.si');if(b)abrir(+b.dataset.id)});
 let sbT=0;
@@ -641,7 +864,7 @@ function renderPend(){
  const P=S.tareas.filter(viva);
  const n=P.filter(t=>!(t.trabajando||abierta(t.estado))).length,w=P.length-n;
  const head=P.length?`<div class="dbf"><span class="a">debrief</span> <span class="dim">::</span> ${n} ${n===1?'tarea espera':'tareas esperan'} por ti${w?`, ${w} trabajando`:''}. última actividad ${ago(P.map(t=>t.actualizada).sort().pop())}.</div>`
-  :`<div class="dbf dim">${S.proyectos.length?'nada pendiente. elige proyecto arriba y describe una tarea abajo.':'primero da de alta un proyecto: pulsa [p] o escribe /proyectos.'}</div>`;
+  :`<div class="dbf dim">${S.proyectos.length?'nada pendiente. elige proyecto arriba y describe una tarea abajo.':'primero da de alta un proyecto: pulsa [p] o escribe /proyectos. ¿primera vez? escribe /tutorial y te guío paso a paso, con el coste a la vista.'}</div>`;
  $('pd').innerHTML=head+P.map(t=>`<button data-id="${t.id}"><span>${mark(t)}</span><span class="w">${esc(t.titulo)} <span class="dim">${esc(t.proyecto)}</span></span><span class="x dim">${esc(debrief(t))}</span></button>`).join('');
  frame($('pd').closest('.pnl'));
 }
@@ -727,30 +950,32 @@ function renderLog(){
 
 /* ---------- code: estado y acciones ---------- */
 function renderRt(){
- if(!enVista('code'))return;
+ if(limpia()||document.hidden||!enVista('code'))return;
  const st=estV(S.t),t=phase,el=$('sea');
  const W=Math.max(10,Math.floor(el.clientWidth/fcw)),H=6;let out='';const hs=[];
  for(let c=0;c<W;c++){let h=.5+.3*Math.sin(c*.35+t*2.2)*en.a+.15*Math.sin(c*.13-t*1.1);h+=en.c*.35*Math.sin(c*1.3-t*5)*Math.sin(c*.5+t*3);hs.push(Math.max(0,Math.min(1,h))*(H-1))}
  for(let r=0;r<H;r++){for(let c=0;c<W;c++){const y=H-1-hs[c],d=r-y;out+=d<-.5?' ':d<.5?(hs[c]>hs[c-1||0]&&hs[c]>=(hs[c+1]??0)?'^':'~'):d<1.5?'=':d<3?':':'.'}out+='\n'}
- el.textContent=out;
+ if(el.textContent!==out)el.textContent=out;
 }
 function renderInfo(){
  if(!enVista('code'))return;
  const tt=S.t;if(!tt){$('mt').innerHTML='';$('acts').innerHTML='';return}
  const st=estV(tt),[qc]=quien(tt),trab=tt.trabajando||abierta(tt.estado);
- $('mt').innerHTML=['',`<span class="a">&gt;&gt; ${etiqueta(tt,st)}</span>`,`   oleaje ${SEA[st]}`,'',
-  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${tt.eleccion==='manual'?'a mano':tt.eleccion==='escalada'?'escalada':'weave: '+esc(tt.clase)}`,'',
+ $('mt').innerHTML=[...(limpia()?[]:['']),`<span class="a">&gt;&gt; ${etiqueta(tt,st)}</span>`,...(limpia()?[]:[`   oleaje ${SEA[st]}`]),'',
+  `${trab?'<span class="a">(*)</span>':'<span class="dim">(.)</span>'} <span class="${qc}">${esc(tt.modelo)}</span>`,`    esfuerzo ${esc(tt.esfuerzo)} · ${{manual:'elegido a mano',escalada:'escalada',tests:'escalada por tests',ajustes:'fijo de ajustes',orquestador:'orquestador'}[tt.eleccion]||'weave: '+esc(tt.clase)}`,'',
   `estado ${esc(tt.estado)}`,
   `diff   <span class="okc">+${num(tt.diff_mas)}</span> <span class="us">-${num(tt.diff_menos)}</span>`,
   `tests  ${tt.tests_ok===1?'<span class="okc">en verde</span>':tt.tests_ok===0?'<span class="er">en rojo</span>':'sin correr'}`,
   `rama   ${esc(tt.rama||'—')}`,`desde  ${esc(tt.base||'—')}`,
-  `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>`,`llam.  ${num(tt.llamadas)}`].join('\n');
- const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
+  `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>${tt.tope_usd!=null?` <span class="${tt.coste_usd>=tt.tope_usd?'er':'dim'}">de ${usd(tt.tope_usd)}</span>`:''}`,`llam.  ${num(tt.llamadas)}`,
+  ...(tt.tope_vueltas!=null?[`vuelt. <span class="${tt.vueltas>=tt.tope_vueltas?'er':''}">${num(tt.vueltas)} de ${num(tt.tope_vueltas)}</span>`]:[])].join('\n');
+ const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${esc(txt)}</button>`;
  const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
-  :cerrada(tt.estado)?'':(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+(tt.seccion==='cine'?`<button data-a="cine">[◉] ver la película</button>`:'')+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
+  :cerrada(tt.estado)?'':tt.estado==='en_cola'?B('y','lanzar ya')+B('e','cambiar modelo')+B('x','descartar')+`<button data-ir="cola">[ ver la cola ]</button>`
+  :(sinGuardar(tt)?B('g','guardar y probar'):'')+B('e','escalar modelo')+B('t','correr tests',!tt.rama)+B('v',S.verDiff?'ver archivo':'ver cambios',!tt.rama)+(mensajeFinal(S.evs)&&!soloMensaje(tt,S.evs)?B('l',S.verMsg?'ver archivo':'leer mensaje'):'')+prev+(tt.seccion==='cine'?`<button data-a="cine">[◉] ver la película</button>`:'')+B('m','merge a '+(tt.base||'main'),!tt.rama||soloMensaje(tt,S.evs))+B('x','descartar');
 }
-$('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)accion(b.dataset.a)});
+$('acts').addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)return accion(b.dataset.a);const ir=e.target.closest('button[data-ir]');if(ir)otraVista(ir.dataset.ir)});
 /* una vuelta que terminó en error o parada puede tener trabajo sin guardar en su carpeta:
    [G] lo guarda en la rama y corre los tests sin gastar otra vuelta del modelo */
 const sinGuardar=t=>!!(t&&t.rama&&(t.estado==='error'||t.estado==='parada')&&!t.trabajando);
@@ -786,7 +1011,8 @@ function renderTr(){
 
 /* ---------- otras vistas: proyectos y gasto ---------- */
 async function vistaProyectos(){
- S.proyectos=await api('GET','/api/proyectos');retitle($('otp'),'PROYECTOS');
+ const[pp,pg]=await Promise.all([api('GET','/api/proyectos'),api('GET','/api/progreso').catch(()=>null)]);
+ S.proyectos=pp;retitle($('otp'),'PROYECTOS');const prog=Object.fromEntries(((pg&&pg.proyectos)||[]).map(f=>[f.proyecto_id,f]));
  $('ot').innerHTML=`<div class="dim">elige cualquier carpeta: si hace falta, weave la crea, hace git init, pone tu identidad de git, un .gitignore básico, el commit inicial y detecta el comando de tests. cada tarea trabaja en su rama, en .weave-ramas junto al repo.</div>
  <h2>&gt; añadir</h2><div class="campo"><label for="p-ruta">carpeta del proyecto</label><input id="p-ruta" placeholder="E:\\mis-proyectos\\app (o usa el explorador)"></div>
  <div><button id="p-expl">[e] explorar carpetas</button><label><input type="checkbox" id="p-crear" checked> crearla si no existe</label></div>
@@ -795,10 +1021,13 @@ async function vistaProyectos(){
  <div class="campo"><label for="p-tests">comando de tests (vacío = detectarlo)</label><input id="p-tests" placeholder="se detecta solo: unittest, pytest, npm test, cargo test…"></div><button id="p-alta">[enter] añadir proyecto</button>
  <h2>&gt; dados de alta</h2>${S.proyectos.map(p=>`<div class="pr"><b>${esc(p.nombre)}</b> <span class="dim">${p.existe?'rama actual '+esc(p.rama_actual||'?'):'NO SE ENCUENTRA LA CARPETA'}</span>
   <div class="dim" style="overflow-wrap:anywhere">${esc(p.ruta)}</div>
+  ${prog[p.id]?`<div class="prog" title="solo cuentan las tareas que terminaron con los tests en verde">progreso ${esc(barraProgreso(prog[p.id]))} <span class="dim">${esc(prog[p.id].texto)}</span></div>`:''}
   <div class="campo"><label for="pt${p.id}">comando de tests</label><input id="pt${p.id}" data-tests="${p.id}" value="${esc(p.comando_tests||'')}" placeholder="sin tests"></div>
-  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: nunca sale a deepseek</label><br>
+  <label><input type="checkbox" data-sensible="${p.id}" ${p.sensible?'checked':''}> sensible: solo ${esc(nombresSensibles())}, salvo lo que autorices a mano</label><br>
+  ${filaAutorizados(p)}
   ${p.con_remoto?`<div class="dim">${p.github?'github: '+esc(p.github):'con remoto (origin)'}${p.remoto?(p.remoto.delante||p.remoto.detras?` · <span class="aviso">${p.remoto.delante?p.remoto.delante+' sin subir':''}${p.remoto.delante&&p.remoto.detras?' · ':''}${p.remoto.detras?p.remoto.detras+' sin traer':''}</span>`:' · al día con lo último que se trajo'):' · esta rama aún no está en github'}</div>`:''}
-  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía.</div>'}`;
+  <button data-limpiar="${p.id}">[ ] limpiar ramas viejas</button>${p.con_remoto?`<button data-traer="${p.id}">[↓] traer de github</button><button data-subir="${p.id}">[↑] subir a github</button>`:''}</div>`).join('')||'<div class="dim">ninguno todavía. ¿primera vez? <button data-vista="tutorial">[ tutorial: tu primer proyecto ]</button></div>'}`;
+ $$('#ot [data-vista]').forEach(b=>b.onclick=()=>otraVista(b.dataset.vista));
  $$('[data-traer]').forEach(b=>b.onclick=async()=>{b.disabled=true;toast('trayendo de github…',120000);
   try{const r=await api('POST',`/api/proyectos/${b.dataset.traer}/traer`,{});toast('traído: '+r.nota,6000)}catch(x){toast('⚠ '+x.message,12000)}vistaProyectos()});
  $$('[data-subir]').forEach(b=>b.onclick=async()=>{
@@ -818,6 +1047,8 @@ async function vistaProyectos(){
  $('p-expl').onclick=()=>explorar($('p-ruta').value.trim());
  $$('[data-tests]').forEach(i=>i.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${i.dataset.tests}/tests`,{comando:i.value});toast('comando de tests guardado')}catch(e){toast('⚠ '+e.message)}}));
  $$('[data-sensible]').forEach(c=>c.addEventListener('change',async()=>{try{await api('POST',`/api/proyectos/${c.dataset.sensible}/sensible`,{sensible:c.checked});toast(c.checked?'sensible: solo claude':'ya no es sensible');cargarProyectos()}catch(e){c.checked=!c.checked;toast('⚠ '+e.message)}}));
+ $$('[data-autorizar]').forEach(b=>b.onclick=async()=>{if(await dialogoAutorizar(S.proyectos.find(p=>String(p.id)===b.dataset.autorizar)))vistaProyectos()});
+ $$('[data-revocar]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/proyectos/${b.dataset.revocar}/autorizar`,{proveedor:b.dataset.prov,autorizar:false});toast(`revocado: ${b.dataset.prov} ya no recibe este proyecto`,6000);await cargarProyectos();vistaProyectos()}catch(e){toast('⚠ '+e.message)}});
  $$('[data-limpiar]').forEach(b=>b.onclick=async()=>{try{const r=await api('POST',`/api/proyectos/${b.dataset.limpiar}/limpiar`);toast(r.fallidas.length?`limpiadas ${r.borradas.length}; ${r.fallidas.length} siguen en uso`:r.borradas.length?`limpiadas ${r.borradas.length} carpeta(s)`:'no había nada que limpiar',6000)}catch(e){toast('⚠ '+e.message)}});
 }
 /* explorador de carpetas para elegir proyecto */
@@ -842,19 +1073,147 @@ async function vistaGasto(){
  retitle($('otp'),'GASTO :: estimación');
  const q=S.excluidos.size?'?excluir='+encodeURIComponent([...S.excluidos].join(',')):'';
  const d=S.resumen=await api('GET','/api/resumen'+q),s=d.sombra;
- const pelis=d.proyectos.filter(p=>p.pelicula);
  $('ot').innerHTML=(d.fugas.length?`<div class="fuga">FUGA: proyectos sensibles enviaron datos fuera de anthropic:\n${d.fugas.map(f=>`  · ${esc(f.proyecto)}: ${f.llamadas} llamada(s) a ${esc(f.modelo)} (${esc(f.tarea)})`).join('\n')}\n</div>`:'')+
  (d.aviso_precios?`<div class="aviso">${esc(d.aviso_precios)}</div>`:'')+
  `<div class="dim">todas las cifras son estimaciones · precios ${esc(d.version_precios)}</div>
  <h2>&gt; resumen</h2><div>hoy <b>${usd(d.hoy.total)}</b> · 7 días <b>${usd(d.semana.total)}</b> · saldo deepseek <b>${d.saldo?usd(d.saldo.total):'—'}</b> · paquetes de bugs <b>${d.paquetes}</b></div>
  <h2>&gt; proyectos (7 días)</h2><div class="tabla"><table><tr><th>proyecto</th><th class="izq">modelos</th><th>tareas</th><th>llamadas</th><th>coste</th><th>sombra</th></tr>${d.proyectos.map(p=>`<tr><td>${esc(p.proyecto)}</td><td class="izq">${esc(p.modelos)}</td><td>${num(p.tareas)}</td><td>${num(p.llamadas)}</td><td>${usd(p.coste)}</td><td>${usd(p.coste_sombra)}</td></tr>`).join('')}</table></div>
- ${pelis.length?`<h2>&gt; comparativa</h2>${pelis.map(p=>`<div>${esc(p.proyecto)} · ${usd(p.coste)} · ${p.minutos} min · <a href="/peli/${encodeURIComponent(p.proyecto)}" target="_blank" style="color:var(--acc)">abrir película</a></div>`).join('')}`:''}
  <h2>&gt; Informe sombra</h2><div class="dim">pulsa un proyecto para dejarlo fuera:</div><div>${d.proyectos.map(p=>p.proyecto).concat([...S.excluidos].filter(z=>!d.proyectos.some(p=>p.proyecto===z))).map(n=>`<button data-ex="${esc(n)}">${S.excluidos.has(n)?'[ ]':'[x]'} ${esc(n)}</button>`).join('')}</div>
  <div class="tabla"><table><tr><th>clase</th><th>tareas</th><th>llamadas</th><th>real</th><th>sombra</th><th>ahorro</th><th class="izq">sombra elige</th></tr>${s.filas.map(r=>{const ah=r.real-r.sombra;return `<tr><td>${esc(r.clase_tarea)}</td><td>${num(r.tareas)}</td><td>${num(r.llamadas)}</td><td>${usd(r.real)}</td><td>${usd(r.sombra)}</td><td class="${ah>=0?'pos':'neg'}">${ah>=0?'+':''}${usd(ah)}</td><td class="izq">${esc(r.elecciones)}</td></tr>`}).join('')}</table></div>
  <div>real <b>${usd(s.real)}</b> · sombra <b>${usd(s.sombra)}</b> · ahorro <b class="${s.ahorro>=0?'pos':'neg'}">${s.ahorro>=0?'+':''}${usd(s.ahorro)}</b>${s.real?` (${(s.ahorro/s.real*100).toFixed(1)} %)`:''}${s.fuera.llamadas?` · fuera del informe: ${s.fuera.llamadas} llamada(s)`:''}</div>
  <div class="dim">es una cota: reprecia los mismos tokens con el modelo sombra y supone que habría acertado igual. ahorro negativo = ahí la sombra saldría más cara.</div>`;
  $$('[data-ex]').forEach(b=>b.onclick=()=>{const n=b.dataset.ex;S.excluidos.has(n)?S.excluidos.delete(n):S.excluidos.add(n);vistaGasto()});
  if(!S.preguntado){S.preguntado=true;setTimeout(bugs,700)}
+}
+
+/* ---------- cola ---------- */
+/*cola:ini*/
+/* lo que puede costar una tarea o la cola entera: siempre un rango, nunca una cifra */
+function textoRango(r){return r?`${usd(r.bajo)} – ${usd(r.alto)} · típico ${usd(r.tipico)}`:'sin historial'}
+function filaCola(t,i){
+ return `<tr><td>${i+1}</td><td class="izq"><button data-id="${t.id}">#${t.id} ${esc(t.titulo)}</button></td><td class="izq">${esc(t.proyecto)}</td><td class="izq">${esc(t.modelo)} · ${esc(t.esfuerzo)}</td><td class="izq">${esc(textoRango(t.rango))}</td><td class="izq">${t.retenida?`<span class="aviso">${esc(t.retenida)}</span>`:i===0?'la siguiente':''}</td><td><button data-ya="${t.id}">[lanzar ya]</button></td></tr>`;
+}
+/*cola:fin*/
+async function vistaCola(){
+ retitle($('otp'),'COLA :: estimación');
+ const d=await api('GET','/api/cola'),e=d.estimacion;
+ $('ot').innerHTML=`<div class="dim">las tareas en cola salen ${d.ajustes.a_la_vez===1?'de una en una':'de '+d.ajustes.a_la_vez+' en '+d.ajustes.a_la_vez}; las del mismo proyecto y modelo van seguidas para aprovechar la caché. para encolar: /cola &lt;encargo&gt;. se ajusta en [,] ajustes.</div>
+ ${d.hora_pico?`<div class="alerta">⚠ hora pico de deepseek (tarifa doble) hasta las ${esc((d.fin_del_pico_utc||'').slice(11,16))} UTC${d.ajustes.esperar_valle?': su trabajo espera al valle; lo demás sigue saliendo.':': la cola no espera (ajustes).'}</div>`:''}
+ <h2>&gt; en cola <span class="dim">· ${d.tareas.length}</span></h2>
+ ${d.tareas.length?`<div class="tabla"><table><tr><th>#</th><th class="izq">tarea</th><th class="izq">proyecto</th><th class="izq">modelo</th><th class="izq">puede costar (est.)</th><th class="izq"></th><th></th></tr>${d.tareas.map(filaCola).join('')}</table></div>`:'<div class="dim">la cola está vacía.</div>'}
+ <h2>&gt; lo que puede costar la cola</h2><div>${e.tareas-e.sin_historial?`entre <b>${usd(e.bajo)}</b> y <b>${usd(e.alto)}</b>, típico <b>${usd(e.tipico)}</b> <span class="dim">· ${e.tareas-e.sin_historial} tarea(s)</span>`:'<span class="dim">todavía no se puede estimar.</span>'}${e.sin_historial?` <span class="aviso">· ${e.sin_historial} sin historial parecido</span>`:''}</div>
+ <div class="dim">es una estimación y un rango, nunca una cifra: sale de lo que costaron tus tareas ya hechas de la misma clase y modelo (percentiles 25 y 90, y la mediana). con menos de ${d.min_historial} tareas parecidas no se estima. cada tarea respeta además su presupuesto.</div>`;
+ $$('#ot [data-id]').forEach(b=>b.onclick=()=>abrir(+b.dataset.id));
+ $$('#ot [data-ya]').forEach(b=>b.onclick=async()=>{try{await api('POST',`/api/tareas/${b.dataset.ya}/lanzar`);toast('sale de la cola: empieza ya')}catch(x){toast('⚠ '+x.message,8000)}if(S.vista==='cola')vistaCola()});
+}
+
+/* el tablero es el kanban de hermes: aquí solo se mira y se apuntan tarjetas; moverlas es cosa de hermes */
+/*tablero:ini*/
+const NOMBRE_COLUMNA={triage:'por clasificar',todo:'por hacer',ready:'listas',running:'en marcha',blocked:'bloqueadas',review:'en revisión',done:'hechas',archived:'archivadas',otros:'otros'};
+function columnasTablero(d){
+ const orden=[...(d.estados||[]),...Object.keys(d.columnas||{}).filter(k=>!(d.estados||[]).includes(k))];
+ return orden.map(k=>({clave:k,nombre:NOMBRE_COLUMNA[k]||k,tarjetas:(d.columnas||{})[k]||[]})).filter(c=>c.tarjetas.length||['todo','ready','running','blocked','done'].includes(c.clave));
+}
+function tarjetaTablero(t){return `<div class="tarj"><b>${esc(t.titulo)}</b><div class="dim">${esc(t.id)}${t.asignado?' · '+esc(t.asignado):''}${t.prioridad!=null?' · prioridad '+esc(String(t.prioridad)):''}</div></div>`}
+/*tablero:fin*/
+async function vistaTablero(){
+ retitle($('otp'),'TABLERO :: kanban de hermes');
+ const[d,pk]=await Promise.all([api('GET','/api/kanban'),api('GET','/api/pico').catch(()=>null)]);S.pico=pk;
+ const cab=avisoPico(pk)+`<div class="dim">este es el kanban de hermes, no uno propio de weave: aquí se mira y se apuntan tarjetas; moverlas, asignarlas y despacharlas se hace en hermes (\`hermes kanban\`). las tareas de weave que esperan turno están en /cola.</div>`;
+ if(!d.disponible){$('ot').innerHTML=cab+`<div class="aviso" style="margin-top:8px">no se pudo leer el tablero: ${esc(d.error||'')}</div>`;return}
+ $('ot').innerHTML=cab+`<div class="fila" style="margin:8px 0"><input id="tbn" maxlength="200" placeholder="título de una tarjeta nueva" aria-label="título de la tarjeta" style="flex:1"><button id="tbc">[+ tarjeta]</button></div>
+ <div class="tabl">${columnasTablero(d).map(c=>`<div class="tcol"><h2>&gt; ${esc(c.nombre)} <span class="dim">· ${c.tarjetas.length}</span></h2>${c.tarjetas.map(tarjetaTablero).join('')||'<div class="dim">—</div>'}</div>`).join('')}</div>`;
+ const crear=async()=>{const titulo=$('tbn').value.trim();if(!titulo)return;try{await api('POST','/api/kanban',{titulo});toast('tarjeta apuntada en el tablero de hermes')}catch(x){toast('⚠ '+x.message,8000)}if(S.vista==='tablero')vistaTablero()};
+ $('tbc').onclick=crear;$('tbn').onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();crear()}};
+}
+
+/* progreso: solo cuentan las tareas terminadas con los tests en verde. tutorial: los pasos y, siempre, lo que cuesta */
+/*progreso:ini*/
+function barraProgreso(f,ancho=20){
+ if(!f||!f.total)return '['+'░'.repeat(ancho)+'] sin tareas';
+ const n=Math.round(ancho*f.verificadas/f.total);
+ return '['+'█'.repeat(n)+'░'.repeat(ancho-n)+'] '+f.porcentaje+'%';
+}
+function costeTutorial(d){
+ const e=d.eleccion||{},l=[];
+ l.push(`modelo ${d.tarea?'de tu tarea':'que elegiría weave para el encargo sugerido'}: ${e.modelo||'?'} · ${e.esfuerzo||'?'}${e.clase?' (clase '+e.clase+')':''}`);
+ l.push(d.precio?`precio (precios.yaml), por millón de tokens: ${usd(d.precio.entrada)} entrada · ${usd(d.precio.salida)} salida · ${usd(d.precio.cache_lect)} lectura de caché`:'ese modelo no está en precios.yaml: no invento su precio (mira /catalogo o ajustes)');
+ if(d.prefijo)l.push(`cada llamada paga un prefijo fijo de unos ${d.prefijo.tokens[0].toLocaleString('es')}–${d.prefijo.tokens[1].toLocaleString('es')} tokens (herramientas e instrucciones): entre ${usd(d.prefijo.bajo)} y ${usd(d.prefijo.alto)} a precio de entrada, y unos ${usd(d.prefijo.en_cache)} cuando ya está en caché`);
+ l.push(d.rango?`tus tareas parecidas han costado entre ${usd(d.rango.bajo)} y ${usd(d.rango.alto)} (típico ${usd(d.rango.tipico)})`:'todavía no hay historial tuyo para estimar cuánto costará una tarea así');
+ l.push(d.coste?(d.coste.llamadas?`la tarea del tutorial lleva ${usd(d.coste.coste_usd)} en ${d.coste.llamadas} llamada(s)${d.coste.sin_precio?' ('+d.coste.sin_precio+' sin precio conocido: cuentan cero)':''}`:'la tarea del tutorial aún no tiene gasto anotado'):'aún no has gastado nada: dar de alta un proyecto no llama a ningún modelo');
+ return l;
+}
+function pasoTutorial(p,i,actual){
+ const marca=p.hecho?'[✓]':p.id===actual?'[→]':'[ ]';
+ return `<div class="tpaso${p.id===actual?' act':''}${p.hecho?' hecho':''}"><b>${marca} ${i+1}. ${esc(p.titulo)}</b><div class="${p.id===actual?'':'dim'}">${esc(p.texto)}</div>${p.id===actual&&p.accion?`<button data-paso="${esc(p.id)}">[ ${esc(p.accion.etiqueta)} ]</button>`:''}</div>`;
+}
+/*progreso:fin*/
+async function vistaTutorial(){
+ retitle($('otp'),'TUTORIAL :: tu primer proyecto');
+ const d=await api('GET','/api/tutorial');
+ $('ot').innerHTML=`<div class="dim">seis pasos para crear un proyecto, pedir una tarea, ver sus tests y saber lo que costó. lo que cuesta dinero se dice antes de gastarlo; todos los importes son estimaciones.</div>
+ <h2>&gt; lo que cuesta <span class="dim">· estimación</span></h2>${costeTutorial(d).map(x=>`<div>· ${esc(x)}</div>`).join('')}
+ <h2>&gt; pasos${d.terminado?' <span class="dim">· completado</span>':''}</h2>${d.pasos.map((p,i)=>pasoTutorial(p,i,d.actual)).join('')}
+ ${d.actual==='encargo'?`<div class="pr"><div class="dim">encargo sugerido (puedes cambiarlo antes de enviarlo):</div><div style="white-space:pre-wrap">${esc(d.encargo)}</div></div>`:''}
+ <div class="dim" style="margin-top:8px">esta página se actualiza sola al volver a ella: /tutorial.</div>`;
+ $$('#ot [data-paso]').forEach(b=>b.onclick=()=>{
+  const a=(d.pasos.find(x=>x.id===b.dataset.paso)||{}).accion||{};
+  if(a.tipo==='vista')return otraVista(a.destino);
+  if(a.tipo==='tarea'&&d.tarea)return abrir(d.tarea.id);
+  if(a.tipo==='encargo'){nueva('code');if(d.proyecto)$('proy').value=String(d.proyecto.id);$('q').value=a.texto;$('q').focus();toast('revisa el encargo y pulsa enter: weave te dirá qué modelo usa',7000)}
+ });
+}
+
+/* hora pico de deepseek (tarifa doble): una alerta que detiene el envío y propone qué usar en su lugar.
+   por defecto, claude; si el proyecto no es sensible, un gratuito de openrouter; una tarea puede esperar en la cola */
+/*pico:ini*/
+function ctxCorto(n){return n?(n>=1e6?(n/1e6).toFixed(n%1e6?1:0)+'M':Math.round(n/1e3)+'k')+' de contexto':''}
+function cuerpoPico(a,chat){
+ const g=a.gratis||[];
+ return `<div class="alerta">⚠ ${esc(a.texto)}</div>
+  ${(a.miembros||[]).length?`<div style="margin-top:8px">el orquestador repartiría pasos a deepseek (miembros del equipo: ${esc(a.miembros.join(', '))}). si eliges otro modelo, la tarea la hace ese modelo solo, sin orquestador; para cambiar el equipo: ajustes.</div>`:''}
+  <div style="margin-top:8px">en su lugar:</div>
+  <div>· <b>claude</b> (por defecto): ${esc(a.claude.modelo)} · ${esc(a.claude.esfuerzo)}</div>
+  ${g.length?`<div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="pk-g">· un modelo gratuito de openrouter (del catálogo de hoy)</label><select id="pk-g">${g.map(m=>`<option value="${esc(m.modelo)}">${esc(m.nombre)}${m.contexto?' · '+ctxCorto(m.contexto):''}${m.abierto===true?' · pesos abiertos':''}${m.herramientas===true?'':' · herramientas sin confirmar'}</option>`).join('')}</select></div>`
+   :`<div class="dim">· ${a.sensible?'proyecto sensible: solo puede usar '+esc(nombresSensibles())+', no openrouter.':'no hay gratuitos de openrouter en el catálogo (se baja una vez al día: ajustes → refrescar catálogo).'}</div>`}
+  ${chat?'':'<div>· o dejarla en la cola: sale sola cuando acabe la hora pico.</div>'}
+  <div class="dim" style="margin-top:6px">los gratuitos de openrouter necesitan tu clave de openrouter en hermes y tienen límites de uso; su calidad no está medida aquí.</div>`;
+}
+function botonesPico(a,chat){
+ const b=[['enter','usar claude']];
+ if((a.gratis||[]).length)b.push(['o','usar el gratuito elegido']);
+ if(!chat)b.push(['q','a la cola hasta el valle']);
+ b.push(['d','seguir con deepseek (tarifa doble)'],['esc','cancelar']);
+ return b;
+}
+/* la respuesta del modal → qué hacer: null (cancelar) o {manual} / {en_cola:true} / {seguir:true} */
+function decisionPico(r,a,gratis){
+ if(r==='enter')return {manual:{proveedor:a.claude.proveedor,modelo:a.claude.modelo,esfuerzo:a.claude.esfuerzo}};
+ if(r==='o'&&gratis)return {manual:{proveedor:'openrouter',modelo:gratis}};
+ if(r==='q')return {en_cola:true};
+ if(r==='d')return {seguir:true};
+ return null;
+}
+function avisoPico(d){
+ if(!d||!d.activo)return '';
+ const g=d.gratis||[];
+ return `<div class="alerta">⚠ ${esc(d.texto)} en su lugar: claude${g.length?` o un gratuito de openrouter (${g.length} en el catálogo de hoy)`:''}. al pedir algo con deepseek, weave te lo pregunta antes de lanzarlo.</div>`;
+}
+/*pico:fin*/
+async function decidirPico(a,chat){
+ const r=await modal('HORA PICO :: DEEPSEEK COBRA EL DOBLE',cuerpoPico(a,chat),botonesPico(a,chat));
+ return decisionPico(r,a,$('pk-g')?$('pk-g').value:null);
+}
+/* al elegir un modelo a mano: si es de deepseek y está en hora pico, se avisa en el momento */
+async function revisarPicoElegido(){
+ const m=S.manual[modo()],chat=modo()==='chat';if(!m)return;
+ try{
+  const e=await api('POST','/api/enrutar',chat?{tipo:'chat',manual:m,...($('proy').value?{proyecto_id:+$('proy').value}:{})}:{proyecto_id:+$('proy').value,texto:'',manual:m});
+  if(!e.alerta_pico)return;
+  const d=await decidirPico(e.alerta_pico,true);
+  if(d&&d.manual){S.manual[modo()]=d.manual;renderChip();toast('modelo de lo siguiente: '+d.manual.modelo)}
+  else if(!d){S.manual[modo()]=null;renderChip();toast('modelo automático')}
+ }catch(x){}
 }
 
 /* ---------- modal ---------- */
@@ -873,11 +1232,9 @@ const confirmar=(t,txt,si='s',no='n')=>modal(t,`<div style="white-space:pre-wrap
 const DONDE=['tareas','vista code','vista chat','proyectos','gasto','informe sombra','prompt','fondo / animación','otro'];
 async function bugs(){
  if(modalRes)return;
- const pelis=((S.resumen&&S.resumen.proyectos)||[]).filter(p=>p.pelicula);
  const sitio=S.vista==='sesion'?(modo()==='chat'?'vista chat':'vista code'):S.vista;
  const fila=()=>`<div class="bug"><select class="donde" aria-label="dónde">${DONDE.map(o=>`<option${o===sitio?' selected':''}>${o}</option>`).join('')}</select><select class="grav" aria-label="gravedad"><option>baja</option><option selected>media</option><option>alta</option></select><textarea class="que" aria-label="qué pasó" placeholder="qué pasó y cómo verlo. la primera línea es el título."></textarea></div>`;
  const html=`<div class="dim" style="margin-top:6px">¿viste algún bug? todo se guarda junto, en un solo paquete en bugs/. deja vacío si no viste ninguno.</div><div id="bl">${fila()}</div><button id="masb">[+] otro bug</button>
-  ${pelis.length?`<div class="a" style="margin-top:10px">calidad de las películas</div>${pelis.map(p=>`<div class="bug" data-p="${esc(p.proyecto)}"><input class="com" placeholder="${esc(p.proyecto)}: qué tal se ve y suena" aria-label="comentario ${esc(p.proyecto)}"><select class="nota" aria-label="nota ${esc(p.proyecto)}"><option value="">nota</option>${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select></div>`).join('')}`:''}
   <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="bnotas">notas</label><textarea id="bnotas" placeholder="opcional"></textarea></div>`;
  const p=modal('BUGS :: paquete',html,[['enter','enviar paquete'],['esc','cancelar']]);
  $('masb').onclick=()=>{$('bl').insertAdjacentHTML('beforeend',fila());$$('#bl textarea').pop().focus()};
@@ -886,8 +1243,7 @@ async function bugs(){
 }
 async function enviarBugs(){
  const bugs=$$('#bl .bug').map(b=>({donde:b.querySelector('.donde').value,gravedad:b.querySelector('.grav').value,que:b.querySelector('.que').value}));
- const valoraciones={};$$('#mc .bug[data-p]').forEach(v=>valoraciones[v.dataset.p]={nota:v.querySelector('.nota').value,comentario:v.querySelector('.com').value});
- const j=await api('POST','/api/paquete',{bugs,valoraciones,notas:$('bnotas').value});toast('paquete guardado en '+j.paquete,6000);
+ const j=await api('POST','/api/paquete',{bugs,notas:$('bnotas').value});toast('paquete guardado en '+j.paquete,6000);
 }
 
 /* ---------- vistas ---------- */
@@ -898,7 +1254,7 @@ function show(){
  const wv=home&&esWeave();
  const cn=(home&&S.sec==='cine')||S.vista==='cine';   // la sala de cine: su inicio (filmoteca) y el estudio de una película
  const k=S.vista+(S.act||'h')+modo()+S.sec+(MOD.act||'')+(wv?'w':'')+(cn?'k':'');
- $('hsub').textContent=S.sec==='chat'?'chat de solo texto :: modelo de bajo coste':'orquestador multimodelo :: claude + deepseek';
+ $('hsub').textContent=S.sec==='chat'?'chat de solo texto :: modelo de bajo coste':'orquestador multimodelo :: '+(Object.keys(PROV).length||2)+' proveedores';
  $('pendp').style.display=S.sec==='chat'?'none':'';
  renderSec();
  $('home').classList.toggle('show',home&&!wv&&!cn);
@@ -914,7 +1270,7 @@ function show(){
  $('modv').classList.toggle('show',S.vista==='modulo');
  $('visorv').classList.toggle('show',S.vista==='visor');
  if(k!==vkey){vkey=k;requestAnimationFrame(()=>pnls.forEach(frame))}
- $$('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.s===S.sec));
+ $$('.seg button[data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===S.sec&&S.vista!=='ajustes'));$('segaj').classList.toggle('on',S.vista==='ajustes');
  const md=S.vista==='modulo'?modInfo(MOD.act):null;
  $('ttl').textContent=S.vista==='modulo'?(md?`${md.icono} ${md.nombre}`:'módulo'):S.vista==='visor'?'visor de webs':otra?S.vista:S.t?`#${S.t.id} ${S.t.titulo}`:wv?'automejora':S.sec==='cine'?'cine':S.sec==='chat'?'nuevo chat':'nueva tarea';
  renderTabs();
@@ -922,7 +1278,7 @@ function show(){
  if(S.vista==='visor'){renderConsola('vcons','visor');requestAnimationFrame(ajustarVisor)}
  const tt=S.t,trab=tt&&(tt.trabajando||abierta(tt.estado));
  $('q').placeholder=otra?'escribe una tarea para volver, o /tareas':wv?(WV.modo==='modulo'?'describe el módulo que quieres: empieza la entrevista · [tab] núcleo':'describe la mejora del núcleo de weave · [tab] módulo'):!S.act?(S.sec==='chat'?'pregunta lo que quieras (solo texto, modelo barato)':S.proyectos.length?'describe una tarea para los agentes':'primero da de alta un proyecto: /proyectos'):trab?'el agente trabaja… /parar para detenerlo':cerrada(tt?.estado)?'esta tarea está cerrada: lo que escribas abre una nueva':'sigue la conversación con el agente';
- applyState();renderSb();
+ applyState();renderSb();renderChip();
  if(home&&!wv&&S.sec!=='chat')renderPend();
  if(wv)renderWeaveMenu();
  renderEd();renderLog();renderInfo();drawDec();renderTr();
@@ -930,9 +1286,9 @@ function show(){
 }
 function applyState(){
  const st=S.vista==='sesion'?estV(S.t):'idle';wstate=st;const enWeave=S.vista==='sesion'&&!S.act&&esWeave();
- const c=enWeave?WCOL:st==='idle'?(S.sec==='cine'?KCOL:MODEC[modo()]):C[st];wcol=c;
+ const c0=enWeave?WCOL:st==='idle'?(S.sec==='cine'?KCOL:MODEC[modo()]):st==='modelo'?colorTarea(S.t):C[st],c=limpia()?pastel(c0):c0;wcol=c;
  $('stl').textContent=enWeave?'WEAVE':S.vista==='sesion'?etiqueta(S.t,st):S.vista.toUpperCase();
- const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${MODEC[modo()].join(',')})`);
+ const rs=document.documentElement.style;rs.setProperty('--acc',`rgb(${c.join(',')})`);rs.setProperty('--acc2',`rgb(${deepOf(c).join(',')})`);rs.setProperty('--mode',`rgb(${(limpia()?pastel(MODEC[modo()]):MODEC[modo()]).join(',')})`);
  const tt=S.t;$('tk').textContent=num(tt?tt.tokens:0);$('co').textContent=tt?usd(tt.coste_usd):'$0.000';
 }
 function ruta(h){if(location.hash!==h)history.replaceState(null,'',h||location.pathname)}
@@ -945,6 +1301,9 @@ function seguirHash(){
  else if(h==='#/workshop'){if(S.vista!=='workshop')otraVista('workshop')}
  else if(h==='#/salud'){if(S.vista!=='salud')otraVista('salud')}
  else if(h==='#/ajustes'){if(S.vista!=='ajustes')otraVista('ajustes')}
+ else if(h==='#/cola'){if(S.vista!=='cola')otraVista('cola')}
+ else if(h==='#/tablero'){if(S.vista!=='tablero')otraVista('tablero')}
+ else if(h==='#/tutorial'){if(S.vista!=='tutorial')otraVista('tutorial')}
  else if(h.startsWith('#/visor')){if(S.vista!=='visor')abrirVisor()}
  else if(mm){const key=mm[2]?`mt:${mm[2]}:${mm[1]}`:`m:${mm[1]}`;if(S.vista!=='modulo'||MOD.act!==key)abrirModulo(key)}
  else if(S.vista!=='sesion'||S.act)nueva();
@@ -985,7 +1344,7 @@ function renderProy(){
  if(S.sec!=='upgrades')PROY[S.sec]=sel.value;
 }
 $('proy').addEventListener('change',()=>{if(S.sec!=='upgrades')PROY[S.sec]=$('proy').value});
-async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
+async function otraVista(v){ruta('#/'+v);if(v==='modulos'||v==='workshop'||v==='salud')await entrarSec('upgrades');S.vista=v;show();try{v==='proyectos'?await vistaProyectos():v==='modulos'?await vistaModulos():v==='workshop'?await vistaWorkshop():v==='salud'?await vistaSalud():v==='ajustes'?await vistaAjustes():v==='cola'?await vistaCola():v==='tablero'?await vistaTablero():v==='tutorial'?await vistaTutorial():await vistaGasto()}catch(e){$('ot').innerHTML=`<div class="er">no se pudo cargar: ${esc(e.message)}</div>`}frame($('otp'))}
 
 /* ---------- datos en vivo ---------- */
 /* El repo de Weave y el de módulos no salen sueltos entre los proyectos: se llega a ellos desde UPGRADES. */
@@ -1012,10 +1371,52 @@ async function refrescar(forzar){
  }catch(e){toast('⚠ sin conexión con el servidor de weave: '+e.message,5000)}
 }
 async function cargarDiff(){if(S.act&&S.t&&S.t.rama&&!cerrada(S.t.estado))S.diff=await api('GET',`/api/tareas/${S.act}/diff`)}
+/*ritmo:ini*/
+/* cada cuánto se pregunta al servidor (ms): rápido con algo trabajando, lento en reposo, y mucho más
+   lento con la ventana oculta, que nadie la mira. Al volver a verla se pregunta en el acto. */
+const pausa=(viva,oculta,ahorro)=>oculta?(viva?6000:30000):ahorro?(viva?2500:10000):(viva?1200:4000);
+/* ¿equipo modesto? pocos núcleos o poca memoria, según lo que cuente el navegador (si no cuenta nada, no) */
+const equipoModesto=n=>!!n&&((n.hardwareConcurrency>0&&n.hardwareConcurrency<=4)||(n.deviceMemory>0&&n.deviceMemory<=4));
+/* el modo ahorro lo fija el ajuste «rendimiento»; en «auto» lo decide el equipo, o que no llegue a dibujar a tiempo */
+const enAhorro=(ajuste,modesto,lento)=>ajuste==='ahorro'||(ajuste!=='completo'&&!!(modesto||lento));
+/* ¿va lento? media de ms entre fotogramas pedidos cada 45: por encima de 100 no llega ni a 10 por segundo */
+const vaLento=(suma,n)=>n>=60&&suma/n>100;
+/*ritmo:fin*/
+const REND={ajuste:'auto',lento:false,suma:0,n:0,salto:0,on:document.documentElement.dataset.ahorro==='1'};
+const ahorro=()=>REND.on;
+/* La siguiente vuelta de un bucle de dibujo. Con animaciones, al ritmo de la pantalla. En ahorro, un
+   temporizador de un segundo: pedir fotogramas sin parar ya gasta, aunque luego no se dibuje nada. */
+const ESPERAS=new Map();
+function fotograma(fn){
+ if(!ahorro())return requestAnimationFrame(fn);
+ if(!ESPERAS.has(fn))ESPERAS.set(fn,setTimeout(()=>{ESPERAS.delete(fn);requestAnimationFrame(fn)},1000));
+ return 0;
+}
+function sinFotograma(fn,raf){clearTimeout(ESPERAS.get(fn));ESPERAS.delete(fn);if(raf)cancelAnimationFrame(raf)}
+function aplicarRendimiento(ajuste){
+ if(ajuste)REND.ajuste=ajuste;
+ const a=enAhorro(REND.ajuste,equipoModesto(navigator),REND.lento),de=document.documentElement;
+ const antes=REND.on;REND.on=a;RM=RM0||a;sucio=true;if(a)de.dataset.ahorro='1';else delete de.dataset.ahorro;
+ if(antes&&!a)for(const [fn,id] of [...ESPERAS]){clearTimeout(id);ESPERAS.delete(fn);requestAnimationFrame(fn)}   /* se acabó el ahorro: los bucles vuelven a su ritmo ya */
+ try{localStorage.setItem('weave-ahorro',a?'1':'0');
+  if(a&&REND.ajuste==='auto'&&!REND.lento&&!localStorage.getItem('weave-ahorro-aviso')){localStorage.setItem('weave-ahorro-aviso','1');toast('modo ahorro activo: este equipo tiene pocos núcleos o poca memoria. para ver todas las animaciones: [,] ajustes → rendimiento → completo',10000)}
+ }catch(e){}
+}
+/* en «auto», si las olas no llegan a su ritmo (los primeros fotogramas no cuentan: es el arranque), pasa a ahorro */
+function medirRitmo(ms){
+ if(RM0||REND.on||REND.lento||REND.ajuste!=='auto'||ms>2000)return;   /* con movimiento reducido las olas ya van despacio a propósito */
+ if(REND.salto<40){REND.salto++;return}
+ REND.suma+=ms;REND.n++;
+ if(vaLento(REND.suma,REND.n)){REND.lento=true;aplicarRendimiento();toast('modo ahorro activado: a este equipo le cuestan las animaciones. se cambia en [,] ajustes → rendimiento',9000)}
+ else if(REND.n>=60){REND.suma=0;REND.n=0;REND.salto=-400}   /* va bien: se vuelve a mirar de tarde en tarde */
+}
+let despertar=null;
+const espera=ms=>new Promise(r=>{const t=setTimeout(fin,ms);function fin(){clearTimeout(t);despertar=null;r()}despertar=fin});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&despertar)despertar()});
 async function bucle(){
  for(;;){const trab=S.t&&(S.t.trabajando||abierta(S.t.estado));await refrescar(false);
   if(S.act&&enVista('code')&&trab)await cargarArchivo(false);
-  await sleep(trab||S.tareas.some(t=>t.trabajando||abierta(t.estado))?1200:4000)}
+  await espera(pausa(trab||S.tareas.some(t=>t.trabajando||abierta(t.estado)),document.hidden,ahorro()))}
 }
 
 /* ---------- acciones ---------- */
@@ -1033,6 +1434,7 @@ async function accion(k){
  ocupado=true;
  try{
   if(k==='p'){await api('POST',`/api/tareas/${tt.id}/parar`);toast('parando…')}
+  else if(k==='y'){if(tt.estado!=='en_cola')return toast('la tarea no está en cola');await api('POST',`/api/tareas/${tt.id}/lanzar`);toast('sale de la cola: empieza ya');await refrescar(true)}
   else if(k==='g'){
    if(!sinGuardar(tt))return toast('guardar a mano solo hace falta cuando una vuelta acabó en error o parada');
    toast('guardando en la rama y corriendo los tests… (sin llamar al modelo)',600000);
@@ -1061,19 +1463,21 @@ const ESCALERA=['deepseek-flash','claude-haiku-5-5','deepseek-v4-pro','claude-so
 const ALIAS={opus:'claude-opus-5-5',sonnet:'claude-sonnet-5-5',haiku:'claude-haiku-5-5',fable:'claude-fable-5-2',pro:'deepseek-v4-pro',v4:'deepseek-v4-pro','v4-pro':'deepseek-v4-pro',deepseek:'deepseek-v4-pro',flash:'deepseek-flash'};
 const ESF=['none','low','medium','high','max'];
 const subeEsf=e=>({none:'low',low:'medium',medium:'high'}[e]||e);
-function siguiente(tt){const p=ESCALERA.filter(m=>!(tt.sensible&&m.startsWith('deepseek')));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
+const provDeEscalera=m=>(S.modelos?.modelos||[]).find(x=>x.id===m)?.proveedor||(m.startsWith('claude-')?'anthropic':'');
+function siguiente(tt){const s=tt.sensible?(tt.autorizados||[]):false,p=ESCALERA.filter(m=>valeSensible(provDeEscalera(m),s));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
 async function escalar(destino,esfuerzo,texto){
  const tt=S.t;if(!tt)return toast('abre una tarea para escalarla');
- try{const r=await api('POST',`/api/tareas/${tt.id}/escalar`,{modelo:destino||null,esfuerzo:esfuerzo||null,texto:texto||null});
+ const d=destino?partirEscrito(destino,ALIAS):null;   // «proveedor:modelo», un alias o un modelo de precios.yaml
+ try{const r=await api('POST',`/api/tareas/${tt.id}/escalar`,{modelo:d?d.modelo:null,proveedor:d&&d.proveedor||null,esfuerzo:esfuerzo||null,texto:texto||null});
   toast(`escalada: ${r.de} → ${r.a}`+(r.mensaje_enviado?' · mensaje enviado':' · escribe tu siguiente mensaje'),6000);S.decOculta=true;await refrescar(true)}
  catch(e){toast('⚠ '+e.message,8000)}
 }
 async function dialogoEscalar(texto){
  const tt=S.t;if(!tt)return;
  if(tt.trabajando||abierta(tt.estado))return toast('la tarea sigue trabajando: párala antes de escalar ([p])');
- const sig=siguiente(tt)||'claude-opus-5-5',mods=(S.modelos?.modelos||[]).filter(m=>!(tt.sensible&&m.proveedor==='deepseek'));
+ const sig=siguiente(tt)||'claude-opus-5-5',mods=(S.modelos?.modelos||[]).filter(m=>m.herramientas!==false||tt.tipo==='chat'),elegido=claveModelo(mods.find(m=>m.id===sig));
  const r=await modal('ESCALAR :: #'+tt.id,`<div style="margin-top:8px">ahora: <b>${esc(tt.modelo)} · ${esc(tt.esfuerzo)}</b>. la sesión sigue: el modelo nuevo ve todo lo anterior.</div>
-  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="es-m">modelo</label><select id="es-m">${mods.map(m=>`<option value="${esc(m.id)}"${m.id===sig?' selected':''}>${esc(m.id)}</option>`).join('')}</select></div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="es-m">modelo</label>${selModelo('es-m',elegido,{modelos:mods,sensible:tt.sensible?(tt.autorizados||[]):false})}</div>
   <div class="campo" style="display:grid;gap:4px"><label for="es-e">esfuerzo</label><select id="es-e">${ESF.map(e=>`<option${e===subeEsf(tt.esfuerzo)?' selected':''}>${e}</option>`).join('')}</select></div>
   <div class="campo" style="display:grid;gap:4px"><label for="es-t">mensaje para el modelo nuevo (opcional)</label><textarea id="es-t" placeholder="qué tiene que arreglar o seguir">${esc(texto||'')}</textarea></div>`,[['enter','escalar'],['esc','cancelar']]);
  if(r!=='enter')return;
@@ -1083,6 +1487,7 @@ async function dialogoEscalar(texto){
 function parsearEscalar(v){
  const p=v.trim().split(/\s+/).slice(1);let destino=null,esfuerzo=null;
  if(p.length&&(ALIAS[p[0].toLowerCase()]||ESCALERA.includes(p[0].toLowerCase())||p[0].toLowerCase()==='claude-fable-5-2'))destino=p.shift().toLowerCase();
+ else if(p.length&&/^[a-z0-9-]+:[^\s:]/i.test(p[0])&&PROV[p[0].split(':')[0].toLowerCase()])destino=p.shift();   // proveedor:modelo, de cualquier proveedor de hermes
  if(p.length&&ESF.includes(p[0].toLowerCase()))esfuerzo=p.shift().toLowerCase();
  return {destino,esfuerzo,texto:p.join(' ')};
 }
@@ -1142,7 +1547,12 @@ async function elegirModulos(){
  guardarOcultos();renderTabs();if(S.vista==='modulos')vistaModulos();
 }
 function srcDe(k){const {tid,id}=partesKey(k),o=corigen();return o?(tid?`${o}/mt/${tid}/${id}/`:`${o}/m/${id}/`):null}
+function desmontarModulos(salvo=null){
+ for(const [kk,f] of [...MOD.frames])if(kk!==salvo){f.remove();MOD.frames.delete(kk)}
+}
 function asegurarFrame(k){
+ desmontarModulos(k);
+ const vf=$('vframe');if(vf)vf.remove();
  if(MOD.frames.has(k)||!corigen())return;
  const f=document.createElement('iframe');f.title='módulo '+partesKey(k).id;
  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads');
@@ -1193,6 +1603,7 @@ addEventListener('message',async e=>{
  if(d.tipo==='consola'){consola(key,String(d.nivel||'log'),String(d.texto||''));return}
  const responder=(ok,datos,error)=>{try{e.source.postMessage({weave:1,id:d.id,ok,datos,error},o)}catch(x){}};
  if(key==='visor')return responder(false,null,'window.weave solo funciona en los módulos');
+ if(S.vista!=='modulo'||key!==MOD.act)return responder(false,null,'ese módulo no está activo');
  const {tid,id}=partesKey(key);
  try{let r;
   if(d.tipo==='api'){const rr=String(d.ruta||''),p=rr.split('?')[0];
@@ -1333,6 +1744,7 @@ $('vbar').addEventListener('change',e=>{if(e.target.id==='vo'){V.origen=e.target
 $('vbar').addEventListener('keydown',e=>{if(e.target.id==='vr'&&e.key==='Enter'){V.ruta=e.target.value.trim();guardarV();cargarVisor();e.target.blur()}});
 function urlVisor(){const o=corigen();return o&&V.origen?`${o}/v/${V.origen}/${V.ruta.replace(/^\/+/,'').split('/').map(encodeURIComponent).join('/')}`:null}
 function cargarVisor(){
+ desmontarModulos();
  const u=urlVisor(),sc=$('vescena');
  if(!u){sc.innerHTML=`<div class="vacio">${corigen()?'elige un proyecto o la rama de una tarea, y la ruta del html.':'el visor necesita el segundo servidor de weave (el puerto siguiente al del cliente) y está ocupado.'}</div>`;return}
  if(!$('vframe'))sc.innerHTML='<div id="vmarco"><iframe id="vframe" title="web en prueba" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
@@ -1404,11 +1816,13 @@ function prepararLogo(E,W,H){
  E.logo={cs,fs,yfin:y0+LOGO.length*fs*1.05};
 }
 function dibujarWeave(now){
- if(!WV.activo)return;WV.raf=requestAnimationFrame(dibujarWeave);
+ if(!WV.activo)return;
+ if(limpia()){WV.intro=false;if(!$('wmenu').classList.contains('on')){$('wmenu').classList.add('on');renderWeaveMenu()}return}   // «clean»: el menú, sin arranque ni fondo
+ WV.raf=WV.intro?requestAnimationFrame(dibujarWeave):fotograma(dibujarWeave);
  const t=(now-WV.t0)/1000;
  if(WV.intro&&t>4.7){WV.intro=false;$('wsalta').classList.add('no')}
  if(t>3.9&&!$('wmenu').classList.contains('on')){$('wmenu').classList.add('on');renderWeaveMenu();frame($('wmenu'))}
- if(!WV.intro&&now-WV.ult<55)return;  // pasado el arranque, el fondo va a ~18 fps
+ if(!WV.intro&&now-WV.ult<(ahorro()?8000:55))return;  // pasado el arranque, el fondo va a ~18 fps (en ahorro, casi quieto)
  WV.ult=now;
  const cv=$('wbcv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
  if(cv.width!==Math.round(W*d)||cv.height!==Math.round(H*d)){cv.width=Math.round(W*d);cv.height=Math.round(H*d)}
@@ -1480,14 +1894,14 @@ function sonidoArranque(){
 }
 function entrarWeave(){
  if(WV.activo)return;
- WV.activo=true;WV.escena=escenaWeave();WV.t0=performance.now();WV.ult=0;WV.menu='';
- const completa=WV.completa&&!RM;WV.completa=false;
+ WV.activo=true;WV.escena=escenaWeave();WV.t0=performance.now();WV.ult=-1e9;WV.menu='';
+ const completa=WV.completa&&!RM&&!limpia();if(!limpia())WV.completa=false;
  $('wmenu').classList.remove('on');
  if(completa){WV.intro=true;$('wsalta').classList.remove('no');sonidoArranque()}
  else{WV.intro=false;WV.t0-=4800;$('wsalta').classList.add('no')}
  WV.raf=requestAnimationFrame(dibujarWeave);
 }
-function salirWeave(){WV.activo=false;WV.intro=false;cancelAnimationFrame(WV.raf)}
+function salirWeave(){WV.activo=false;WV.intro=false;sinFotograma(dibujarWeave,WV.raf)}
 function saltarIntro(){if(!WV.intro)return;WV.intro=false;WV.t0=performance.now()-4800;$('wsalta').classList.add('no')}
 $('weavev').addEventListener('click',e=>{if(WV.intro&&!e.target.closest('.wmenu'))saltarIntro()});
 
@@ -1539,8 +1953,8 @@ function cfPrepara(W,H){
  CF.espiral=Array.from({length:260},(_,i)=>cfFilotaxis(i,260));
 }
 function dibujarCode(now){
- if(!CF.activo)return;CF.raf=requestAnimationFrame(dibujarCode);
- if(document.hidden||now-CF.ult<(RM?400:42))return;   // ~24 fps, y quieto si la pestaña no se ve
+ if(!CF.activo)return;CF.raf=fotograma(dibujarCode);
+ if(document.hidden||now-CF.ult<(ahorro()?8000:RM?400:42))return;   // ~24 fps, y quieto si la pestaña no se ve
  const dt=Math.min((now-CF.ult)/1000,.1);CF.ult=now;
  const cv=$('ccv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
  let nuevo=false;
@@ -1591,9 +2005,9 @@ function dibujarCode(now){
  g.fillStyle=hz;g.fillRect(sw-40,0,42,H);
 }
 function codeFondo(on){
- const cv=$('ccv');cv.classList.toggle('on',on);
- if(on&&!CF.activo){CF.activo=true;CF.ult=0;CF.W=0;CF.raf=requestAnimationFrame(dibujarCode)}
- else if(!on&&CF.activo){CF.activo=false;cancelAnimationFrame(CF.raf)}
+ on=on&&!limpia();const cv=$('ccv');cv.classList.toggle('on',on);
+ if(on&&!CF.activo){CF.activo=true;CF.ult=-1e9;CF.W=0;sinFotograma(dibujarCode,0);CF.raf=requestAnimationFrame(dibujarCode)}
+ else if(!on&&CF.activo){CF.activo=false;sinFotograma(dibujarCode,CF.raf)}
 }
 function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e){}}
 function cambiarModoWeave(){WV.modo=WV.modo==='modulo'?'nucleo':'modulo';guardarModo();show()}
@@ -1670,6 +2084,11 @@ function cineFichas(texto,tipo){
    return m?{desde:m[1],hasta:m[2],titulo:m[3]||'',ve:ve||'',oye:oye||'',camara:camara||''}:{titulo:rango||'',ve:ve||'',oye:oye||'',camara:camara||''}}
   const i=l.indexOf(':'),nombre=i>0?l.slice(0,i).trim():l,resto=i>0?l.slice(i+1).trim():'';
   return tipo==='lugares'?{nombre,como:resto}:{nombre,quien:resto}})}
+/* La ficha la contesta la película, que es HTML escrito por un agente: nada de ella llega al
+   panel sin pasar por aquí (números como números, nombres como texto que luego se escapa). */
+function cineFicha(d){d=d&&typeof d==='object'?d:{};const n=x=>{x=+x;return Number.isFinite(x)&&x>0?x:0};
+ return {dur:n(d.dur),ancho:Math.round(n(d.ancho)),alto:Math.round(n(d.alto)),prueba:!!d.prueba,
+  capitulos:(Array.isArray(d.capitulos)?d.capitulos:[]).filter(Array.isArray).slice(0,200).map(c=>[n(c[0]),String(c[1]==null?'':c[1]).slice(0,120)])}}
 /*cine:fin*/
 const CN={e:null,ver:null,o:null,pes:'guion',modo:'ver',ficha:null,t:0,titulos:[],titulo:'',estilo:'tinta',pend:new Map(),n:0,dibujado:''};
 addEventListener('message',e=>{const d=e.data;if(!d||d.weave!==2||!CN.pend.has(d.id))return;const f=$('kframe');if(!f||e.source!==f.contentWindow)return;const ok=CN.pend.get(d.id);CN.pend.delete(d.id);ok(d)});
@@ -1770,12 +2189,12 @@ async function renderEstudio(){
  const f=$('kframe');
  if(f)f.addEventListener('load',async()=>{
   for(let i=0;i<40&&CN.dibujado===vivo;i++){   // la película tarda en precalentar: se le pregunta hasta que contesta
-   try{const d=await cinePedir('ficha',null,3000);if(d.dur>0||d.capitulos.length){CN.ficha=d;break}}catch(x){}
+   try{const d=cineFicha(await cinePedir('ficha',null,3000));if(d.dur>0||d.capitulos.length){CN.ficha=d;break}}catch(x){}
    await sleep(1500)}
   if(CN.dibujado!==vivo||!CN.ficha)return;
   const fi=CN.ficha;
   if($('k-barra')){$('k-barra').max=fi.dur||100;$('k-dur').textContent=cineTiempo(fi.dur)}
-  $('k-caps').innerHTML=(fi.capitulos||[]).map(([t,n])=>`<button data-kc="${t}"${rev?'':' disabled'}>${cineTiempo(t)} ${esc(n)}</button>`).join('');
+  $('k-caps').innerHTML=(fi.capitulos||[]).map(([t,n])=>`<button data-kc="${+t||0}"${rev?'':' disabled'}>${cineTiempo(t)} ${esc(n)}</button>`).join('');
   $$('#k-caps [data-kc]').forEach(b=>b.onclick=()=>cineSaltar(+b.dataset.kc));
   if(CN.pes==='ficha')renderLateral(p);
  });
@@ -1786,7 +2205,7 @@ async function cineSaltar(t,deBarra){CN.t=t;if(!deBarra&&$('k-barra'))$('k-barra
 function renderLateral(p){
  const el=$('k-lat'),o=CN.o||{},ver=CN.ver;if(!el)return;
  if(CN.pes==='guion'){const g=(o.guiones||[]);el.innerHTML=g.length?g.map(x=>`<div class="dim">${esc(x.ruta)}</div><div class="gui">${md(x.texto)}</div>`).join('<hr style="border-color:#4a261b">'):'<div class="dim">sin GUION.md en esta carpeta. el agente lo escribe antes de programar: tabla de tiempos, escenas, diálogos y sonido.</div>'}
- else if(CN.pes==='ficha'){const f=CN.ficha;el.innerHTML=p?`<div class="gui"><b>${esc(p.titulo)}</b>\n${esc(p.descripcion||'')}\n\n<span class="dim">archivo</span>  ${esc(p.ruta)}\n<span class="dim">formato</span>  ${p.formato}\n<span class="dim">peso</span>     ${(p.bytes/1048576).toFixed(2)} MB\n<span class="dim">duración</span> ${f?cineTiempo(f.dur):'…'}\n<span class="dim">lienzo</span>   ${f?f.ancho+'×'+f.alto:'…'}\n<span class="dim">capítulos</span> ${f?(f.capitulos||[]).length:'…'}</div>`:'<div class="dim">sin película todavía.</div>'}
+ else if(CN.pes==='ficha'){const f=CN.ficha;el.innerHTML=p?`<div class="gui"><b>${esc(p.titulo)}</b>\n${esc(p.descripcion||'')}\n\n<span class="dim">archivo</span>  ${esc(p.ruta)}\n<span class="dim">formato</span>  ${esc(p.formato)}\n<span class="dim">peso</span>     ${(p.bytes/1048576).toFixed(2)} MB\n<span class="dim">duración</span> ${f?cineTiempo(f.dur):'…'}\n<span class="dim">lienzo</span>   ${f?(+f.ancho||0)+'×'+(+f.alto||0):'…'}\n<span class="dim">capítulos</span> ${f?(f.capitulos||[]).length:'…'}</div>`:'<div class="dim">sin película todavía.</div>'}
  else if(CN.pes==='titulos'){el.innerHTML=`<div class="dim">propuestas de título con un modelo barato. una llamada corta: gasta muy poco, pero gasta.</div>
   <textarea id="k-idea" style="min-height:6em;margin-top:6px" placeholder="de qué va la película">${esc(CN.idea!=null?CN.idea:(p?.descripcion||''))}</textarea>
   <div class="acc"><button id="k-pedir" class="pri">[ proponer títulos ]</button></div>
@@ -1838,8 +2257,8 @@ const KF={activo:false,raf:0,ult:0,t0:0,W:0,H:0,manchas:[],trazo:null,sem:1};
 function kfAzar(){KF.sem=(KF.sem*16807)%2147483647;return KF.sem/2147483647}
 function kfMancha(nueva){return {x:kfAzar(),y:.12+kfAzar()*.8,r:.1+kfAzar()*.2,vida:nueva?0:kfAzar(),dur:16+kfAzar()*14,tono:kfAzar()}}
 function dibujarCine(now){
- if(!KF.activo)return;KF.raf=requestAnimationFrame(dibujarCine);
- if(now-KF.ult<(RM?1000:42))return;KF.ult=now;
+ if(!KF.activo)return;KF.raf=fotograma(dibujarCine);
+ if(document.hidden||now-KF.ult<(ahorro()?8000:RM?1000:42))return;KF.ult=now;
  const cv=$('kcv'),d=Math.min(devicePixelRatio||1,2),W=cv.clientWidth,H=cv.clientHeight;if(!W||!H)return;
  if(KF.W!==W||KF.H!==H){KF.W=W;KF.H=H;cv.width=W*d;cv.height=H*d;if(!KF.manchas.length)for(let i=0;i<7;i++)KF.manchas.push(kfMancha(false))}
  const g=cv.getContext('2d'),t=(now-KF.t0)/1000,dt=RM?0:.042;g.setTransform(d,0,0,d,0,0);
@@ -1879,9 +2298,9 @@ function dibujarCine(now){
  g.fillStyle='rgba(255,217,194,.22)';g.font=`12px ${FUENTE}`;g.textBaseline='alphabetic';g.fillText(`ROLLO 01 · ${tc}`,pw*1.5+12,H-12);
 }
 function cineFondo(on){
- const cv=$('kcv');cv.classList.toggle('on',on);
- if(on&&!KF.activo){KF.activo=true;KF.ult=0;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;KF.raf=requestAnimationFrame(dibujarCine)}
- else if(!on&&KF.activo){KF.activo=false;cancelAnimationFrame(KF.raf)}
+ on=on&&!limpia();const cv=$('kcv');cv.classList.toggle('on',on);
+ if(on&&!KF.activo){KF.activo=true;KF.ult=-1e9;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;sinFotograma(dibujarCine,0);KF.raf=requestAnimationFrame(dibujarCine)}
+ else if(!on&&KF.activo){KF.activo=false;sinFotograma(dibujarCine,KF.raf)}
 }
 
 /* ---------- ajustes ---------- */
@@ -1904,14 +2323,136 @@ function textoActualizacion(e){
  return['okc',`estás al día: la ${e.local} es la última publicada.`];
 }
 /*ajustes:fin*/
+/* ----- lo que hay guardado en ajustes (data/ajustes.json) y lo que el servidor sabe de proveedores y catálogo ----- */
+const AJ={d:null,res:null,q:'',qp:'openrouter',qg:true,ocupado:false};
+function selModelo(id,elegido,o){
+ o=o||{};const grupos=opcionesModelo(o.modelos||S.modelos?.modelos,elegido,o.sensible,o.soloHerr);
+ return `<select id="${id}">${o.primera?`<option value="">${esc(o.primera)}</option>`:''}${grupos.map(([g,os])=>`<optgroup label="${esc(g)}">${os.map(x=>`<option value="${esc(x.v)}"${x.v===elegido?' selected':''}>${esc(x.t)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+const selEsf=(id,e,primera)=>`<select id="${id}" aria-label="Esfuerzo">${primera?`<option value="">${esc(primera)}</option>`:''}${ESF.map(x=>`<option${x===e?' selected':''}>${x}</option>`).join('')}</select>`;
+/* Cambia el aspecto del cliente. `guardar`: también en ajustes (si no, solo se aplica lo que ya está guardado). */
+function ponerInterfaz(tema,guardar){
+ tema=tema==='clean'?'clean':'open-coded';
+ const de=document.documentElement,antes=de.dataset.ui==='clean'?'clean':'open-coded';
+ try{localStorage.setItem('weave-ui',tema)}catch(e){}
+ if(guardar)guardarAjustes({interfaz:tema},tema==='clean'?'interfaz clean: sin animaciones de fondo, colores suaves':'interfaz open coded: la terminal de siempre');
+ if(antes===tema)return;
+ if(tema==='clean'){de.dataset.ui='clean';logoTeje()}else delete de.dataset.ui;
+ for(const [s] of lspans)s.style.color='';$('logo').style.textShadow='';arrancarOlas();
+ if(WV.activo){salirWeave();$('wmenu').classList.remove('on')}
+ measure();pnls.forEach(frame);show();
+}
+async function cargarAjustes(){AJ.d=await api('GET','/api/ajustes');aplicarRendimiento(AJ.d.ajustes.rendimiento);ponerInterfaz(AJ.d.ajustes.interfaz);return AJ.d}
+async function guardarAjustes(cambios,dicho){
+ try{AJ.d=await api('POST','/api/ajustes',cambios);S.modelos=await api('GET','/api/modelos');ponerProveedores(S.modelos.proveedores);if(dicho)toast(dicho,4000)}
+ catch(e){toast('⚠ '+e.message,8000)}
+ if(S.vista==='ajustes')pintarAjustes();
+ renderChip();
+}
+/* el botón de modelo del prompt: dice quién va a atender lo que escribas */
+function renderChip(){
+ const b=$('mdl'),tt=S.vista==='sesion'?S.t:null,a=AJ.d?.ajustes;
+ b.style.display=S.vista==='sesion'&&!(S.sec==='cine'&&!S.act)&&!(esWeave()&&!S.act&&WV.modo==='modulo')?'':'none';
+ let h;
+ if(tt&&!cerrada(tt.estado))h=`<b class="${quien(tt)[0]}">${esc(corto(tt.modelo))}</b> · ${esc(tt.esfuerzo)}`;
+ else{
+  const m=S.manual[modo()],chat=modo()==='chat',fijo=chat?a?.modelo_chat:(a&&!a.seleccion_automatica?a.modelo_code:null);
+  const orq=!chat&&!m&&(S.orq===null?!!a?.orquestador?.activo:S.orq);
+  const de=x=>`<b class="${claseColor(colorDe(x.proveedor||'',x.modelo))}">${esc(corto(x.modelo))}</b>${x.esfuerzo?' · '+esc(x.esfuerzo):''}`;
+  h=m?de(m):orq?'<b>orquestador</b>':fijo?'fijo: '+de(fijo):chat?'auto: el barato':'auto';
+ }
+ if(b.dataset.h!==h){b.dataset.h=h;b.innerHTML=h}
+}
+/* el usuario autoriza a mano que un proyecto sensible salga a otro proveedor. true si lo autorizó */
+async function dialogoAutorizar(p,elegido){
+ if(!p||!p.sensible)return false;
+ const c=candidatosAutorizar(p);if(!c.length){toast('no queda ningún proveedor por autorizar');return false}
+ const r=await modal('AUTORIZAR :: PROYECTO SENSIBLE',cuerpoAutorizar(p,c,elegido),[['a','autorizar'],['esc','cancelar']]);
+ if(r!=='a')return false;
+ const prov=$('au-p').value;
+ if(!$('au-c').checked){toast('⚠ no autorizado: falta marcar la casilla',6000);return false}
+ try{await api('POST',`/api/proyectos/${p.id}/autorizar`,{proveedor:prov,autorizar:true,confirmo:true});
+  toast(`autorizado: ${PROV[prov]?.nombre||prov} puede recibir «${p.nombre}». se revoca en [p] proyectos`,8000);await cargarProyectos();return true}
+ catch(e){toast('⚠ '+e.message,8000);return false}
+}
+/* elegir el modelo de lo siguiente que se pida (no cambia los ajustes) */
+async function dialogoModelo(){
+ const chat=modo()==='chat',a=AJ.d?.ajustes,ahora=S.manual[modo()],sel=$('proy'),pr=S.proyectos.find(p=>String(p.id)===sel.value);
+ const sensible=esWeave()?false:marcaSensible(pr),orq=S.orq===null?!!a?.orquestador?.activo:S.orq;
+ const r=await modal('MODELO :: '+(chat?'chat nuevo':'tarea nueva'),`<div class="dim" style="margin-top:8px">vale para lo siguiente que pidas en ${chat?'CHAT':'CODE, UPGRADES y CINE'}; los ajustes no cambian. para una tarea ya abierta se usa «escalar».${sensible?' '+textoSensible(sensible)+' para usar otro proveedor aquí: [p] autorizar.':''}</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="md-m">modelo</label>${selModelo('md-m',ahora&&ahora.proveedor?claveModelo(ahora):'',{primera:chat?(a?.modelo_chat?'el fijo del chat (ajustes)':'automático: el barato de siempre'):(a&&!a.seleccion_automatica?'el fijo de ajustes':'automático: weave elige según el encargo'),sensible,soloHerr:!chat})}</div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="md-o">u otro, escrito a mano</label><input id="md-o" type="text" autocomplete="off" spellcheck="false" placeholder="proveedor:modelo · p. ej. openrouter:deepseek/deepseek-chat-v3:free" value="${ahora&&!ahora.proveedor?esc(ahora.modelo):''}"></div>
+  <div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="md-e">esfuerzo</label>${selEsf('md-e',ahora?.esfuerzo||'','el que toque')}</div>
+  ${chat?'':`<label style="display:block;margin-top:8px"><input type="checkbox" id="md-q"${orq?' checked':''}> orquestar: un modelo director reparte el encargo en pasos y cada paso lo hace otro modelo (solo con modelo automático)</label>`}`,[['enter','usar'],['a','automático'],...(sensible?[['p','autorizar otro proveedor']]:[]),['esc','cancelar']]);
+ if(r==='esc')return;
+ if(r==='p'){await dialogoAutorizar(pr);return dialogoModelo()}
+ if(r==='a'){S.manual[modo()]=null;if(!chat)S.orq=null;renderChip();return toast('modelo automático')}
+ const escrito=partirEscrito($('md-o').value,ALIAS),elegido=escrito||partirModelo($('md-m').value),esf=$('md-e').value;
+ S.manual[modo()]=elegido?Object.assign(elegido,esf?{esfuerzo:esf}:{}):null;
+ if(!chat)S.orq=$('md-q').checked===!!a?.orquestador?.activo?null:$('md-q').checked;
+ renderChip();revisarPicoElegido();
+ toast(elegido?`modelo de lo siguiente: ${elegido.modelo}`:'modelo automático'+(S.orq?' · con orquestador':''));
+}
 async function vistaAjustes(buscando){
  retitle($('otp'),'AJUSTES');
- const e=buscando?ACT.e:(await mirarActualizacion()||ACT.e),[cl,frase]=textoActualizacion(e);
- $('ot').innerHTML=`<div class="ajs"><h2>⚙ ajustes</h2>
- <h2>&gt; actualizaciones</h2>
+ if(!buscando){await Promise.all([cargarAjustes().catch(()=>{}),mirarActualizacion()]);try{S.modelos=await api('GET','/api/modelos');ponerProveedores(S.modelos.proveedores)}catch(x){}}
+ pintarAjustes(buscando);
+}
+function pintarAjustes(buscando){
+ const d=AJ.d,a=d?.ajustes,e=ACT.e,[cl,frase]=textoActualizacion(e),ahora=Date.now()/1000;
+ const arriba=$('ot').scrollTop;
+ let h='<div class="ajs"><h2>⚙ ajustes</h2>';
+ if(!a)h+='<div class="er">no pude leer los ajustes del servidor de weave.</div>';
+ else{
+  const provs=d.proveedores||[],con=provs.filter(p=>p.con_clave),orq=a.orquestador,eq=d.orquestador||{},cat=d.catalogo||{};
+  const favs=new Set(a.favoritos.map(claveModelo)),gratis=(S.modelos?.modelos||[]).filter(m=>m.origen==='gratis');
+  const punto=(p,m)=>`<span class="pt" style="background:rgb(${limpia()?pastel(colorDe(p,m)):colorDe(p,m)})"></span>`;
+  const fila=(m,extra)=>{const v=claveModelo(m),id=m.modelo||m.id;return `<div class="lm"><span class="n" title="${esc(v)}">${punto(m.proveedor,id)}${esc(m.proveedor)} · ${esc(id)}${m.gratis?' <span class="okc">gratis</span>':m.entrada!=null?` <span class="dim">${usd(m.entrada)}/${usd(m.salida)} por M est.</span>`:''}${m.abierto===true?' <span class="dim">pesos abiertos</span>':''}${m.herramientas===false?' <span class="aviso">sin herramientas: solo chat</span>':''}</span><span>${extra||''}<button data-fav="${esc(v)}" data-nom="${esc(m.nombre||id)}" title="${favs.has(v)?'quitar de favoritos':'añadir a favoritos: saldrá en los selectores de modelo'}">${favs.has(v)?'[★]':'[☆]'}</button></span></div>`};
+  const fuente=(k,n)=>{const c=cat[k]||{};return `<span>${n}</span><span>${c.ts?`${num(c.modelos)} modelos · ${num(c.gratis)} gratuitos · ${haceCuanto(Date.parse(c.ts)/1000,ahora)}`:'todavía no se ha bajado'}${c.caducado&&c.ts?' <span class="aviso">(de hace más de un día)</span>':''}${c.error?` <span class="aviso">último intento: ${esc(c.error)}</span>`:''}</span>`};
+  h+=`<h2>&gt; interfaz</h2>
+ <div class="ops2"><button data-ui="open-coded"${a.interfaz==='clean'?'':' class="on"'}><b>${a.interfaz==='clean'?'( )':'(•)'} Open Coded</b><span>la terminal de siempre: olas ascii, marcos y brillo.</span></button><button data-ui="clean"${a.interfaz==='clean'?' class="on"':''}><b>${a.interfaz==='clean'?'(•)':'( )'} Clean</b><span>limpia y tranquila: sin animaciones de fondo, colores suaves para la noche.</span></button></div>
+ <h2>&gt; rendimiento</h2>
+ <div class="fila3"><span>consumo</span><select id="aj-rend" aria-label="Rendimiento">${[['auto','auto: weave decide según el equipo'],['completo','completo: todas las animaciones'],['ahorro','ahorro: lo mínimo']].map(([v,n])=>`<option value="${v}"${(a.rendimiento||'auto')===v?' selected':''}>${n}</option>`).join('')}</select><span class="${ahorro()?'okc':'dim'}">${ahorro()?'ahorro activo'+(a.rendimiento==='ahorro'?'':REND.lento?': las animaciones iban lentas':': equipo con pocos núcleos o memoria'):'ahorro apagado'}</span></div>
+ <div class="dim">en ahorro las animaciones quedan casi quietas, se quitan brillos y capas, y el cliente pregunta al servidor la mitad de veces. la interfaz clean es la que menos gasta.</div>
+ <h2>&gt; modelo de las tareas</h2>
+ <label><input type="checkbox" id="aj-auto"${a.seleccion_automatica?' checked':''}> selección automática: weave elige el modelo de cada tarea según el encargo (enrutado.md)</label>
+ <div class="dim">apagada, las tareas de CODE, UPGRADES y CINE usan el modelo fijo de abajo. en los dos casos puedes elegir otro para una tarea suelta con el botón de modelo del prompt o con /modelo. en un proyecto sensible solo vale claude (anthropic), se elija lo que se elija, salvo los proveedores que autorices a mano para ese proyecto en [p] proyectos.</div>
+ <div class="fila3"><span>fijo de CODE</span>${selModelo('aj-mc',claveModelo(a.modelo_code),{primera:'(ninguno)',soloHerr:true})}${selEsf('aj-ec',a.modelo_code?.esfuerzo||'medium')}
+  <span>modelo del CHAT</span>${selModelo('aj-mh',claveModelo(a.modelo_chat),{primera:'el barato de siempre'})}${selEsf('aj-eh',a.modelo_chat?.esfuerzo||'medium')}</div>
+ <label><input type="checkbox" id="aj-dir"${a.motor_chat==='directo'?' checked':''}> chat sin hermes (motor directo): los chats nuevos hablan con la api del proveedor, sin pasar por hermes</label>
+ <div class="dim">vale para ${esc(provs.filter(p=>p.directo).map(p=>p.nombre).join(', ')||'ningún proveedor todavía')}; con otro proveedor, o con una imagen, el chat sigue yendo por hermes. un chat ya empezado sigue con el motor con el que empezó. CODE, el orquestador, las skills y los horarios necesitan hermes. el coste sigue siendo una estimación.</div>
+ <label><input type="checkbox" id="aj-esc"${a.escalada.activa?' checked':''}> escalada por tests: si los tests siguen en rojo tras pedirle el arreglo al modelo, weave sube el esfuerzo (si no miró el código o no corrió los tests) o pasa al modelo siguiente de la escalera (si lo hizo y aun así falló)</label>
+ <div class="lin"><span class="dim">como mucho</span><input type="number" id="aj-esm" min="1" max="4" value="${+a.escalada.max||2}"><span class="dim">escaladas por mensaje tuyo. solo en tareas cuyo modelo eligió weave: si lo elegiste tú, se queda con ese. cada escalada es una vuelta más, que se paga.</span></div>
+ <div class="lin"><span>presupuesto de una tarea nueva:</span><input type="number" id="aj-pu" min="0" step="0.5" placeholder="sin tope" value="${a.presupuesto.usd??''}"><span class="dim">dólares (estimados)</span><input type="number" id="aj-pv" min="0" step="1" placeholder="sin tope" value="${a.presupuesto.vueltas??''}"><span class="dim">vueltas. al llegar, la tarea para y pregunta; se cambia en cada tarea con /presupuesto. vacío: sin tope.</span></div>
+ <div class="lin"><span>cola:</span><input type="number" id="aj-cv" min="1" max="6" value="${+a.cola.a_la_vez||1}"><span class="dim">tarea(s) a la vez.</span><label style="margin:0"><input type="checkbox" id="aj-cp"${a.cola.esperar_valle?' checked':''}> en la hora pico de deepseek (tarifa doble) su trabajo en cola espera al valle</label></div>
+ <h2>&gt; orquestador</h2>
+ <label><input type="checkbox" id="aj-orq"${orq.activo?' checked':''}> orquestar las tareas nuevas: un modelo director reparte el encargo en pasos y cada paso lo hace el modelo de su miembro del equipo, sin preguntar</label>
+ <label><input type="checkbox" id="aj-orv"${orq.revisor?' checked':''}> revisor: al acabar los pasos, el director mira si lo hecho cumple el encargo y, si falta algo, reparte hasta 3 correcciones (una vuelta más del director por tarea)</label>
+ <div class="dim">los tests se corren una vez, al final. para una tarea suelta: /orquestar o el botón de modelo.</div>
+ <div class="fila3"><span>director</span>${selModelo('aj-od',claveModelo(orq.director),{primera:`el de la tabla (${eq.director?eq.director.modelo:'?'})`,soloHerr:true})}${selEsf('aj-oe',orq.director?.esfuerzo||'medium')}
+  <span>pasos máx.</span><input type="number" id="aj-op" min="1" max="12" value="${+orq.max_pasos||6}"><span></span></div>
+ <div class="dim">equipo de hoy (el director elige a quién va cada paso):</div>
+ <div class="lista">${(eq.equipo||[]).map(m=>{const propio=orq.equipo.some(x=>x.clave===m.clave);return `<div class="lm"><span class="n">${punto(m.proveedor,m.modelo)}<b>${esc(m.clave)}</b> → ${esc(m.proveedor)} · ${esc(m.modelo)} · ${esc(m.esfuerzo)} <span class="dim">${esc(m.para||'')}</span></span><span>${propio?`<button data-eqx="${esc(m.clave)}" title="quitar del equipo">[x]</button>`:'<span class="dim">de la tabla</span>'}</span></div>`}).join('')}</div>
+ <div class="lin"><span class="dim">añadir al equipo:</span><input type="text" id="aj-qc" placeholder="clave: gratis" size="16" autocomplete="off" spellcheck="false">${selModelo('aj-qm','',{primera:'modelo…',soloHerr:true})}<input type="text" id="aj-qp" placeholder="para qué sirve" size="28" autocomplete="off"><button id="aj-qa">[ añadir ]</button></div>
+ <h2>&gt; proveedores de hermes <span class="dim">· ${con.length} de ${provs.length} con clave</span></h2>
+ <div class="dim">weave usa cualquier proveedor que hermes admita. las claves viven en el .env de hermes: aquí solo se ve si están, nunca su valor. los de oauth o locales se preparan con hermes.</div>
+ <div class="provs">${provs.map(p=>`<div title="${esc(p.id)}${p.clave_env?' · '+esc(p.clave_env):''}">${punto(p.id,'')}${p.con_clave?'<span class="okc">[✓]</span>':p.acceso==='clave'?'<span class="dim">[ ]</span>':'<span class="dim">[~]</span>'} ${esc(p.nombre)} <span class="dim">${esc(p.id)}${p.acceso==='clave'?'':' · '+esc(p.acceso)}</span></div>`).join('')}</div>
+ <h2>&gt; catálogo de modelos</h2>
+ <div class="fila2">${fuente('openrouter','openrouter')}${fuente('models_dev','models.dev')}</div>
+ <label><input type="checkbox" id="aj-cd"${a.catalogo_diario?' checked':''}> refrescar el catálogo una vez al día (modelos nuevos, precios y cuáles son gratuitos). no manda ninguna clave.</label>
+ <div><button id="aj-cr"${AJ.ocupado?' disabled':''}>[ ${AJ.ocupado?'bajando el catálogo…':'refrescar ahora'} ]</button></div>
+ <h2>&gt; gratuitos de openrouter hoy <span class="dim">· ${gratis.length}</span></h2>
+ <div class="dim">${gratis.length?'se pueden usar tal cual: salen en los selectores de modelo. hace falta la clave de openrouter en hermes'+(provs.find(p=>p.id==='openrouter')?.con_clave?' (la tienes).':' (no la veo: OPENROUTER_API_KEY).'):'no hay catálogo todavía: pulsa «refrescar ahora».'} los precios que no salen de precios.yaml son del catálogo y son una estimación.</div>
+ <div class="lista">${gratis.map(m=>fila(m,`<button data-usar="${esc(claveModelo(m))}" title="usarlo en lo siguiente que pidas">[usar]</button>`)).join('')}</div>
+ <h2>&gt; buscar en el catálogo</h2>
+ <div class="lin"><select id="aj-bp" aria-label="Proveedor"><option value="">todos los proveedores</option>${provs.map(p=>`<option value="${esc(p.id)}"${p.id===AJ.qp?' selected':''}>${esc(p.nombre)}</option>`).join('')}</select><input type="search" id="aj-bq" placeholder="nombre del modelo" value="${esc(AJ.q)}" autocomplete="off" spellcheck="false"><label style="margin:0"><input type="checkbox" id="aj-bg"${AJ.qg?' checked':''}> solo gratuitos</label><label style="margin:0"><input type="checkbox" id="aj-ba"${AJ.qa?' checked':''}> solo pesos abiertos</label><button id="aj-bb">[ buscar ]</button></div>
+ <div class="lista">${AJ.res===null?'':AJ.res.length?AJ.res.map(m=>fila(m,`<button data-usar="${esc(claveModelo(m))}">[usar]</button>`)).join(''):'<div class="dim">ningún modelo coincide.</div>'}</div>
+ ${a.favoritos.length?`<h2>&gt; tus favoritos <span class="dim">· ${a.favoritos.length}</span></h2><div class="lista">${a.favoritos.map(f=>fila(f)).join('')}</div>`:''}`;
+ }
+ h+=`<h2>&gt; actualizaciones</h2>
  <div class="fila2"><span>versión instalada</span><span>${esc(e?.local||'?')}</span>
   <span>última publicada</span><span>${esc(e?.ultima||'—')}</span>
-  <span>mirado por última vez</span><span>${buscando?'ahora mismo…':haceCuanto(e?.comprobado,Date.now()/1000)}</span>
+  <span>mirado por última vez</span><span>${buscando?'ahora mismo…':haceCuanto(e?.comprobado,ahora)}</span>
   <span>de dónde</span><span style="overflow-wrap:anywhere">${esc(e?.pagina||e?.repo||'')}</span></div>
  <div class="${cl}">${buscando?'preguntando a github…':esc(frase)}</div>
  <div><button id="aj-buscar"${buscando?' disabled':''}>[ buscar actualizaciones ]</button>${e?.hay&&!buscando?`<button id="aj-poner">[ actualizar a la ${esc(e.ultima)} ]</button>`:''}</div>
@@ -1919,15 +2460,65 @@ async function vistaAjustes(buscando){
  <h2>&gt; sonido</h2>
  <label><input type="checkbox" id="aj-arr"${WV.sonido?' checked':''}> sonido al entrar en upgrades</label>
  <label><input type="checkbox" id="aj-tnd"${WS.mudo?'':' checked'}> música en la tienda (workshop)</label></div>`;
+ $('ot').innerHTML=avisoPico(S.pico)+h;$('ot').scrollTop=arriba;
  $('aj-buscar').onclick=async()=>{
-  vistaAjustes(true);
+  pintarAjustes(true);
   const r=await mirarActualizacion(true);
-  if(S.vista==='ajustes')vistaAjustes();
+  if(S.vista==='ajustes')pintarAjustes();
   const [,f]=textoActualizacion(r);toast(f,7000);
  };
  if($('aj-poner'))$('aj-poner').onclick=actualizarWeave;
  $('aj-arr').onchange=ev=>{WV.sonido=ev.target.checked;try{localStorage.setItem('weave-sonido',WV.sonido?'1':'0')}catch(x){}WV.menu=null};
  $('aj-tnd').onchange=ev=>{WS.mudo=!ev.target.checked;try{localStorage.setItem('weave-tienda-musica',WS.mudo?'0':'1')}catch(x){}};
+ if(!a)return;
+ const fijo=(sm,se)=>{const p=partirModelo($(sm).value);return p?Object.assign(p,{esfuerzo:$(se).value}):null};
+ $('aj-auto').onchange=ev=>{
+  if(ev.target.checked)return guardarAjustes({seleccion_automatica:true},'selección automática: weave elige el modelo');
+  const m=fijo('aj-mc','aj-ec');
+  if(!m){ev.target.checked=true;$('aj-mc').focus();return toast('elige antes el modelo fijo de CODE; después apaga la selección automática',7000)}
+  guardarAjustes({seleccion_automatica:false,modelo_code:m},`selección automática apagada: todo va a ${m.modelo}`);
+ };
+ $('aj-mc').onchange=$('aj-ec').onchange=()=>guardarAjustes({modelo_code:fijo('aj-mc','aj-ec')},'modelo fijo de CODE guardado');
+ $('aj-mh').onchange=$('aj-eh').onchange=()=>guardarAjustes({modelo_chat:fijo('aj-mh','aj-eh')},'modelo del chat guardado');
+ $('aj-rend').onchange=ev=>{const v=ev.target.value;REND.lento=false;aplicarRendimiento(v);guardarAjustes({rendimiento:v},v==='ahorro'?'modo ahorro: lo mínimo de animaciones y de consultas':v==='completo'?'rendimiento completo: todas las animaciones':'rendimiento automático: weave decide según el equipo')};
+ $('aj-dir').onchange=ev=>guardarAjustes({motor_chat:ev.target.checked?'directo':'hermes'},ev.target.checked?'chat sin hermes: los chats nuevos van directos a la api del proveedor':'los chats nuevos vuelven a ir por hermes');
+ $('aj-esc').onchange=ev=>guardarAjustes({escalada:{activa:ev.target.checked}},ev.target.checked?'escalada por tests encendida':'escalada por tests apagada: con los tests en rojo, decides tú');
+ $('aj-esm').onchange=ev=>guardarAjustes({escalada:{max:+ev.target.value||2}});
+ $('aj-pu').onchange=ev=>guardarAjustes({presupuesto:{usd:+ev.target.value>0?+ev.target.value:null}},'tope en dólares de las tareas nuevas guardado');
+ $('aj-pv').onchange=ev=>guardarAjustes({presupuesto:{vueltas:+ev.target.value>0?Math.round(+ev.target.value):null}},'tope de vueltas de las tareas nuevas guardado');
+ $('aj-cv').onchange=ev=>guardarAjustes({cola:{a_la_vez:+ev.target.value||1}});
+ $('aj-cp').onchange=ev=>guardarAjustes({cola:{esperar_valle:ev.target.checked}},ev.target.checked?'la cola espera al valle con lo de deepseek':'la cola no espera a la hora valle');
+ $('aj-orq').onchange=ev=>guardarAjustes({orquestador:{activo:ev.target.checked}},ev.target.checked?'orquestador encendido para las tareas nuevas':'orquestador apagado');
+ $('aj-orv').onchange=ev=>guardarAjustes({orquestador:{revisor:ev.target.checked}},ev.target.checked?'revisor encendido':'revisor apagado: tras los pasos van directamente los tests');
+ $('aj-od').onchange=$('aj-oe').onchange=()=>guardarAjustes({orquestador:{director:fijo('aj-od','aj-oe')}},'director guardado');
+ $('aj-op').onchange=ev=>guardarAjustes({orquestador:{max_pasos:+ev.target.value||6}});
+ $('aj-qa').onclick=()=>{
+  const m=fijo('aj-qm','aj-oe'),clave=$('aj-qc').value.trim();
+  if(!m||!clave)return toast('para añadir a alguien al equipo hacen falta una clave corta y un modelo');
+  guardarAjustes({orquestador:{equipo:[...a.orquestador.equipo,Object.assign(m,{clave,esfuerzo:'medium',para:$('aj-qp').value.trim()})]}},'añadido al equipo');
+ };
+ $('aj-cd').onchange=ev=>guardarAjustes({catalogo_diario:ev.target.checked});
+ $('aj-cr').onclick=async()=>{
+  AJ.ocupado=true;pintarAjustes();
+  try{const r=await api('POST','/api/catalogo/refrescar',{}),fallos=Object.entries(r.resultado||{}).filter(([,v])=>v&&v.error);
+   toast(fallos.length?'⚠ '+fallos.map(([k,v])=>k+': '+v.error).join(' · '):'catálogo al día',7000)}
+  catch(x){toast('⚠ '+x.message,8000)}
+  AJ.ocupado=false;await vistaAjustes();
+ };
+ const buscarCat=async()=>{
+  AJ.qp=$('aj-bp').value;AJ.q=$('aj-bq').value.trim();AJ.qg=$('aj-bg').checked;AJ.qa=$('aj-ba').checked;
+  try{AJ.res=(await api('GET','/api/catalogo?'+new URLSearchParams({proveedor:AJ.qp,q:AJ.q,gratis:AJ.qg?'1':'0',abiertos:AJ.qa?'1':'0'}))).modelos.slice(0,120)}catch(x){AJ.res=[];toast('⚠ '+x.message)}
+  if(S.vista==='ajustes')pintarAjustes();
+ };
+ $('aj-bb').onclick=buscarCat;$('aj-bq').onkeydown=ev=>{if(ev.key==='Enter')buscarCat()};
+ $('ot').querySelector('.ajs').onclick=ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.ui)ponerInterfaz(b.dataset.ui,true);
+  else if(b.dataset.fav){const p=partirModelo(b.dataset.fav),ya=a.favoritos.some(f=>claveModelo(f)===b.dataset.fav);
+   guardarAjustes({favoritos:ya?a.favoritos.filter(f=>claveModelo(f)!==b.dataset.fav):[...a.favoritos,Object.assign(p,{nombre:b.dataset.nom})]},ya?'quitado de favoritos':'añadido a favoritos')}
+  else if(b.dataset.usar){const p=partirModelo(b.dataset.usar);S.manual.chat=Object.assign({},p);if(!/sin herramientas/.test(b.closest('.lm').textContent))S.manual.code=Object.assign({},p);renderChip();toast(`lo siguiente que pidas irá a ${p.modelo}. /modelo auto lo deshace`,6000)}
+  else if(b.dataset.eqx)guardarAjustes({orquestador:{equipo:a.orquestador.equipo.filter(x=>x.clave!==b.dataset.eqx)}},'quitado del equipo');
+ };
 }
 
 /* ---------- salud: modo seguro, rescate, post mortem y reparación ---------- */
@@ -2074,7 +2665,60 @@ async function reiniciarWeave(){
 }
 
 /* ---------- prompt ---------- */
-const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
+const CMD={'/reiniciar':()=>confirmar('REINICIAR','¿reiniciar weave para cargar el código nuevo del servidor? tarda unos segundos; no se puede con tareas trabajando.').then(s=>s&&reiniciarWeave()),'/modulo':v=>nuevoModulo(v.replace(/^\/m[oó]dulo\s*/i,'').trim()),'/módulo':v=>CMD['/modulo'](v),'/modulos':()=>otraVista('modulos'),'/módulos':()=>otraVista('modulos'),'/visor':v=>abrirVisor(v.replace(/^\/visor\s*/i,'').trim()||null),'/escalar':v=>{const {destino,esfuerzo,texto}=parsearEscalar(v);return (destino||esfuerzo||texto)?escalar(destino,esfuerzo,texto):dialogoEscalar()},'/escalate':v=>CMD['/escalar'](v),'/proyectos':()=>otraVista('proyectos'),'/gasto':()=>otraVista('gasto'),'/ajustes':()=>otraVista('ajustes'),'/modelo':v=>cmdModelo(v),'/model':v=>cmdModelo(v),'/orquestar':v=>cmdOrquestar(v),'/presupuesto':v=>cmdPresupuesto(v),'/cola':v=>cmdCola(v),'/tablero':()=>otraVista('tablero'),'/tutorial':()=>otraVista('tutorial'),'/progreso':()=>otraVista('proyectos'),'/kanban':()=>otraVista('tablero'),'/tope':v=>cmdPresupuesto(v),'/interfaz':v=>ponerInterfaz(/clean|limpi/i.test(v)?'clean':/open|coded/i.test(v)?'open-coded':limpia()?'open-coded':'clean',true),'/bugs':()=>bugs(),'/nueva':()=>nueva(),'/tareas':()=>nueva(),'/parar':()=>accion('p'),'/guardar':()=>accion('g'),'/tests':()=>accion('t'),'/merge':()=>accion('m'),'/descartar':()=>accion('x'),'/cambios':()=>accion('v'),'/code':()=>irSeccion('code'),'/chat':()=>irSeccion('chat'),'/upgrades':()=>irSeccion('upgrades'),'/mejoras':()=>irSeccion('upgrades')};
+/* "/modelo" abre el selector; "/modelo auto" vuelve al automático; "/modelo opus high" o
+   "/modelo openrouter:casa/modelo:free" lo fijan para lo siguiente que se pida */
+function cmdModelo(v){
+ const p=v.trim().split(/\s+/).slice(1);if(!p.length)return dialogoModelo();
+ if(/^auto(m[aá]tico)?$/i.test(p[0])){S.manual[modo()]=null;renderChip();return toast('modelo automático')}
+ const m=partirEscrito(p[0],ALIAS),e=(p[1]||'').toLowerCase();if(ESF.includes(e))m.esfuerzo=e;
+ S.manual[modo()]=m;renderChip();toast(`modelo de lo siguiente: ${m.modelo}${m.esfuerzo?' · '+m.esfuerzo:''}`);revisarPicoElegido();
+}
+/* "/cola" enseña la cola; "/cola <encargo>" lo deja en ella: saldrá cuando le toque (y, si es de deepseek, fuera de la hora pico) */
+async function cmdCola(v){
+ const texto=v.replace(/^\/cola\s*/i,'').trim();
+ if(!texto)return otraVista('cola');
+ if(modo()==='chat')return toast('la cola es para tareas de CODE: un chat se contesta en el momento');
+ const pid=+$('proy').value;if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
+ const como={manual:S.manual.code||undefined,orquestar:S.manual.code||S.orq===null?undefined:S.orq};
+ try{const r=await api('POST','/api/tareas',{proyecto_id:pid,texto,en_cola:true,...como});toast(`en cola: tarea #${r.id}. /cola para verla`,6000);await refrescar(true)}catch(e){toast('⚠ '+e.message,8000)}
+}
+/*presupuesto:ini*/
+/* "/presupuesto 2.5" → tope en dólares; "/presupuesto vueltas 30" → en vueltas; "no" lo quita;
+   las dos cosas a la vez también ("/presupuesto 3 vueltas 20"). Devuelve {usd?, vueltas?} o null si no se entiende. */
+function parsearPresupuesto(v){
+ const p=v.trim().split(/\s+/).slice(1),o={},no=x=>/^(no|sin|nada|quitar|off)$/i.test(x),n=x=>/^\$?\d+([.,]\d+)?$/.test(x)?+x.replace('$','').replace(',','.'):NaN;
+ for(let i=0;i<p.length;i++){
+  if(/^(vueltas?|turnos?)$/i.test(p[i])){const x=p[++i]||'';if(no(x))o.vueltas=null;else if(Number.isInteger(n(x))&&n(x)>0)o.vueltas=n(x);else return null}
+  else{const x=/^(usd|d[oó]lares?)$/i.test(p[i])?(p[++i]||''):p[i];if(no(x))o.usd=null;else if(n(x)>0)o.usd=n(x);else return null}
+ }
+ return Object.keys(o).length?o:null;
+}
+function textoPresupuesto(e){
+ const a=e.tope_usd!=null?`${usd(e.usd||0)} est. de ${usd(e.tope_usd)}`:'sin tope en dólares',b=e.tope_vueltas!=null?`${e.vueltas} de ${e.tope_vueltas} vueltas`:'sin tope de vueltas';
+ return `presupuesto: ${a} · ${b}${e.agotado?' · agotado':''}`;
+}
+/*presupuesto:fin*/
+async function cmdPresupuesto(v){
+ const tt=S.vista==='sesion'?S.t:null,o=parsearPresupuesto(v),solo=v.trim().split(/\s+/).length<2;
+ if(!tt)return toast(o?'abre la tarea a la que quieres ponerle tope; el de las tareas nuevas está en ajustes [,]':'/presupuesto 2.5 · /presupuesto vueltas 30 · /presupuesto no — con una tarea abierta',7000);
+ if(!o&&!solo)return toast('no lo entiendo. prueba: /presupuesto 2.5 · /presupuesto vueltas 30 · /presupuesto no',7000);
+ try{const e=await api('POST',`/api/tareas/${tt.id}/presupuesto`,o||{});toast(textoPresupuesto(e),7000);await refrescar(true)}catch(x){toast('⚠ '+x.message,8000)}
+}
+/* "/orquestar" cambia si la tarea nueva se orquesta; "/orquestar <encargo>" la lanza (o sigue la abierta) orquestada */
+async function cmdOrquestar(v){
+ const texto=v.replace(/^\/orquestar\s*/i,'').trim(),tt=S.vista==='sesion'?S.t:null;
+ if(modo()==='chat')return toast('el orquestador es para CODE: un chat no reparte pasos');
+ if(tt&&!cerrada(tt.estado)){
+  if(!texto)return toast('escribe el encargo: /orquestar <qué hay que hacer>');
+  if(tt.trabajando||abierta(tt.estado))return toast('el agente sigue trabajando: espera o escribe /parar');
+  try{await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto,orquestar:true});S.decOculta=true;S.verMsg=false;await refrescar(true)}catch(e){toast('⚠ '+e.message,8000)}
+  return;
+ }
+ if(texto){S.orq=true;S.manual.code=null;renderChip();return enviar(texto)}
+ const ahora=S.orq===null?!!AJ.d?.ajustes?.orquestador?.activo:S.orq;S.orq=!ahora;if(S.orq)S.manual.code=null;renderChip();
+ toast(S.orq?'la próxima tarea irá con orquestador: un director reparte los pasos':'la próxima tarea irá sin orquestador');
+}
 async function enviar(v){
  if(S.sec==='cine'&&!S.act&&!v.startsWith('/'))return cineTiquete({logline:v});   // en la sala, una frase abre el tiquete
  if(v.startsWith('/')){const f=CMD[v.split(/\s/)[0].toLowerCase()];if(f)return f(v);return toast('comandos: '+Object.keys(CMD).join(' '),7000)}
@@ -2088,19 +2732,32 @@ async function enviar(v){
     if(r==='esc')return;
     if(r==='s')return escalar(destino,null,v);
    }
+   if(tt.proveedor===(S.pico&&S.pico.activo&&S.pico.proveedor))toast(`⚠ ${S.pico.texto} para pasar esta tarea a claude: /escalar ${S.pico.claude.modelo}`,12000);
    await api('POST',`/api/tareas/${tt.id}/mensaje`,{texto:v});S.decOculta=true;S.verMsg=false;await refrescar(true);return}
   if(!tt&&S.sec==='chat'){  // chat: solo texto, sin rama; proyecto libre salvo que se elija uno
    const sel=$('proy').value;
-   const r=await api('POST','/api/tareas',{tipo:'chat',texto:v,...(sel?{proyecto_id:+sel}:{})});
+   let manual=S.manual.chat||undefined;
+   const ec=await api('POST','/api/enrutar',{tipo:'chat',manual,...(sel?{proyecto_id:+sel}:{})});
+   if(ec.alerta_pico){const d=await decidirPico(ec.alerta_pico,true);
+    if(!d){$('q').value=$('q').value||v;return toast('no se ha enviado nada')}
+    if(d.manual)manual=d.manual}
+   const r=await api('POST','/api/tareas',{tipo:'chat',texto:v,manual,...(sel?{proyecto_id:+sel}:{})});
    await abrir(r.id);return}
   const weave=!tt&&esWeave();
   if(weave&&WV.modo==='modulo')return nuevoModulo(v);
   const pid=tt?tt.proyecto_id:weave?(await api('POST','/api/weave/nucleo',{})).id:+$('proy').value;
   if(!pid){toast('primero da de alta un proyecto');return otraVista('proyectos')}
   if(weave){v=v+NUCLEO_NOTA;cargarProyectos().catch(()=>{})}
-  const e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v});
-  toast(`weave elige ${e.modelo} · ${e.esfuerzo} (clase ${e.clase}${e.sensible?', proyecto sensible':''})`,5000);
-  const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v});
+  const como={manual:S.manual.code||undefined,orquestar:S.manual.code||S.orq===null?undefined:S.orq};
+  let e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v,...como});
+  if(e.alerta_pico){   // deepseek en hora pico: no se lanza sin preguntar
+   const d=await decidirPico(e.alerta_pico,false);
+   if(!d){$('q').value=$('q').value||v;return toast('no se ha lanzado nada')}
+   if(d.en_cola){const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v,en_cola:true,...como});toast(`en cola: tarea #${r.id}. sale cuando acabe la hora pico. /cola para verla`,7000);return refrescar(true)}
+   if(d.manual){como.manual=d.manual;como.orquestar=undefined;e=await api('POST','/api/enrutar',{proyecto_id:pid,texto:v,...como})}
+  }
+  toast(textoEleccion(e)+(e.hora_pico?` · ojo: ${e.hora_pico}. con /cola espera al valle`:''),e.hora_pico?9000:5000);
+  const r=await api('POST','/api/tareas',{proyecto_id:pid,texto:v,...como});
   await abrir(r.id);
  }catch(e){toast('⚠ '+e.message,8000)}
 }
@@ -2109,7 +2766,7 @@ function sb(open){$('app').classList.toggle('nosb',!open);try{localStorage.setIt
 const sbOpen=()=>!$('app').classList.contains('nosb');
 function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')cicloSec();else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos');else if(k==='k')otraVista('workshop');else if(k===',')otraVista('ajustes')}
 $('sbt').addEventListener('click',()=>sb(!sbOpen()));$('sbx').addEventListener('click',()=>sb(false));$('newb').addEventListener('click',()=>nueva());
-$$('.seg button').forEach(b=>b.addEventListener('click',()=>irSeccion(b.dataset.s)));
+$$('.seg button[data-s]').forEach(b=>b.addEventListener('click',()=>irSeccion(b.dataset.s)));
 $$('[data-h]').forEach(b=>b.addEventListener('click',()=>hk(b.dataset.h)));
 $('q').addEventListener('keydown',e=>{
  if(e.key==='Tab'&&S.vista==='sesion'&&!S.act&&esWeave()){e.preventDefault();cambiarModoWeave();return}
@@ -2149,27 +2806,38 @@ addEventListener('keydown',e=>{
  if(S.vista==='visor'&&k==='r'){recargarVisor();return}
  if(S.vista==='modulo'&&k==='r'){recargarModulo();return}
 if(k==='f'){e.preventDefault();sb(true);$('sbq').focus();return}
- if('bmnpg!wo'.includes(k)){e.preventDefault();hk(k);return}  // sin preventDefault, la letra acababa escrita en el prompt
+ if('bmnpg!wok,'.includes(k)){e.preventDefault();hk(k);return}  // sin preventDefault, la letra acababa escrita en el prompt
  if(k==='/'){e.preventDefault();$('q').focus()}
 });
 let tickN=0;
-function tickUi(){$('clk').textContent=new Date().toTimeString().slice(0,8);renderRt();if(++tickN%7===0&&S.t&&(S.t.trabajando||abierta(S.t.estado)))renderLog()}
+/* reloj, oleaje del estado y salida en vivo: 7 veces por segundo con animaciones, una sin ellas («clean» o ahorro) */
+function tickUi(){
+ const lento=limpia()||ahorro();setTimeout(tickUi,lento?1000:150);
+ if(document.hidden)return;
+ const h=new Date().toTimeString().slice(0,ahorro()?5:8);if($('clk').textContent!==h)$('clk').textContent=h;   /* en ahorro, sin segundos: un repintado por minuto */
+ renderRt();if((lento||++tickN%7===0)&&S.t&&(S.t.trabajando||abierta(S.t.estado)))renderLog();
+}
+/* logo y mini olas de la lista: 16 veces por segundo; en ahorro, de vez en cuando; en «clean», solo la luz del logo cada 16 s */
+function animar(){const l=limpia(),a=ahorro();setTimeout(animar,l||a?2000:60);if(!l){logoTick();miniWaves()}else logoPasa()}
+/* los módulos se miran cada 4 s (cada 15 en ahorro) y solo con la ventana a la vista */
+function vigilarModulos(){setTimeout(vigilarModulos,ahorro()?15000:4000);if(!document.hidden)cargarModulos().catch(()=>{})}
 async function boot(){
  measure();size();
  let o=true;try{o=localStorage.getItem('weave-sb')!=='0'}catch(e){}
  sb(o&&!matchMedia('(max-width:900px)').matches);
- requestAnimationFrame(wave);setInterval(tickUi,150);setInterval(()=>{logoTick();miniWaves()},60);
- try{[,S.modelos]=await Promise.all([cargarProyectos(),api('GET','/api/modelos')])}catch(e){toast('⚠ '+e.message)}
+ arrancarOlas();tickUi();animar();
+ try{[,S.modelos]=await Promise.all([cargarProyectos(),api('GET','/api/modelos'),cargarAjustes().catch(()=>null)]);ponerProveedores(S.modelos.proveedores)}catch(e){toast('⚠ '+e.message)}
  await cargarModulos().catch(()=>{});
  ruta('');show();await recargarTareas();  // siempre en un chat nuevo: la app no reabre la última tarea ni el último hash
  bucle();
- setInterval(()=>{if(!document.hidden)cargarModulos().catch(()=>{})},4000);
+ setTimeout(vigilarModulos,4000);
+ const mirarPico=()=>api('GET','/api/pico').then(d=>{S.pico=d}).catch(()=>{});mirarPico();setInterval(()=>{if(!document.hidden)mirarPico()},60000);
  mirarSalud();setInterval(()=>{if(!document.hidden)mirarSalud()},60000);$('sos').onclick=()=>otraVista('salud');
  mirarActualizacion();setTimeout(mirarActualizacion,20000);setInterval(()=>{if(!document.hidden)mirarActualizacion()},1800000);
- $('upd').onclick=actualizarWeave;
+ $('upd').onclick=actualizarWeave;$('mdl').onclick=()=>S.vista==='sesion'&&S.t&&!cerrada(S.t.estado)?dialogoEscalar():dialogoModelo();
  setInterval(()=>{if(!document.hidden&&S.vista==='visor'&&V.auto)vigilarVisor().catch(()=>{})},1000);
 }
-addEventListener('resize',()=>{measure();size();pnls.forEach(frame);renderEd();renderLog()});
+addEventListener('resize',()=>{measure();size();CF.ult=KF.ult=WV.ult=-1e9;pnls.forEach(frame);renderEd();renderLog()});
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
 }
 </script>

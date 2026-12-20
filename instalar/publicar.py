@@ -12,6 +12,9 @@ etiqueta vX.Y.Z, lo sube todo y crea la release en GitHub con el ZIP adjunto (co
 
 Los clientes detectan la versión nueva por la etiqueta (weave/actualizar.py). Si algo falla
 antes de subir, no queda nada a medias en GitHub.
+
+Con la release creada, el flujo «Instaladores» de GitHub Actions le adjunta solo los
+instaladores nativos (.exe, .dmg, .deb y paquete de Arch) hechos con ese mismo ZIP.
 """
 
 import argparse
@@ -170,7 +173,8 @@ def main(argv=None):
         pass
     if not a.version and not a.subir:
         p.error("di la versión (X.Y.Z) o usa --subir")
-    hermes = Path(os.environ.get("HERMES_HOME") or Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "hermes")
+    hermes = Path(os.environ.get("HERMES_HOME") or (Path(os.environ["LOCALAPPDATA"]) / "hermes" if os.name == "nt" and os.environ.get("LOCALAPPDATA")
+                                                    else Path.home() / ".hermes"))
     modulos = Path(os.environ.get("WEAVE_MODULOS") or (RAIZ.parent / "Weave-modulos"))
     try:
         r = publicar(a.version, a.notas, simular=a.simular, sin_tests=a.sin_tests, solo_subir=a.subir,

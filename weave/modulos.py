@@ -141,21 +141,40 @@ nada de internet, y la lógica que pongas en archivos `.js` aparte si es fácil
 comprobarla desde Python (por ejemplo, datos de ejemplo en JSON).
 """
 
-CORRER_TESTS = '''"""Corre los tests: tests/ (el contrato de los módulos) y <módulo>/tests/ de cada uno."""
+CORRER_TESTS = '''"""Corre los tests: tests/ (el contrato de los módulos) y <módulo>/tests/ de cada uno.
+
+Los tests de un módulo instalado desde el Workshop NO se corren: son código de otra persona, y
+correrlos sería ejecutarlo sin que nadie lo haya aprobado. Sus ids están en .workshop-instalados
+(uno por línea); si haces tuyo un módulo, quita su id de ahí."""
 import sys
 import unittest
 from pathlib import Path
 
 raiz = Path(__file__).resolve().parent
+try:
+    ajenos = set((raiz / ".workshop-instalados").read_text(encoding="utf-8").split())
+except OSError:
+    ajenos = set()
 cargador = unittest.TestLoader()
 suite = unittest.TestSuite()
 suite.addTests(cargador.discover(str(raiz / "tests"), top_level_dir=str(raiz)))
 for d in sorted(raiz.iterdir()):
     if (d / "modulo.json").is_file() and (d / "tests").is_dir():
+        if d.name in ajenos:
+            print(f"{d.name}: es del Workshop; sus tests no se corren.")
+            continue
         suite.addTests(cargador.discover(str(d / "tests"), top_level_dir=str(d / "tests")))
 r = unittest.TextTestRunner(verbosity=1).run(suite)
 sys.exit(0 if r.wasSuccessful() else 1)
 '''
+
+# La versión anterior de correr_tests.py, tal como se generó: si el proyecto aún la tiene sin tocar,
+# se cambia por la nueva (corría los tests de los módulos del Workshop sin aprobación de nadie).
+CORRER_TESTS_ANTERIOR = '"""Corre los tests: tests/ (el contrato de los módulos) y <módulo>/tests/ de cada uno."""\nimport sys\nimport unittest\nfrom pathlib import Path\n\nraiz = Path(__file__).resolve().parent\ncargador = unittest.TestLoader()\nsuite = unittest.TestSuite()\nsuite.addTests(cargador.discover(str(raiz / "tests"), top_level_dir=str(raiz)))\nfor d in sorted(raiz.iterdir()):\n    if (d / "modulo.json").is_file() and (d / "tests").is_dir():\n        suite.addTests(cargador.discover(str(d / "tests"), top_level_dir=str(d / "tests")))\nr = unittest.TextTestRunner(verbosity=1).run(suite)\nsys.exit(0 if r.wasSuccessful() else 1)\n'
+INSTALADOS_WORKSHOP = ".workshop-instalados"
+# ids que no puede llevar un módulo: pisarían archivos del proyecto de módulos o del almacén interno
+IDS_RESERVADOS = {"tests", "data", "datos", "archivos", "aprobados", "congelados", "caidas"}
+
 
 TEST_CONTRATO = r'''"""El contrato de los módulos (README.md): lo comprueba cada rama antes de fusionarse."""
 import ast
@@ -206,6 +225,40 @@ GITIGNORE = "__pycache__/\n*.pyc\n"
 
 def hash_archivo(ruta):
     return hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+
+
+MAX_OTROS_PY = 200
+
+
+def otros_py(carpeta):
+    """[(ruta relativa, Path)] de los .py del módulo que no son backend.py (ni sus tests): lo que
+    el backend puede importar. Entran en la aprobación igual que backend.py."""
+    carpeta = Path(carpeta)
+    out = []
+    for p in sorted(carpeta.rglob("*.py")):
+        rel = p.relative_to(carpeta)
+        if rel.as_posix() == "backend.py" or rel.parts[0] == "tests" or any(x in IGNORAR or x.startswith(".") for x in rel.parts):
+            continue
+        if p.is_file() and not p.is_symlink():
+            out.append((rel.as_posix(), p))
+        if len(out) >= MAX_OTROS_PY:
+            break
+    return out
+
+
+def hash_backend(carpeta, codigo=None):
+    """Lo que el usuario aprueba: backend.py y, si los hay, los demás .py del módulo. Con solo
+    backend.py es el sha256 de ese archivo (las aprobaciones de antes siguen valiendo)."""
+    carpeta = Path(carpeta)
+    codigo = (carpeta / "backend.py").read_bytes() if codigo is None else codigo
+    h = hashlib.sha256(codigo).hexdigest()
+    otros = otros_py(carpeta)
+    if not otros:
+        return h
+    total = hashlib.sha256(h.encode("ascii"))
+    for rel, p in otros:
+        total.update(rel.encode("utf-8") + b"\0" + hashlib.sha256(p.read_bytes()).digest())
+    return total.hexdigest()
 
 
 def leer_manifiesto(carpeta):
@@ -282,8 +335,20 @@ class Modulos:
             if not p.exists():
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(texto, encoding="utf-8", newline="\n")
+        self.poner_al_dia()
         raiz, pasos = _ramas.preparar_repo(r, crear=True, identidad=identidad)
         return Path(raiz), pasos
+
+    def poner_al_dia(self):
+        """Cambia el correr_tests.py generado por una versión anterior, si nadie lo tocó. True si lo cambió."""
+        p = self.ruta / "correr_tests.py"
+        try:
+            if p.read_text(encoding="utf-8").replace("\r\n", "\n") != CORRER_TESTS_ANTERIOR:
+                return False
+            p.write_text(CORRER_TESTS, encoding="utf-8", newline="\n")
+        except OSError:
+            return False
+        return True
 
     # ---------- listar ----------
     def listar(self, base=None):
@@ -294,8 +359,8 @@ class Modulos:
         for d in sorted(base.iterdir(), key=lambda x: x.name):
             if not d.is_dir() or not (d / "modulo.json").is_file():
                 continue
-            if not ID_VALIDO.match(d.name):
-                out.append({"id": d.name, "error": "nombre de carpeta no válido (minúsculas, números y guiones)"})
+            if not ID_VALIDO.match(d.name) or d.name in IDS_RESERVADOS:
+                out.append({"id": d.name, "error": "nombre de carpeta no válido o reservado"})
                 continue
             m, error = leer_manifiesto(d)
             item = {"id": d.name, "firma": firma_carpeta(d), "error": error}
@@ -309,9 +374,12 @@ class Modulos:
         return hashlib.sha1(json.dumps([(m["id"], m.get("firma"), m.get("backend_estado"))
                                         for m in self.listar(base)]).encode()).hexdigest()[:16]
 
+    def _validar_id(self, mid):
+        if not ID_VALIDO.match(mid or "") or mid in IDS_RESERVADOS:
+            raise ErrorModulo("Nombre de módulo no válido o reservado.")
+
     def carpeta(self, mid, base=None):
-        if not ID_VALIDO.match(mid or ""):
-            raise ErrorModulo("Nombre de módulo no válido.")
+        self._validar_id(mid)
         d = Path(base or self.ruta) / mid
         if not (d / "modulo.json").is_file():
             raise ErrorModulo(f"No existe el módulo «{mid}».")
@@ -322,12 +390,13 @@ class Modulos:
         d = self.carpeta(mid, base).resolve()
         rel = (rel or "").replace("\\", "/").lstrip("/") or "index.html"
         p = (d / rel).resolve()
+        if p.is_dir():
+            p = (p / "index.html").resolve()
         if p != d and d not in p.parents:
             return None
-        if any(parte in IGNORAR or parte.startswith(".") for parte in p.relative_to(d).parts):
+        rel_real = p.relative_to(d)
+        if any(parte in IGNORAR or parte.startswith(".") for parte in rel_real.parts) or _ramas._SECRETO.search(rel_real.as_posix()):
             return None
-        if p.is_dir():
-            p = p / "index.html"
         return p if p.is_file() else None
 
     # ---------- aprobación del backend ----------
@@ -341,15 +410,23 @@ class Modulos:
         b = Path(base or self.ruta) / mid / "backend.py"
         if not b.is_file():
             return "falta"
-        return "aprobado" if hash_archivo(b) in self._aprobados().get(mid, []) else "pendiente"
+        return "aprobado" if hash_backend(b.parent) in self._aprobados().get(mid, []) else "pendiente"
 
     def backend(self, mid, base=None):
-        """Código, hash y estado de backend.py, para que el usuario lo revise."""
-        b = self.carpeta(mid, base) / "backend.py"
+        """Código, hash y estado del backend, para que el usuario lo revise: backend.py y, detrás,
+        los demás .py del módulo (lo que puede importar). Se aprueba todo junto."""
+        d = self.carpeta(mid, base)
+        b = d / "backend.py"
         if not b.is_file():
             raise ErrorModulo(f"«{mid}» no tiene backend.py.")
-        codigo = b.read_text(encoding="utf-8", errors="replace")
-        return {"codigo": codigo, "hash": hash_archivo(b), "estado": self.estado_backend(mid, base)}
+        crudo = b.read_bytes()
+        codigo = crudo.decode("utf-8", errors="replace")
+        otros = otros_py(d)
+        for rel, p in otros:
+            codigo += f"\n\n# ══════ {rel} (otro archivo del módulo; se aprueba con el backend) ══════\n" + \
+                      p.read_text(encoding="utf-8", errors="replace")
+        return {"codigo": codigo, "hash": hash_backend(d, crudo), "estado": self.estado_backend(mid, base),
+                "archivos": ["backend.py"] + [rel for rel, _ in otros]}
 
     def aprobar(self, mid, h, base=None):
         """Aprueba el backend.py exacto que el usuario vio (por su hash)."""
@@ -374,16 +451,17 @@ class Modulos:
         if error or not m["backend"]:
             raise ErrorModulo(error or f"«{mid}» no tiene backend.")
         b = d / "backend.py"
-        h = hash_archivo(b)
+        codigo = b.read_bytes()   # se aprueba y se ejecuta ESTE texto: una sola lectura
+        h = hash_backend(d, codigo)
         if h not in self._aprobados().get(mid, []):
             raise PermissionError(f"El backend de «{mid}» espera tu aprobación (cada cambio se vuelve a aprobar).")
         motivo = _salud.congelado(self.datos, mid)
         if motivo:
             raise PermissionError(f"«{mid}» está congelado y su backend no corre. {motivo}")
         with _salud.EnUso(self.datos, mid):   # si el proceso muere aquí dentro, al volver se sabe qué módulo fue
-            return self._correr_backend(mid, peticion, b, h)
+            return self._correr_backend(mid, peticion, b, h, codigo)
 
-    def _correr_backend(self, mid, peticion, b, h):
+    def _correr_backend(self, mid, peticion, b, h, codigo):
         clave = str(b.resolve())
         with self._cerrojo:
             guardado = self._cache.get(clave)
@@ -392,7 +470,10 @@ class Modulos:
             else:
                 spec = importlib.util.spec_from_file_location(f"weave_modulo_{mid.replace('-', '_')}_{h[:8]}", b)
                 modulo = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(modulo)
+                # No exec_module: usaría __pycache__/backend.*.pyc, que Python da por bueno si coinciden
+                # el segundo de modificación y el tamaño del .py. Correría un bytecode que no es el
+                # del hash aprobado (una versión anterior del mismo tamaño, o un .pyc puesto a mano).
+                exec(compile(codigo, str(b), "exec"), modulo.__dict__)
                 self._cache[clave] = (h, modulo)
         manejar = getattr(modulo, "manejar", None)
         if not callable(manejar):
@@ -405,31 +486,36 @@ class Modulos:
         return 200, r
 
     # ---------- datos propios ----------
+    def _archivo_datos(self, mid):
+        """Ruta aislada de los datos JSON de un módulo (nunca comparte carpeta con aprobados.json)."""
+        self._validar_id(mid)
+        return self.datos / "datos" / f"{mid}.json"
+
     def leer_datos(self, mid):
-        if not ID_VALIDO.match(mid or ""):
-            raise ErrorModulo("Nombre de módulo no válido.")
-        try:
-            return json.loads((self.datos / f"{mid}.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        nuevo = self._archivo_datos(mid)
+        for ruta in (nuevo, self.datos / f"{mid}.json"):   # respaldo para instalaciones anteriores
+            try:
+                return json.loads(ruta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        return None
 
     def guardar_datos(self, mid, obj):
-        if not ID_VALIDO.match(mid or ""):
-            raise ErrorModulo("Nombre de módulo no válido.")
+        destino = self._archivo_datos(mid)
         texto = json.dumps(obj, ensure_ascii=False)
         if len(texto.encode("utf-8")) > MAX_DATOS:
             raise ErrorModulo("Los datos del módulo pasan de 1 MB.")
-        self.datos.mkdir(parents=True, exist_ok=True)
+        destino.parent.mkdir(parents=True, exist_ok=True)
         # Un temporal por escritura y de una en una: con un nombre fijo, dos guardados a la vez
         # (el módulo guarda sus ajustes al cargar y al cambiar algo) se pisaban el temporal y
         # el segundo fallaba con FileNotFoundError.
-        tmp = self.datos / f"{mid}.{uuid.uuid4().hex[:8]}.tmp"
+        tmp = destino.parent / f"{mid}.{uuid.uuid4().hex[:8]}.tmp"
         with self._cerrojo_datos:
             try:
                 tmp.write_text(texto, encoding="utf-8")
                 for intento in range(10):
                     try:
-                        os.replace(tmp, self.datos / f"{mid}.json")
+                        os.replace(tmp, destino)
                         break
                     except PermissionError:  # Windows: alguien lo está leyendo ahora mismo
                         if intento == 9:

@@ -13,6 +13,7 @@
   diagnóstico dentro. La tarea trabaja en una rama del repo roto, con tests y con tu merge.
 """
 
+import atexit
 import importlib.util
 import json
 import os
@@ -101,6 +102,21 @@ def descongelar(datos, mid=None):
 
 # ---------------------------------------------------------------- quién tiró el cliente
 
+_marcas = set()   # marcas de llamadas en marcha en ESTE proceso
+
+
+@atexit.register
+def _quitar_marcas():
+    """Salida ordenada (reinicio, actualización, Ctrl+C): las llamadas que corta no son una caída.
+    Los hilos del servidor son demonios y mueren sin pasar por __exit__; sin esto, dos reinicios en
+    media hora con una llamada en marcha «apartaban» el módulo. Una caída de verdad no pasa por aquí."""
+    for p in list(_marcas):
+        try:
+            p.unlink()
+        except OSError:
+            pass
+
+
 class EnUso:
     """Marca que el backend de un módulo está corriendo. Si el proceso muere dentro, la marca se queda."""
 
@@ -111,11 +127,13 @@ class EnUso:
         try:
             self.ruta.parent.mkdir(parents=True, exist_ok=True)
             self.ruta.write_text(str(time.time()), encoding="utf-8")
+            _marcas.add(self.ruta)
         except OSError:
             pass
         return self
 
     def __exit__(self, *_):
+        _marcas.discard(self.ruta)
         try:
             self.ruta.unlink()
         except OSError:
@@ -170,7 +188,10 @@ def apartar_modulo(modulos, mid, motivo):
     try:
         anteriores = _ramas.git("log", "--format=%H", "-n", "2", "--", mid, cwd=ruta, check=False).stdout.split()
         limpio = not _ramas.git("status", "--porcelain", "--", mid, cwd=ruta, check=False).stdout.strip()
-        if len(anteriores) == 2 and limpio and _ramas.rama_actual(ruta) == "main":
+        # el penúltimo commit puede ser el que BORRÓ el módulo (instalado, quitado y vuelto a instalar):
+        # ahí no hay versión a la que volver, y descubrirlo después del `git rm` dejaba el módulo borrado.
+        if len(anteriores) == 2 and limpio and _ramas.rama_actual(ruta) == "main" and _ramas.git(
+                "cat-file", "-e", f"{anteriores[1]}:{mid}/modulo.json", cwd=ruta, check=False).returncode == 0:
             z = g.post_mortem(instalacion(), f"modulo-{mid}", [carpeta], motivo + " Esta es la versión que fallaba; el módulo volvió a la anterior.",
                               mover=False, extra={"modulo": mid, "commit_que_fallaba": anteriores[0], "commit_restaurado": anteriores[1]})
             _ramas.git("rm", "-r", "-q", "--", mid, cwd=ruta)
@@ -221,16 +242,28 @@ def _zip_de(nombre, raiz=None):
     return z
 
 
-def restaurar(nombre, raiz=None):
+def restaurar(nombre, raiz=None, modulos=None):
     """Devuelve a su sitio lo que el post mortem MOVIÓ. Nunca pisa: lo que ya existe se queda como está."""
     z = _zip_de(nombre, raiz)
     devueltos, saltados = [], []
+    inst = Path(raiz or instalacion()).resolve()
+    raices = [inst, Path(modulos or guardian().modulos_de(inst)).resolve()]
     with zipfile.ZipFile(z) as f:
+        nombres = set(f.namelist())
         m = json.loads(f.read("MANIFIESTO.json"))
         for a in m.get("archivos") or []:
             if "en_zip" not in a:
                 continue
-            destino = Path(a["original"])
+            destino = Path(str(a.get("original") or ""))
+            # El manifiesto viene dentro del ZIP: no se le cree a ciegas. Solo se devuelve a la
+            # instalación o al proyecto de módulos, y nunca dentro de .git (un ZIP dejado en
+            # data/postmortem podía escribir en cualquier ruta del equipo).
+            fijo = destino.resolve() if destino.is_absolute() else None
+            if fijo is None or not any(fijo.is_relative_to(r) for r in raices) or \
+                    any(x.lower() == ".git" for x in fijo.parts) or a["en_zip"] not in nombres:
+                saltados.append(str(destino))
+                continue
+            destino = fijo
             if destino.exists():
                 saltados.append(str(destino))
                 continue

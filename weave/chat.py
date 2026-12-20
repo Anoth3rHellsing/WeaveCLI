@@ -15,6 +15,7 @@ from pathlib import Path
 
 from weave import enrutado as _enrutado
 from weave import precios as _precios
+from weave import proveedores as _proveedores
 from weave import registro as _registro
 
 TIPO = "chat"
@@ -75,19 +76,23 @@ def es_carpeta_de_chat(ruta):
         return False
 
 
-def eleccion(sensible, manual=None, datos_precios=None):
-    """Lo que se usa para un chat: el modelo barato (o la elección manual, validada)."""
+def eleccion(sensible, manual=None, datos_precios=None, fijo=None):
+    """Lo que se usa para un chat, por este orden: la elección manual (validada), el modelo fijo
+    del chat en ajustes (`fijo`, si vale para el proyecto) y el barato de siempre."""
     datos_precios = datos_precios or _precios.leer()
+    base = {"clase": CLASE, "motivo": "chat de solo texto"}
     if manual:
-        modelo = manual["modelo"]
-        proveedor = _enrutado._proveedor(datos_precios, modelo)
-        if sensible and proveedor == "deepseek":
-            raise ValueError("Este proyecto es sensible: no puede ir a DeepSeek.")
-        return {"clase": CLASE, "motivo": "chat de solo texto", "proveedor": proveedor, "modelo": modelo,
-                "esfuerzo": manual.get("esfuerzo") or ESFUERZO, "origen": "manual"}
-    modelo, esfuerzo = (MODELO_SENSIBLE, ESFUERZO_SENSIBLE) if sensible else (MODELO, ESFUERZO)
-    return {"clase": CLASE, "motivo": "chat de solo texto", "proveedor": _enrutado._proveedor(datos_precios, modelo),
-            "modelo": modelo, "esfuerzo": esfuerzo, "origen": "weave"}
+        from weave import ejecutor as _ejecutor   # aquí dentro: el ejecutor importa este módulo
+        proveedor, modelo, esfuerzo = _ejecutor.modelo_manual(manual, sensible, datos_precios,
+                                                              con_herramientas=False, esfuerzo=ESFUERZO)
+        return dict(base, proveedor=proveedor, modelo=modelo, esfuerzo=esfuerzo, origen="manual")
+    if fijo and _proveedores.permitido(fijo["proveedor"], sensible):
+        return dict(base, proveedor=fijo["proveedor"], modelo=fijo["modelo"], esfuerzo=fijo["esfuerzo"], origen="ajustes")
+    modelo, esfuerzo = MODELO, ESFUERZO   # sensible: el de Claude, salvo que el barato sea de un proveedor autorizado a mano
+    if sensible and _enrutado._proveedor(datos_precios, modelo) not in _proveedores.autorizados(sensible):
+        modelo, esfuerzo = MODELO_SENSIBLE, ESFUERZO_SENSIBLE
+    return dict(base, proveedor=_enrutado._proveedor(datos_precios, modelo), modelo=modelo, esfuerzo=esfuerzo,
+                origen="weave")
 
 
 def texto_relevo(eventos, mensaje):

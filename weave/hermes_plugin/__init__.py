@@ -62,7 +62,10 @@ def _on_post_api_request(**evento):
         log.exception("weave: no se pudo registrar la llamada")
 
 
-_carpetas = {}
+from collections import OrderedDict
+
+_carpetas = OrderedDict()
+_MAX_CARPETAS = 5000
 
 
 def _on_pre_tool_call(tool_name="", args=None, session_id="", **_):
@@ -73,9 +76,14 @@ def _on_pre_tool_call(tool_name="", args=None, session_id="", **_):
         from weave import barrera, proyecto, vida
         if vida.parada(session_id):  # Weave paró esta sesión: ninguna herramienta más
             return {"action": "block", "message": vida.MENSAJE_PARADA}
-        if session_id not in _carpetas:
-            _carpetas[session_id] = proyecto.carpeta_de_sesion(session_id)
-        return barrera.revisar(tool_name, args, _carpetas[session_id])
+        carpeta = _carpetas.get(session_id)
+        if carpeta is None:
+            carpeta = proyecto.carpeta_de_sesion(session_id)
+            if carpeta is not None:  # sin caché en None: la sesión puede aparecer luego en state.db
+                _carpetas[session_id] = carpeta
+                while len(_carpetas) > _MAX_CARPETAS:
+                    _carpetas.popitem(last=False)
+        return barrera.revisar(tool_name, args, carpeta)
     except Exception:
         log.exception("weave: la barrera falló; no se bloquea")
         return None

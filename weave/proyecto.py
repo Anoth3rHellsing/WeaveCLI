@@ -30,7 +30,7 @@ def carpeta_de_sesion(session_id, state_db=None):
     state_db = Path(state_db or ruta_state_db())
     if not session_id or not state_db.exists():
         return None
-    con = sqlite3.connect(f"file:{state_db.as_posix()}?mode=ro", uri=True, timeout=5)
+    con = sqlite3.connect(f"{state_db.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
     try:
         fila = con.execute(
             "SELECT git_repo_root, cwd FROM sessions WHERE id = ?", (session_id,)
