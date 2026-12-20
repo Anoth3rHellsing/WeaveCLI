@@ -110,6 +110,7 @@ const document={hidden:false};const devicePixelRatio=1;
 const en={s:1.05,a:1,c:.16},cur=[255,138,46];
 const mezclaC=(a,b,k)=>a.map((v,i)=>Math.round(v+(b[i]-v)*k));
 let cola=[];const requestAnimationFrame=f=>{cola.push(f);return cola.length};const cancelAnimationFrame=()=>{cola=[]};
+let AHORRO=false;const ahorro=()=>AHORRO;const fotograma=f=>requestAnimationFrame(f);const sinFotograma=(f,r)=>cancelAnimationFrame(r);
 """ + _puro() + "\n" + _dibujo() + r"""
 codeFondo(true);
 let now=1000;for(let i=0;i<40;i++){const f=cola.shift();now+=50;f(now)}
@@ -117,13 +118,18 @@ const antes=CF.t;
 codeFondo(false);
 const apagado=CF.activo;
 LIMPIA=true;codeFondo(true);const enLimpia=CF.activo;LIMPIA=false;   // en la interfaz «clean» el fondo no arranca
-console.log(JSON.stringify({activo:apagado,enLimpia,avanza:antes>0,parts:CF.parts.length,arboles:CF.arboles.length,texto:calls.fillText>1000,trazos:calls.stroke>50,
+// en modo ahorro: un fotograma al encenderse y ninguno más en los 2 s siguientes
+AHORRO=true;codeFondo(true);let cuadros=0,vistos=calls.fillRect||0;
+for(let i=0;i<40;i++){const f=cola.shift();now+=50;f(now);if((calls.fillRect||0)>vistos){cuadros++;vistos=calls.fillRect}}
+codeFondo(false);AHORRO=false;
+console.log(JSON.stringify({activo:apagado,enLimpia,cuadros,avanza:antes>0,parts:CF.parts.length,arboles:CF.arboles.length,texto:calls.fillText>1000,trazos:calls.stroke>50,
  nan:CF.parts.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))}));
 """
         r = _node(js)
         self.assertEqual(r.returncode, 0, r.stderr)
         o = json.loads(r.stdout)
         self.assertFalse(o["activo"])
+        self.assertEqual(o["cuadros"], 1)    # en ahorro, una imagen quieta
         self.assertFalse(o["enLimpia"])
         self.assertTrue(o["avanza"])
         self.assertGreaterEqual(o["parts"], 60)

@@ -194,6 +194,21 @@ select option{background:#120c1e}
 .hero{display:grid;place-items:center;align-content:center;gap:14px;text-align:center}
 #logo{margin:0;font-size:clamp(14px,3.4vw,30px);line-height:1.04;white-space:pre;font-weight:600}
 .sub{color:#9a8bc0}
+/* logo de «clean»: «weave» de un trazo (la urdimbre) y un hilo del color del modelo que lo teje (la trama) */
+#logov{display:none;width:clamp(210px,24vw,340px);height:auto;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#logov .lv-letras{stroke:var(--ink);stroke-width:8}
+#logov .lv-hueco{stroke:var(--bg);stroke-width:13.5}
+#logov .lv-hilo{stroke:var(--acc);stroke-width:5.5}
+#logov .lv-luz{stroke:#fff;stroke-width:5.5;stroke-dasharray:.05 1;stroke-dashoffset:.06;opacity:0}
+/* al entrar: las letras se escriben una tras otra y luego el hilo las cruza de lado a lado */
+#logov.teje .lv-letras path{stroke-dasharray:1;animation:lv-traza .7s cubic-bezier(.16,1,.3,1) backwards;animation-delay:calc(var(--i)*80ms)}
+#logov.teje .lv-hilo{stroke-dasharray:1;animation:lv-traza 1.15s cubic-bezier(.65,0,.35,1) .55s backwards}
+/* de tarde en tarde, una lanzadera de luz recorre el hilo */
+#logov.pasa .lv-luz{animation:lv-pasa 2.2s cubic-bezier(.45,0,.55,1)}
+@keyframes lv-traza{from{stroke-dashoffset:1}}
+@keyframes lv-pasa{0%{stroke-dashoffset:.06;opacity:0}12%{opacity:.75}88%{opacity:.75}100%{stroke-dashoffset:-1;opacity:0}}
+@media(prefers-reduced-motion:reduce){#logov.teje *,#logov.pasa *{animation:none!important}}
+html[data-ahorro] #logov *{animation:none!important}
 .pend{height:auto;min-height:calc(var(--lh)*7);max-height:46vh}
 .pend .in{position:relative;inset:auto;margin:var(--lh) 2ch;white-space:normal;overflow-y:auto;max-height:calc(46vh - var(--lh)*2)}
 .pend button{display:grid;grid-template-columns:4ch 30ch minmax(0,1fr);gap:1ch;width:100%;white-space:normal;line-height:var(--lh)}
@@ -328,7 +343,8 @@ html[data-ui=clean] .aviso{color:#d9bd7a}
 html[data-ui=clean] .tabs{border-bottom:1px solid var(--ln)}
 html[data-ui=clean] .tabs button.on{color:var(--ink)}
 html[data-ui=clean] .seg button.on{background:color-mix(in srgb,var(--mode) 13%,transparent)}
-html[data-ui=clean] #logo{color:var(--acc);text-shadow:none;font-size:clamp(12px,2.2vw,20px);font-weight:400;transition:color .8s ease}
+html[data-ui=clean] #logo{display:none}   /* en «clean» no hay ASCII: el logo es el SVG */
+html[data-ui=clean] #logov{display:block}
 html[data-ui=clean] .sub{color:var(--dim)}
 html[data-ui=clean] #weavev{background:transparent}
 html[data-ui=clean] .wmenu,html[data-ui=clean] .wmenu.on{bottom:auto;top:50%;transform:translate(-50%,-50%);opacity:1;pointer-events:auto;background:var(--pn);transition:none}
@@ -387,6 +403,13 @@ html[data-ui=clean] .blk{opacity:.8}
 <section class="v" id="home">
 <div class="hero">
 <pre id="logo" aria-label="Weave"></pre>
+<svg id="logov" class="teje" viewBox="0 0 470 150" role="img" aria-label="Weave" focusable="false">
+<defs><clipPath id="lv-enc"><rect x="21" y="59" width="20" height="32"/><rect x="65" y="59" width="20" height="32"/><rect x="120" y="59" width="20" height="32"/><rect x="212" y="59" width="20" height="32"/><rect x="319" y="59" width="20" height="32"/><rect x="370" y="59" width="20" height="32"/></clipPath><path id="lv-h" d="M2 84 C6.8 81.5 22.5 69.5 31 69 C39.5 68.5 45.7 81 53 81 C60.3 81 67.7 69 75 69 C82.3 69 87.8 81 97 81 C106.2 81 118.7 69.9 130 69 C141.3 68.1 153.3 73.5 165 75.5 C176.7 77.5 190.5 82.1 200 81 C209.5 79.9 212.5 69.9 222 69 C231.5 68.1 245.3 73.5 257 75.5 C268.7 77.5 280 82.1 292 81 C304 79.9 318.5 69 329 69 C339.5 69 346.5 81 355 81 C363.5 81 370 69.9 380 69 C390 68.1 403.3 74.5 415 75.5 C426.7 76.5 444.2 75.1 450 75" pathLength="1"/></defs>
+<use href="#lv-h" class="lv-hilo"/><use href="#lv-h" class="lv-luz"/>
+<g class="lv-hueco"><path d="M20 40 L42 110 L64 40 L86 110 L108 40"/><path d="M200 75 A35 35 0 1 0 190.9 98.6"/><path d="M292 40 L292 110 M292 75 A35 35 0 1 0 222 75 A35 35 0 1 0 292 75"/><path d="M316 40 L342 110 L368 40"/><path d="M450 75 A35 35 0 1 0 440.9 98.6"/></g>
+<g class="lv-letras"><path d="M20 40 L42 110 L64 40 L86 110 L108 40" pathLength="1" style="--i:0"/><path d="M200 75 A35 35 0 1 0 190.9 98.6" pathLength="1" style="--i:1"/><path d="M292 40 L292 110 M292 75 A35 35 0 1 0 222 75 A35 35 0 1 0 292 75" pathLength="1" style="--i:2"/><path d="M316 40 L342 110 L368 40" pathLength="1" style="--i:3"/><path d="M450 75 A35 35 0 1 0 440.9 98.6" pathLength="1" style="--i:4"/></g>
+<g clip-path="url(#lv-enc)"><use href="#lv-h" class="lv-hilo"/><use href="#lv-h" class="lv-luz"/></g>
+</svg>
 <div class="sub" id="hsub">chat de solo texto :: modelo de bajo coste</div>
 </div>
 <section class="pnl pend" id="pendp" data-t="PENDIENTE :: debrief">
@@ -682,6 +705,15 @@ function logoTick(){
  const t=ahorro()?1.2:performance.now()/1000*(RM?.2:1);   /* en ahorro, el degradado se queda quieto */
  for(const [s,r,c] of lspans){const v=.5+.5*Math.sin(c*.22-t*1.8+Math.sin(r*.7+t*.9)*1.3);s.style.color=`rgb(${v<.5?lerp(DEEP,MID,v*2):lerp(MID,LAV,(v-.5)*2)})`}
  const g=.5+.5*Math.sin(t*.8);$('logo').style.textShadow=ahorro()?'':`0 0 ${10+g*10}px rgba(150,95,240,${.35+g*.25})`;
+}
+/* El logo de «clean» (SVG). Se teje al aparecer, una vez: la clase `teje` viene puesta en el marcado y se quita
+   al acabar. Luego, cada 16 s, una luz recorre el hilo. Con movimiento reducido o en ahorro se queda quieto. */
+const LV=$('logov');let lvN=0;
+LV.addEventListener('animationend',e=>{if(e.animationName==='lv-pasa')LV.classList.remove('pasa');else if(e.target.classList.contains('lv-hilo'))LV.classList.remove('teje')});
+function logoTeje(){if(RM)return;LV.classList.remove('teje','pasa');void LV.getBoundingClientRect();LV.classList.add('teje')}
+function logoPasa(){
+ if(RM||document.hidden||!$('home').classList.contains('show')||LV.classList.contains('teje')||++lvN%8)return;
+ LV.classList.remove('pasa');void LV.getBoundingClientRect();LV.classList.add('pasa');
 }
 
 /* ---------- marcos ASCII ---------- */
@@ -1858,7 +1890,7 @@ function sonidoArranque(){
 }
 function entrarWeave(){
  if(WV.activo)return;
- WV.activo=true;WV.escena=escenaWeave();WV.t0=performance.now();WV.ult=0;WV.menu='';
+ WV.activo=true;WV.escena=escenaWeave();WV.t0=performance.now();WV.ult=-1e9;WV.menu='';
  const completa=WV.completa&&!RM&&!limpia();if(!limpia())WV.completa=false;
  $('wmenu').classList.remove('on');
  if(completa){WV.intro=true;$('wsalta').classList.remove('no');sonidoArranque()}
@@ -1970,7 +2002,7 @@ function dibujarCode(now){
 }
 function codeFondo(on){
  on=on&&!limpia();const cv=$('ccv');cv.classList.toggle('on',on);
- if(on&&!CF.activo){CF.activo=true;CF.ult=0;CF.W=0;sinFotograma(dibujarCode,0);CF.raf=requestAnimationFrame(dibujarCode)}
+ if(on&&!CF.activo){CF.activo=true;CF.ult=-1e9;CF.W=0;sinFotograma(dibujarCode,0);CF.raf=requestAnimationFrame(dibujarCode)}
  else if(!on&&CF.activo){CF.activo=false;sinFotograma(dibujarCode,CF.raf)}
 }
 function guardarModo(){try{localStorage.setItem('weave-wv-modo',WV.modo)}catch(e){}}
@@ -2262,7 +2294,7 @@ function dibujarCine(now){
 }
 function cineFondo(on){
  on=on&&!limpia();const cv=$('kcv');cv.classList.toggle('on',on);
- if(on&&!KF.activo){KF.activo=true;KF.ult=0;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;sinFotograma(dibujarCine,0);KF.raf=requestAnimationFrame(dibujarCine)}
+ if(on&&!KF.activo){KF.activo=true;KF.ult=-1e9;KF.W=0;KF.t0=performance.now();KF.sem=(Date.now()%2147483646)+1;sinFotograma(dibujarCine,0);KF.raf=requestAnimationFrame(dibujarCine)}
  else if(!on&&KF.activo){KF.activo=false;sinFotograma(dibujarCine,KF.raf)}
 }
 
@@ -2300,7 +2332,7 @@ function ponerInterfaz(tema,guardar){
  try{localStorage.setItem('weave-ui',tema)}catch(e){}
  if(guardar)guardarAjustes({interfaz:tema},tema==='clean'?'interfaz clean: sin animaciones de fondo, colores suaves':'interfaz open coded: la terminal de siempre');
  if(antes===tema)return;
- if(tema==='clean')de.dataset.ui='clean';else delete de.dataset.ui;
+ if(tema==='clean'){de.dataset.ui='clean';logoTeje()}else delete de.dataset.ui;
  for(const [s] of lspans)s.style.color='';$('logo').style.textShadow='';arrancarOlas();
  if(WV.activo){salirWeave();$('wmenu').classList.remove('on')}
  measure();pnls.forEach(frame);show();
@@ -2780,8 +2812,8 @@ function tickUi(){
  const h=new Date().toTimeString().slice(0,ahorro()?5:8);if($('clk').textContent!==h)$('clk').textContent=h;   /* en ahorro, sin segundos: un repintado por minuto */
  renderRt();if((lento||++tickN%7===0)&&S.t&&(S.t.trabajando||abierta(S.t.estado)))renderLog();
 }
-/* logo y mini olas de la lista: 16 veces por segundo; en ahorro, de vez en cuando; en «clean», nada */
-function animar(){const l=limpia(),a=ahorro();setTimeout(animar,l||a?2000:60);if(!l){logoTick();miniWaves()}}
+/* logo y mini olas de la lista: 16 veces por segundo; en ahorro, de vez en cuando; en «clean», solo la luz del logo cada 16 s */
+function animar(){const l=limpia(),a=ahorro();setTimeout(animar,l||a?2000:60);if(!l){logoTick();miniWaves()}else logoPasa()}
 /* los módulos se miran cada 4 s (cada 15 en ahorro) y solo con la ventana a la vista */
 function vigilarModulos(){setTimeout(vigilarModulos,ahorro()?15000:4000);if(!document.hidden)cargarModulos().catch(()=>{})}
 async function boot(){
@@ -2800,7 +2832,7 @@ async function boot(){
  $('upd').onclick=actualizarWeave;$('mdl').onclick=()=>S.vista==='sesion'&&S.t&&!cerrada(S.t.estado)?dialogoEscalar():dialogoModelo();
  setInterval(()=>{if(!document.hidden&&S.vista==='visor'&&V.auto)vigilarVisor().catch(()=>{})},1000);
 }
-addEventListener('resize',()=>{measure();size();CF.ult=KF.ult=WV.ult=0;pnls.forEach(frame);renderEd();renderLog()});
+addEventListener('resize',()=>{measure();size();CF.ult=KF.ult=WV.ult=-1e9;pnls.forEach(frame);renderEd();renderLog()});
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(boot,boot);
 }
 </script>

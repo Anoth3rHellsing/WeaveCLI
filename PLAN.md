@@ -1513,3 +1513,50 @@ regla de `AGENTS.md`, que queda reescrita: nada sensible sale de Anthropic
   dólares no la ve. El historial de cada chat directo queda en claro en
   `data/directo/` (como el de Hermes en su base). El motor no reintenta: un
   corte de red es un error y se vuelve a escribir.
+
+### 20-12-2026, limpieza, modo ahorro y logo de «clean» (pedido del usuario)
+
+- **Datos personales fuera de los archivos.** `PLAN.md` nombraba la carpeta de
+  usuario de Windows; `horarios.yaml` traía como zona de fábrica la de quien
+  desarrolla (ahora `UTC`: quien programe jobs pone la suya); el panel buscaba
+  las películas de la comparativa en una unidad fija (ahora, la carpeta
+  `Weave-comparativa` vecina de Weave); documentos y tests citaban la ruta de
+  la instalación y la ciudad. `tests/test_repo_limpio.py` falla si vuelve una
+  carpeta personal, un correo de verdad o una ruta fija en el código.
+- **Lo que editar archivos no arregla:** el historial de git guarda las
+  versiones anteriores de esos archivos, y cada commit lleva el nombre y el
+  correo de su autor. Si el repositorio se hace público, eso se publica. Las
+  salidas son reescribir el historial o publicar desde un repositorio nuevo
+  con un solo commit; las dos las decide el usuario. Las releases v0.1.0 a
+  v0.3.0 llevan paquetes hechos con los archivos de antes.
+- **Archivos que podrían sobrar:** no se borró nada. La lista, con qué hace
+  cada uno, está en el issue 1 del repositorio.
+- **Modo ahorro** (`rendimiento` en ajustes: auto, completo, ahorro). En
+  ahorro: fondos quietos (se repintan solo si cambia el estado), los bucles
+  de dibujo pasan de pedir fotogramas 60 veces por segundo a un temporizador
+  de un segundo, sin capa de líneas ni brillos, reloj sin segundos, y el
+  cliente pregunta cada 10 s en reposo (2,5 s con algo trabajando) y mira los
+  módulos cada 15 s. En auto se activa con 4 núcleos o 4 GB o menos (lo que
+  cuente el navegador) o si las olas no llegan a 10 fotogramas por segundo;
+  avisa una vez. Para todos: en «clean» el bucle de las olas se para, las
+  olas no se calculan bajo el fondo opaco de CODE/CINE, y `leer_archivo` lee
+  solo el trozo que enseña.
+- **Medido** (Chromium sin ventana ni GPU, 4 núcleos, 10 s en reposo; son
+  cifras de ese equipo, sirven para comparar): Open Coded, de 38 % de CPU de
+  la pestaña a 0,2 % en ahorro (en CODE, de unos 85 % a 1,8 %); Clean, de
+  1,6 % a 0,1 % (0,7 % con el logo nuevo y rendimiento completo); consultas
+  al servidor, de 36 a 6 por minuto. El servidor: 32 MB y menos de 0,3 % de
+  CPU antes y después.
+- **Logo de «clean»:** SVG en línea (`#logov`), sin ASCII: «weave» de un trazo
+  y un hilo del color del modelo que pasa por encima y por debajo de las
+  letras y hace de barra de las «e». Al aparecer se dibuja una vez (1,7 s) y
+  cada 16 s una luz recorre el hilo; entre medias no hay ninguna animación en
+  marcha. Quieto con movimiento reducido y en ahorro. Open Coded conserva su
+  logo ASCII.
+- **Sin probar:** en un equipo modesto de verdad ni con la ventana de
+  pywebview (WebView2); el umbral del modo auto (10 fotogramas por segundo)
+  es una elección razonada, no medida en varios equipos.
+- **Riesgos:** en auto, un equipo de 4 núcleos que iba bien verá las
+  animaciones quietas tras actualizar (avisa y se cambia en ajustes); en
+  ahorro los cambios de otra ventana o de un agente tardan hasta 10 s en
+  verse en reposo.

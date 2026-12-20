@@ -51,6 +51,23 @@ class TestConexion(unittest.TestCase):
         # el script que aplica el tema va aparte, para que el principal siga siendo el único <script> sin atributos
         self.assertEqual(t.count("<script>"), 1)
 
+    def test_el_logo_de_clean_es_un_svg_y_no_ascii(self):
+        t = _texto()
+        self.assertIn("html[data-ui=clean] #logo{display:none}", t)      # el ASCII no se ve en «clean»
+        self.assertIn("html[data-ui=clean] #logov{display:block}", t)
+        svg = re.search(r'<svg id="logov".*?</svg>', t, re.S).group(0)
+        self.assertIn('role="img" aria-label="Weave"', svg)
+        self.assertEqual(svg.count('pathLength="1"'), 6)                 # cinco letras y el hilo: se dibujan con el trazo
+        self.assertNotIn("<text", svg)                                   # letras dibujadas, no una fuente
+        self.assertNotIn("<animate", svg)                                # la animación es CSS: se puede apagar
+        # barata y apagable: solo trazo y opacidad, quieta con movimiento reducido y en modo ahorro
+        for regla in ("@keyframes lv-traza{from{stroke-dashoffset:1}}", "html[data-ahorro] #logov *{animation:none!important}",
+                      "@media(prefers-reduced-motion:reduce){#logov.teje *,#logov.pasa *{animation:none!important}}"):
+            with self.subTest(regla=regla):
+                self.assertIn(regla, t)
+        self.assertNotRegex(t, r"#logov[^{]*\{[^}]*animation:[^;}]*infinite")   # nada en bucle sin fin
+        self.assertIn("function logoTeje(){if(RM)return;", t)
+
     def test_ajustes_modelo_y_orquestador_en_el_cliente(self):
         t = _texto()
         for trozo in ('id="segaj" data-h=","', 'id="aj-auto"', "selModelo('aj-mc'", "selModelo('aj-mh'", 'id="aj-orq"', "selModelo('aj-od'",
