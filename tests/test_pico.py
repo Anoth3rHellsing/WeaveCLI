@@ -117,6 +117,10 @@ class TestAPI(unittest.TestCase):
             self.assertEqual((c["proveedor"], c["alerta_pico"]), ("anthropic", None))
             st, d = self.pedir("GET", "/api/pico")
             self.assertEqual((st, d["activo"], d["proveedor"]), (200, True, "deepseek"))
+            # con el orquestador, el director es de Claude pero el equipo reparte pasos a DeepSeek: también se avisa
+            st, o = self.pedir("POST", "/api/enrutar", dict(mecanica, orquestar=True))
+            self.assertEqual((o["proveedor"], o["orquestar"], o["alerta_pico"]["proveedor"], o["alerta_pico"]["miembros"]),
+                             ("anthropic", True, "deepseek", ["mecanica"]))
         with self.en(VALLE), mock.patch.object(pico, "datetime") as reloj:
             reloj.now.return_value = VALLE
             st, e = self.pedir("POST", "/api/enrutar", mecanica)
@@ -144,6 +148,7 @@ class TestCliente(unittest.TestCase):
                         {"proveedor": "openrouter", "modelo": "casa/n:free", "nombre": "Casa N", "contexto": 1000000, "herramientas": None}]}
         codigo = ("const esc=x=>String(x).replace(/</g,'&lt;');\n" + bloque + "\nconst a=" + json.dumps(a) + ";console.log(JSON.stringify(["
                   "cuerpoPico(a,false),cuerpoPico({...a,gratis:[],sensible:true},true),cuerpoPico({...a,gratis:[]},false),"
+                  "cuerpoPico({...a,miembros:['mecanica']},false),"
                   "botonesPico(a,false),botonesPico({...a,gratis:[]},true),"
                   "decisionPico('enter',a,'casa/n:free'),decisionPico('o',a,'casa/n:free'),decisionPico('o',a,null),"
                   "decisionPico('q',a,null),decisionPico('d',a,null),decisionPico('esc',a,null),"
@@ -152,7 +157,7 @@ class TestCliente(unittest.TestCase):
             (Path(tmp) / "c.js").write_text(codigo, encoding="utf-8")
             r = subprocess.run([shutil.which("node"), str(Path(tmp) / "c.js")], capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        (cuerpo, sensible, sin_cat, botones, botones_chat, claude, gratis, gratis_sin, cola_, seguir, cancelar,
+        (cuerpo, sensible, sin_cat, orquestada, botones, botones_chat, claude, gratis, gratis_sin, cola_, seguir, cancelar,
          aviso, sin_aviso, nulo, k, m, nada) = json.loads(r.stdout)
         self.assertIn('class="alerta"', cuerpo)
         self.assertIn("tarifa doble hasta las 04:00 UTC", cuerpo)
@@ -160,6 +165,8 @@ class TestCliente(unittest.TestCase):
         self.assertIn('<option value="casa/&lt;m>:free">Casa M · 128k de contexto</option>', cuerpo)
         self.assertIn("Casa N · 1M de contexto · herramientas sin confirmar", cuerpo)
         self.assertIn("dejarla en la cola", cuerpo)
+        self.assertNotIn("orquestador", cuerpo)
+        self.assertIn("miembros del equipo: mecanica", orquestada)
         self.assertIn("solo puede usar claude (anthropic), no openrouter", sensible)
         self.assertNotIn("dejarla en la cola", sensible)                      # un chat no se encola
         self.assertIn("no hay gratuitos de openrouter en el catálogo", sin_cat)

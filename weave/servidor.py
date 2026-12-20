@@ -377,22 +377,23 @@ class Manejador(BaseHTTPRequestHandler):
         los gratuitos de OpenRouter del catálogo de hoy. `origen` dice de dónde sale cada uno."""
         vistos, modelos = set(), []
 
-        def poner(proveedor, mid, nombre, origen, entrada=None, salida=None, herramientas=None):
+        def poner(proveedor, mid, nombre, origen, entrada=None, salida=None, herramientas=None, abierto=None):
             if (proveedor, mid) in vistos:
                 return
             vistos.add((proveedor, mid))
             modelos.append({"id": mid, "proveedor": proveedor, "nombre": nombre, "origen": origen,
                             "entrada": entrada, "salida": salida, "gratis": entrada == 0 and salida == 0,
-                            "herramientas": herramientas})
+                            "herramientas": herramientas, "abierto": abierto})
 
         for m in _precios.modelos(_precios.leer()).values():
             if m.get("id_api"):
                 poner(m["proveedor"], m["id_api"], m["nombre"].split(",")[0], "precios", m.get("entrada"), m.get("salida"), True)
         for f in aj["favoritos"]:
             c = _catalogo.modelo(f["proveedor"], f["modelo"], self.ruta_db) or {}
-            poner(f["proveedor"], f["modelo"], f["nombre"], "favorito", c.get("entrada"), c.get("salida"), c.get("herramientas"))
+            poner(f["proveedor"], f["modelo"], f["nombre"], "favorito", c.get("entrada"), c.get("salida"), c.get("herramientas"),
+                  c.get("abierto"))
         for g in _catalogo.gratuitos(self.ruta_db):
-            poner("openrouter", g["id"], g["nombre"], "gratis", g["entrada"], g["salida"], g.get("herramientas"))
+            poner("openrouter", g["id"], g["nombre"], "gratis", g["entrada"], g["salida"], g.get("herramientas"), g.get("abierto"))
         return modelos
 
     def api_modelos(self, con, url, _):
@@ -428,8 +429,10 @@ class Manejador(BaseHTTPRequestHandler):
         if prov and not _proveedores.conocido(prov):
             raise ErrorUsuario("No conozco ese proveedor.")
         gratis = qs.get("gratis", ["0"])[0] in ("1", "true")
+        abiertos = qs.get("abiertos", ["0"])[0] in ("1", "true")
         return self._json(200, {"estado": _catalogo.estado(self.ruta_db), "estimacion": True,
-                                "modelos": _catalogo.buscar(prov or None, qs.get("q", [""])[0], gratis, self.ruta_db)})
+                                "modelos": _catalogo.buscar(prov or None, qs.get("q", [""])[0], gratis, self.ruta_db,
+                                                            abiertos=abiertos)})
 
     def api_catalogo_refrescar(self, con, url, _):
         """Baja el catálogo ahora (OpenRouter y models.dev). Tarda unos segundos; no manda ninguna clave."""
@@ -590,6 +593,12 @@ class Manejador(BaseHTTPRequestHandler):
         pico = _cola.retenida(e)
         # y la alerta con lo que usar en su lugar: Claude por defecto, o un gratuito de OpenRouter
         alerta = _pico.alerta(e["proveedor"], e.get("clase"), sensible, ruta_db=self.ruta_db)
+        if orquestar and not manual:   # el director puede ser de Claude y aun así repartir pasos a DeepSeek
+            equipo = _orquestador.equipo(sensible, aj["orquestador"]["equipo"])
+            de_pico = sorted({m["proveedor"] for m in equipo} | {e["proveedor"]})
+            alerta = next((a for a in (_pico.alerta(p, e.get("clase"), sensible, ruta_db=self.ruta_db) for p in de_pico) if a), None)
+            if alerta:
+                alerta["miembros"] = [m["clave"] for m in equipo if m["proveedor"] == alerta["proveedor"]]
         return self._json(200, dict(e, sensible=sensible, orquestar=orquestar, hora_pico=pico, alerta_pico=alerta))
 
     def api_pico(self, con, url, _):

@@ -437,9 +437,10 @@ def _precio(m):
     return "gratis" if m.get("gratis") else f"{m['entrada']:g} / {m['salida']:g} USD por millón (entrada / salida)"
 
 
-def cmd_catalogo(refrescar=False, gratis=False, proveedor=None, buscar="", ruta_db=None, bajar=None, out=print):
+def cmd_catalogo(refrescar=False, gratis=False, proveedor=None, buscar="", ruta_db=None, bajar=None, out=print,
+                 abiertos=False):
     """El catálogo diario de modelos (OpenRouter y models.dev): su estado y, con --gratis,
-    --proveedor o --buscar, los modelos. Los precios son los que publica cada fuente."""
+    --abiertos, --proveedor o --buscar, los modelos. Los precios son los que publica cada fuente."""
     from weave import catalogo
     if refrescar:
         r = catalogo.refrescar(ruta_db, **({"bajar": bajar} if bajar else {}))
@@ -453,12 +454,13 @@ def cmd_catalogo(refrescar=False, gratis=False, proveedor=None, buscar="", ruta_
         out(f"{fuente}: {e['modelos']} modelos, {e['gratis']} gratuitos, del {e['ts'][:16].replace('T', ' ')} UTC"
             + (" (caducado: tiene más de un día)" if e["caducado"] else "")
             + (f" · el último intento falló: {e['error']}" if e["error"] else ""))
-    if gratis or proveedor or buscar:
-        lista = catalogo.buscar(proveedor or ("openrouter" if gratis else None), buscar, gratis, ruta_db)
+    if gratis or abiertos or proveedor or buscar:
+        lista = catalogo.buscar(proveedor or ("openrouter" if gratis or abiertos else None), buscar, gratis, ruta_db,
+                                abiertos=abiertos)
         out("")
         for m in lista:
             herr = {True: "", False: " · sin herramientas (solo CHAT)", None: ""}[m.get("herramientas")]
-            out(f"  {m['proveedor']}:{m['id']}  —  {_precio(m)}{herr}")
+            out(f"  {m['proveedor']}:{m['id']}  —  {_precio(m)}{herr}{' · pesos abiertos' if m.get('abierto') else ''}")
         out(f"\n{len(lista)} modelo(s). Precios publicados por la fuente; el coste que muestre Weave es una estimación.")
     return 0
 
@@ -511,6 +513,7 @@ def main(argv=None):
     ct = sub.add_parser("catalogo", help="modelos de OpenRouter y models.dev (se refresca solo una vez al día)")
     ct.add_argument("--refrescar", action="store_true", help="bajarlo ahora")
     ct.add_argument("--gratis", action="store_true", help="lista los modelos gratuitos")
+    ct.add_argument("--abiertos", action="store_true", help="lista solo los de pesos abiertos (lo dice la fuente)")
     ct.add_argument("--proveedor", default=None, help="lista los de un proveedor de Hermes (p. ej. openrouter, gemini)")
     ct.add_argument("--buscar", default="", metavar="TEXTO")
     ap = sub.add_parser("app", help="el cliente en su propia ventana (pywebview); si falta, el navegador")
@@ -534,7 +537,7 @@ def main(argv=None):
     if a.cmd == "actualizar":
         return cmd_actualizar(a.puerto)
     if a.cmd == "catalogo":
-        return cmd_catalogo(a.refrescar, a.gratis, a.proveedor, a.buscar)
+        return cmd_catalogo(a.refrescar, a.gratis, a.proveedor, a.buscar, abiertos=a.abiertos)
     if a.cmd == "banco":
         return cmd_banco(a)
     if a.cmd == "horarios":

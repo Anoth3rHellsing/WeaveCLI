@@ -37,7 +37,8 @@ def _gratis(chat, sensible, ruta_db):
         return []
     lista = [m for m in _catalogo.gratuitos(ruta_db) if chat or m.get("herramientas") is not False]
     return [{"proveedor": "openrouter", "modelo": m["id"], "nombre": m.get("nombre") or m["id"],
-             "contexto": m.get("contexto"), "herramientas": m.get("herramientas")} for m in lista[:MAX_GRATIS]]
+             "contexto": m.get("contexto"), "herramientas": m.get("herramientas"), "abierto": m.get("abierto")}
+            for m in lista[:MAX_GRATIS]]
 
 
 def alerta(proveedor, clase=None, sensible=False, chat=False, ruta_db=None, ahora=None, datos_precios=None, enrutado=None):

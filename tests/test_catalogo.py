@@ -13,11 +13,12 @@ OPENROUTER = {"data": [
      "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["tools", "temperature"],
      "architecture": {"output_modalities": ["text"]}},
     {"id": "meta/llama-libre:free", "name": "Llama libre", "pricing": {"prompt": "0", "completion": "0"},
-     "supported_parameters": ["temperature"], "architecture": {"output_modalities": ["text"]}},
+     "supported_parameters": ["temperature"], "architecture": {"output_modalities": ["text"]},
+     "is_open_weight": True, "hugging_face_id": "meta/llama-libre"},
     {"id": "openai/gpt-x", "name": "GPT X\x07 con\ncontrol", "context_length": 400000,
      "pricing": {"prompt": "0.00000125", "completion": "0.00001", "input_cache_read": "0.000000125"},
      "supported_parameters": ["tools"], "reasoning": {"supported_efforts": ["low", "high", "inventado"]},
-     "architecture": {"output_modalities": ["text"]}},
+     "architecture": {"output_modalities": ["text"]}, "is_open_weight": False},
     {"id": "openrouter/auto", "name": "Auto", "pricing": {"prompt": "-1", "completion": "-1"}},
     {"id": "black/pintor", "name": "Solo imágenes", "pricing": {"prompt": "0", "completion": "0"},
      "architecture": {"output_modalities": ["image"]}},
@@ -31,7 +32,7 @@ MODELS_DEV = {
                                            "cost": {"input": 2, "output": 12, "cache_read": 0.2},
                                            "reasoning_options": [{"type": "effort", "values": ["low", "high"]}]},
                           "imagen-9": {"name": "Imagen", "modalities": {"output": ["image"]}, "cost": {"input": 1, "output": 1}},
-                          "sin-precio": {"name": "Sin precio", "tool_call": False}}},
+                          "sin-precio": {"name": "Sin precio", "tool_call": False, "open_weights": True}}},
     "no-mapeado": {"models": {"x": {"cost": {"input": 1, "output": 1}}}},
 }
 
@@ -84,6 +85,14 @@ class TestCatalogo(unittest.TestCase):
         self.assertEqual([m["id"] for m in catalogo.buscar("openrouter", "gpt", ruta_db=self.db)], ["openai/gpt-x"])
         self.assertEqual({m["proveedor"] for m in catalogo.buscar(q="", ruta_db=self.db)}, {"openrouter", "gemini"})
         self.assertNotIn("black/pintor", [m["id"] for m in catalogo.buscar("openrouter", gratis=True, ruta_db=self.db)])
+        # pesos abiertos: lo que diga la fuente (is_open_weight en OpenRouter, open_weights en models.dev); si calla, no se supone
+        abiertos = {m["id"]: m["abierto"] for m in catalogo.buscar(q="", ruta_db=self.db)}
+        self.assertEqual((abiertos["meta/llama-libre:free"], abiertos["openai/gpt-x"], abiertos["deepseek/deepseek-chat-v3:free"],
+                          abiertos["sin-precio"], abiertos["gemini-3-pro"]), (True, False, None, True, None))
+        self.assertEqual(sorted(m["id"] for m in catalogo.buscar(q="", ruta_db=self.db, abiertos=True)),
+                         ["meta/llama-libre:free", "sin-precio"])
+        self.assertEqual([m["id"] for m in catalogo.buscar("openrouter", gratis=True, ruta_db=self.db, abiertos=True)],
+                         ["meta/llama-libre:free"])
         self.assertEqual(catalogo.modelo("gemini", "gemini-3-pro", self.db)["contexto"], 1000000)
         self.assertIsNone(catalogo.modelo("gemini", "no-existe", self.db))
 

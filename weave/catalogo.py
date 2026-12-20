@@ -116,11 +116,13 @@ def _esfuerzos(valores):
     return out or None
 
 
-def _modelo(mid, nombre, entrada, salida, cache_lect, escr_5m, escr_1h, contexto, herramientas, esfuerzos, texto=True):
+def _modelo(mid, nombre, entrada, salida, cache_lect, escr_5m, escr_1h, contexto, herramientas, esfuerzos, texto=True,
+            abierto=None):
+    """`abierto`: True si la fuente dice que es de pesos abiertos, False si dice que no, None si no lo dice."""
     return {"id": mid, "nombre": _texto(nombre) or mid, "entrada": entrada, "salida": salida, "cache_lect": cache_lect,
             "cache_escr_5m": escr_5m, "cache_escr_1h": escr_1h, "contexto": contexto,
             "gratis": entrada == 0 and salida == 0, "herramientas": herramientas, "esfuerzos": esfuerzos,
-            "texto": bool(texto)}
+            "texto": bool(texto), "abierto": abierto if isinstance(abierto, bool) else None}
 
 
 def normalizar_openrouter(crudo):
@@ -146,7 +148,7 @@ def normalizar_openrouter(crudo):
                            _usd_millon(pr.get("input_cache_write_1h"), 1e6), _entero(m.get("context_length")),
                            ("tools" in params) if params is not None else None,
                            _esfuerzos(raz.get("supported_efforts")),
-                           texto=not isinstance(salidas, list) or "text" in salidas))
+                           texto=not isinstance(salidas, list) or "text" in salidas, abierto=m.get("is_open_weight")))
         if len(out) >= MAX_MODELOS:
             break
     return out
@@ -178,7 +180,7 @@ def normalizar_models_dev(crudo, mapa):
                                  _usd_millon(c.get("cache_read")), _usd_millon(c.get("cache_write")), None,
                                  _entero((m.get("limit") or {}).get("context") if isinstance(m.get("limit"), dict) else None),
                                  m.get("tool_call") if isinstance(m.get("tool_call"), bool) else None, esf,
-                                 texto=not isinstance(salidas, list) or "text" in salidas))
+                                 texto=not isinstance(salidas, list) or "text" in salidas, abierto=m.get("open_weights")))
             if len(lista) >= MAX_MODELOS:
                 break
         if lista:
@@ -311,8 +313,9 @@ def modelo(proveedor, mid, ruta_db=None):
     return c["_indice"].get(proveedor, {}).get(mid) if c else None
 
 
-def buscar(proveedor=None, q="", gratis=False, ruta_db=None, limite=300):
-    """Modelos de texto que casan con todas las palabras de `q` (en el id o el nombre)."""
+def buscar(proveedor=None, q="", gratis=False, ruta_db=None, limite=300, abiertos=False):
+    """Modelos de texto que casan con todas las palabras de `q` (en el id o el nombre). `abiertos`
+    deja solo los que la fuente marca como de pesos abiertos."""
     palabras = [p for p in str(q or "").lower().split() if p]
     out = []
     for fuente in FUENTES:
@@ -321,7 +324,7 @@ def buscar(proveedor=None, q="", gratis=False, ruta_db=None, limite=300):
             if proveedor and prov != proveedor:
                 continue
             for m in lista:
-                if not m.get("texto") or (gratis and not m.get("gratis")):
+                if not m.get("texto") or (gratis and not m.get("gratis")) or (abiertos and m.get("abierto") is not True):
                     continue
                 donde = (m["id"] + " " + m.get("nombre", "")).lower()
                 if all(p in donde for p in palabras):

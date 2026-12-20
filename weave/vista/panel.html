@@ -534,7 +534,7 @@ function opcionesModelo(modelos,elegido,sensible,soloHerr){
  for(const m of modelos||[]){
   if(sensible&&!sensibleOk(m.proveedor))continue;if(soloHerr&&m.herramientas===false)continue;
   const v=claveModelo(m);vistos.add(v);
-  (por[m.origen]=por[m.origen]||[]).push({v,t:(m.origen==='precios'?m.id:m.proveedor+' · '+m.id)+(m.gratis?' · gratis':'')+(m.herramientas===false?' · sin herramientas':'')});
+  (por[m.origen]=por[m.origen]||[]).push({v,t:(m.origen==='precios'?m.id:m.proveedor+' · '+m.id)+(m.gratis?' · gratis':'')+(m.abierto===true?' · pesos abiertos':'')+(m.herramientas===false?' · sin herramientas':'')});
  }
  const out=G.filter(g=>por[g[0]]).map(g=>[g[1],por[g[0]]]);
  if(elegido&&!vistos.has(elegido)){const p=partirModelo(elegido);if(p)out.unshift(['elegido ahora',[{v:elegido,t:p.proveedor+' · '+p.modelo}]])}
@@ -1091,9 +1091,10 @@ function ctxCorto(n){return n?(n>=1e6?(n/1e6).toFixed(n%1e6?1:0)+'M':Math.round(
 function cuerpoPico(a,chat){
  const g=a.gratis||[];
  return `<div class="alerta">⚠ ${esc(a.texto)}</div>
+  ${(a.miembros||[]).length?`<div style="margin-top:8px">el orquestador repartiría pasos a deepseek (miembros del equipo: ${esc(a.miembros.join(', '))}). si eliges otro modelo, la tarea la hace ese modelo solo, sin orquestador; para cambiar el equipo: ajustes.</div>`:''}
   <div style="margin-top:8px">en su lugar:</div>
   <div>· <b>claude</b> (por defecto): ${esc(a.claude.modelo)} · ${esc(a.claude.esfuerzo)}</div>
-  ${g.length?`<div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="pk-g">· un modelo gratuito de openrouter (del catálogo de hoy)</label><select id="pk-g">${g.map(m=>`<option value="${esc(m.modelo)}">${esc(m.nombre)}${m.contexto?' · '+ctxCorto(m.contexto):''}${m.herramientas===true?'':' · herramientas sin confirmar'}</option>`).join('')}</select></div>`
+  ${g.length?`<div class="campo" style="display:grid;gap:4px;margin-top:6px"><label for="pk-g">· un modelo gratuito de openrouter (del catálogo de hoy)</label><select id="pk-g">${g.map(m=>`<option value="${esc(m.modelo)}">${esc(m.nombre)}${m.contexto?' · '+ctxCorto(m.contexto):''}${m.abierto===true?' · pesos abiertos':''}${m.herramientas===true?'':' · herramientas sin confirmar'}</option>`).join('')}</select></div>`
    :`<div class="dim">· ${a.sensible?'proyecto sensible: solo puede usar claude (anthropic), no openrouter.':'no hay gratuitos de openrouter en el catálogo (se baja una vez al día: ajustes → refrescar catálogo).'}</div>`}
   ${chat?'':'<div>· o dejarla en la cola: sale sola cuando acabe la hora pico.</div>'}
   <div class="dim" style="margin-top:6px">los gratuitos de openrouter necesitan tu clave de openrouter en hermes y tienen límites de uso; su calidad no está medida aquí.</div>`;
@@ -2273,7 +2274,7 @@ function pintarAjustes(buscando){
   const provs=d.proveedores||[],con=provs.filter(p=>p.con_clave),orq=a.orquestador,eq=d.orquestador||{},cat=d.catalogo||{};
   const favs=new Set(a.favoritos.map(claveModelo)),gratis=(S.modelos?.modelos||[]).filter(m=>m.origen==='gratis');
   const punto=(p,m)=>`<span class="pt" style="background:rgb(${limpia()?pastel(colorDe(p,m)):colorDe(p,m)})"></span>`;
-  const fila=(m,extra)=>{const v=claveModelo(m),id=m.modelo||m.id;return `<div class="lm"><span class="n" title="${esc(v)}">${punto(m.proveedor,id)}${esc(m.proveedor)} · ${esc(id)}${m.gratis?' <span class="okc">gratis</span>':m.entrada!=null?` <span class="dim">${usd(m.entrada)}/${usd(m.salida)} por M est.</span>`:''}${m.herramientas===false?' <span class="aviso">sin herramientas: solo chat</span>':''}</span><span>${extra||''}<button data-fav="${esc(v)}" data-nom="${esc(m.nombre||id)}" title="${favs.has(v)?'quitar de favoritos':'añadir a favoritos: saldrá en los selectores de modelo'}">${favs.has(v)?'[★]':'[☆]'}</button></span></div>`};
+  const fila=(m,extra)=>{const v=claveModelo(m),id=m.modelo||m.id;return `<div class="lm"><span class="n" title="${esc(v)}">${punto(m.proveedor,id)}${esc(m.proveedor)} · ${esc(id)}${m.gratis?' <span class="okc">gratis</span>':m.entrada!=null?` <span class="dim">${usd(m.entrada)}/${usd(m.salida)} por M est.</span>`:''}${m.abierto===true?' <span class="dim">pesos abiertos</span>':''}${m.herramientas===false?' <span class="aviso">sin herramientas: solo chat</span>':''}</span><span>${extra||''}<button data-fav="${esc(v)}" data-nom="${esc(m.nombre||id)}" title="${favs.has(v)?'quitar de favoritos':'añadir a favoritos: saldrá en los selectores de modelo'}">${favs.has(v)?'[★]':'[☆]'}</button></span></div>`};
   const fuente=(k,n)=>{const c=cat[k]||{};return `<span>${n}</span><span>${c.ts?`${num(c.modelos)} modelos · ${num(c.gratis)} gratuitos · ${haceCuanto(Date.parse(c.ts)/1000,ahora)}`:'todavía no se ha bajado'}${c.caducado&&c.ts?' <span class="aviso">(de hace más de un día)</span>':''}${c.error?` <span class="aviso">último intento: ${esc(c.error)}</span>`:''}</span>`};
   h+=`<h2>&gt; interfaz</h2>
  <div class="ops2"><button data-ui="open-coded"${a.interfaz==='clean'?'':' class="on"'}><b>${a.interfaz==='clean'?'( )':'(•)'} Open Coded</b><span>la terminal de siempre: olas ascii, marcos y brillo.</span></button><button data-ui="clean"${a.interfaz==='clean'?' class="on"':''}><b>${a.interfaz==='clean'?'(•)':'( )'} Clean</b><span>limpia y tranquila: sin animaciones de fondo, colores suaves para la noche.</span></button></div>
@@ -2306,7 +2307,7 @@ function pintarAjustes(buscando){
  <div class="dim">${gratis.length?'se pueden usar tal cual: salen en los selectores de modelo. hace falta la clave de openrouter en hermes'+(provs.find(p=>p.id==='openrouter')?.con_clave?' (la tienes).':' (no la veo: OPENROUTER_API_KEY).'):'no hay catálogo todavía: pulsa «refrescar ahora».'} los precios que no salen de precios.yaml son del catálogo y son una estimación.</div>
  <div class="lista">${gratis.map(m=>fila(m,`<button data-usar="${esc(claveModelo(m))}" title="usarlo en lo siguiente que pidas">[usar]</button>`)).join('')}</div>
  <h2>&gt; buscar en el catálogo</h2>
- <div class="lin"><select id="aj-bp" aria-label="Proveedor"><option value="">todos los proveedores</option>${provs.map(p=>`<option value="${esc(p.id)}"${p.id===AJ.qp?' selected':''}>${esc(p.nombre)}</option>`).join('')}</select><input type="search" id="aj-bq" placeholder="nombre del modelo" value="${esc(AJ.q)}" autocomplete="off" spellcheck="false"><label style="margin:0"><input type="checkbox" id="aj-bg"${AJ.qg?' checked':''}> solo gratuitos</label><button id="aj-bb">[ buscar ]</button></div>
+ <div class="lin"><select id="aj-bp" aria-label="Proveedor"><option value="">todos los proveedores</option>${provs.map(p=>`<option value="${esc(p.id)}"${p.id===AJ.qp?' selected':''}>${esc(p.nombre)}</option>`).join('')}</select><input type="search" id="aj-bq" placeholder="nombre del modelo" value="${esc(AJ.q)}" autocomplete="off" spellcheck="false"><label style="margin:0"><input type="checkbox" id="aj-bg"${AJ.qg?' checked':''}> solo gratuitos</label><label style="margin:0"><input type="checkbox" id="aj-ba"${AJ.qa?' checked':''}> solo pesos abiertos</label><button id="aj-bb">[ buscar ]</button></div>
  <div class="lista">${AJ.res===null?'':AJ.res.length?AJ.res.map(m=>fila(m,`<button data-usar="${esc(claveModelo(m))}">[usar]</button>`)).join(''):'<div class="dim">ningún modelo coincide.</div>'}</div>
  ${a.favoritos.length?`<h2>&gt; tus favoritos <span class="dim">· ${a.favoritos.length}</span></h2><div class="lista">${a.favoritos.map(f=>fila(f)).join('')}</div>`:''}`;
  }
@@ -2365,8 +2366,8 @@ function pintarAjustes(buscando){
   AJ.ocupado=false;await vistaAjustes();
  };
  const buscarCat=async()=>{
-  AJ.qp=$('aj-bp').value;AJ.q=$('aj-bq').value.trim();AJ.qg=$('aj-bg').checked;
-  try{AJ.res=(await api('GET','/api/catalogo?'+new URLSearchParams({proveedor:AJ.qp,q:AJ.q,gratis:AJ.qg?'1':'0'}))).modelos.slice(0,120)}catch(x){AJ.res=[];toast('⚠ '+x.message)}
+  AJ.qp=$('aj-bp').value;AJ.q=$('aj-bq').value.trim();AJ.qg=$('aj-bg').checked;AJ.qa=$('aj-ba').checked;
+  try{AJ.res=(await api('GET','/api/catalogo?'+new URLSearchParams({proveedor:AJ.qp,q:AJ.q,gratis:AJ.qg?'1':'0',abiertos:AJ.qa?'1':'0'}))).modelos.slice(0,120)}catch(x){AJ.res=[];toast('⚠ '+x.message)}
   if(S.vista==='ajustes')pintarAjustes();
  };
  $('aj-bb').onclick=buscarCat;$('aj-bq').onkeydown=ev=>{if(ev.key==='Enter')buscarCat()};
