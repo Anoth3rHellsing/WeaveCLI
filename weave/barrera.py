@@ -15,27 +15,51 @@ from weave import chat as _chat
 MENSAJE_CHAT = ("Bloqueado por Weave: esto es un chat de solo texto y no tiene herramientas. "
                 "Responde con lo que sabes; si hace falta tocar archivos, dile al usuario que use la pestaña CODE.")
 _PROHIBIDOS = [
-    (r"\bgit\b[^\n;&|]*\bpush\b", "git push: nada sale del equipo desde una rama de tarea"),
+    (r"\bgit\b[^\n;&|]*\b(push|send-pack)\b", "git push: nada sale del equipo desde una rama de tarea"),
     (r"\bgit\b[^\n;&|]*\b(merge|rebase|cherry-pick|pull)\b", "fusionar o traer ramas lo hace el usuario con su visto bueno"),
     (r"\bgit\b[^\n;&|]*\bswitch\b", "la tarea no cambia de rama"),
     (r"\bgit\b[^\n;&|]*\bcheckout\b(?![^\n;&|]*\s--\s)(?![^\n;&|]*\s--$)", "la tarea no cambia de rama (para restaurar un archivo usa: git checkout -- archivo)"),
-    (r"\bgit\b[^\n;&|]*\bbranch\b[^\n;&|]*\s-(d|D|m|M|f)\b", "la tarea no borra ni renombra ramas"),
+    (r"\bgit\b[^\n;&|]*\bbranch\b[^\n;&|]*\s(-[a-z]*[dmf][a-z]*\b|--(delete|move|force|copy)\b)", "la tarea no borra ni renombra ramas"),
     (r"\bgit\b[^\n;&|]*\b(worktree|remote)\b", "la tarea no toca worktrees ni remotos"),
     (r"\bgit\b[^\n;&|]*\bupdate-ref\b", "la tarea no mueve referencias de git"),
+    # git apuntado a otra carpeta: desde la rama de la tarea se podía hacer commit o reset en el repo principal
+    (r"\bgit\b[^\n;&|]*\s((?-i:-C)\b|--git-dir\b|--work-tree\b)", "la tarea solo usa git en su propia carpeta (sin -C, --git-dir ni --work-tree)"),
+    (r"\bGIT_(DIR|WORK_TREE)\s*=", "la tarea solo usa git en su propia carpeta"),
+    (r"\bgit\b[^\n;&|]*\balias\.", "la tarea no define alias de git"),
+    # un hook de git corre después con los permisos del usuario (al fusionar, al hacer commit…)
+    (r"\.git[\\/]+hooks\b", "la tarea no toca los hooks de git"),
 ]
 _REGEX = [(re.compile(p, re.IGNORECASE), m) for p, m in _PROHIBIDOS]
+# una orden partida en varias líneas (\ en sh, ` en PowerShell, ^ en cmd) se lee como una sola
+_CONTINUACION = re.compile(r"[\\`^]\r?\n")
 
 HERRAMIENTAS_CON_COMANDO = {"terminal": "command", "execute_code": "code", "process": "command"}
+HERRAMIENTAS_QUE_ESCRIBEN = ("write_file", "patch")
+_DENTRO_DE_GIT = re.compile(r"(^|[\\/])\.git([\\/]|$)", re.IGNORECASE)
+_HOOKS = re.compile(r"\.git[\\/]+hooks\b", re.IGNORECASE)
+MAX_RUTA = 2048
 
 
 def motivo_bloqueo(comando):
     """Motivo si el comando sale de la rama de la tarea; None si está permitido."""
     if not comando:
         return None
+    comando = _CONTINUACION.sub(" ", comando)
     for regex, motivo in _REGEX:
         if regex.search(comando):
             return motivo
     return None
+
+
+def escribe_en_git(args):
+    """True si una herramienta de escribir archivos apunta dentro de una carpeta .git (hooks,
+    config…): lo que se deje ahí corre o manda fuera de la rama de la tarea."""
+    for v in (args or {}).values():
+        if not isinstance(v, str):
+            continue
+        if (len(v) <= MAX_RUTA and "\n" not in v and _DENTRO_DE_GIT.search(v)) or _HOOKS.search(v):
+            return True
+    return False
 
 
 def es_rama_de_tarea(carpeta):
@@ -48,6 +72,9 @@ def revisar(tool_name, args, carpeta_sesion):
         return {"action": "block", "message": MENSAJE_CHAT}
     if not es_rama_de_tarea(carpeta_sesion):
         return None
+    if tool_name in HERRAMIENTAS_QUE_ESCRIBEN and isinstance(args, dict) and escribe_en_git(args):
+        return {"action": "block", "message": "Bloqueado por Weave: una tarea no escribe dentro de .git "
+                                              "(hooks, configuración). Deja los cambios en los archivos del proyecto."}
     clave = HERRAMIENTAS_CON_COMANDO.get(tool_name)
     if not clave or not isinstance(args, dict):
         return None
