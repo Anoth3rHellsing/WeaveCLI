@@ -26,7 +26,6 @@ class TestAPI(unittest.TestCase):
         class M(servidor.Manejador):
             ruta_db = db
             dir_bugs = cls.dir / "bugs"
-            dir_peliculas = cls.dir / "pelis"
             ejecutor = ejecutor.Ejecutor(db, hermes=FALSO)
 
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), M)
@@ -79,23 +78,10 @@ class TestAPI(unittest.TestCase):
         st, _ = self.pedir("GET", "/api/tareas", cabeceras={"Host": f"localhost:{self.puerto}"})
         self.assertEqual(st, 200)
 
-    def test_nadie_enmarca_el_cliente_y_la_pelicula_va_en_una_caja(self):
+    def test_nadie_enmarca_el_cliente(self):
         with urllib.request.urlopen(self.url + "/", timeout=30) as r:
             self.assertEqual(r.headers["Content-Security-Policy"], "frame-ancestors 'self'")
             self.assertEqual(r.headers["X-Frame-Options"], "SAMEORIGIN")
-        peli = self.dir / "pelis" / "mi.peli" / "dist"
-        peli.mkdir(parents=True)
-        (peli / "pelicula.html").write_text("<script>fetch('/api/tareas')</script>", encoding="utf-8")
-        (self.dir / "dist").mkdir(exist_ok=True)
-        (self.dir / "dist" / "pelicula.html").write_text("fuera de la carpeta de películas", encoding="utf-8")
-        with urllib.request.urlopen(self.url + "/peli/mi.peli", timeout=30) as r:
-            # HTML escrito por un agente, servido en el origen del cliente: sin allow-same-origin
-            # sus scripts no pueden leer la API ni mandarle nada
-            self.assertIn("sandbox allow-scripts", r.headers["Content-Security-Policy"])
-            self.assertNotIn("allow-same-origin", r.headers["Content-Security-Policy"])
-        for malo in ("..", ".", "%2e%2e", "..%2f..", ".oculta"):
-            st, _ = self.pedir("GET", f"/peli/{malo}")
-            self.assertEqual(st, 404, malo)
 
     def test_proyectos_y_errores_de_alta(self):
         p = self.proyecto()
@@ -272,7 +258,7 @@ class TestUnSoloCliente(unittest.TestCase):
         antes = servidor.Manejador.ruta_db
         servidor.Manejador.ruta_db = db
         try:
-            self.assertEqual(servidor.servir(primero.server_address[1], d), 3)
+            self.assertEqual(servidor.servir(primero.server_address[1]), 3)
             self.assertEqual(tareas.tarea(con, tid)["estado"], "trabajando")
         finally:
             servidor.Manejador.ruta_db = antes

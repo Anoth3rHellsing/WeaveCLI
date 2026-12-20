@@ -967,7 +967,7 @@ function renderInfo(){
   `rama   ${esc(tt.rama||'—')}`,`desde  ${esc(tt.base||'—')}`,
   `coste  ${usd(tt.coste_usd)} <span class="dim">est.</span>${tt.tope_usd!=null?` <span class="${tt.coste_usd>=tt.tope_usd?'er':'dim'}">de ${usd(tt.tope_usd)}</span>`:''}`,`llam.  ${num(tt.llamadas)}`,
   ...(tt.tope_vueltas!=null?[`vuelt. <span class="${tt.vueltas>=tt.tope_vueltas?'er':''}">${num(tt.vueltas)} de ${num(tt.tope_vueltas)}</span>`]:[])].join('\n');
- const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${txt}</button>`;
+ const B=(k,txt,dis)=>`<button data-a="${k}"${dis?' disabled':''}>[${k.toUpperCase()}] ${esc(txt)}</button>`;
  const prev=esDeModulos(tt)&&tt.rama&&!cerrada(tt.estado)?B('w','vista previa del módulo'):'';
  $('acts').innerHTML=trab?B('p','parar')+B('v',S.verDiff?'ver archivo':'ver cambios')+prev
   :cerrada(tt.estado)?'':tt.estado==='en_cola'?B('y','lanzar ya')+B('e','cambiar modelo')+B('x','descartar')+`<button data-ir="cola">[ ver la cola ]</button>`
@@ -1071,13 +1071,11 @@ async function vistaGasto(){
  retitle($('otp'),'GASTO :: estimación');
  const q=S.excluidos.size?'?excluir='+encodeURIComponent([...S.excluidos].join(',')):'';
  const d=S.resumen=await api('GET','/api/resumen'+q),s=d.sombra;
- const pelis=d.proyectos.filter(p=>p.pelicula);
  $('ot').innerHTML=(d.fugas.length?`<div class="fuga">FUGA: proyectos sensibles enviaron datos fuera de anthropic:\n${d.fugas.map(f=>`  · ${esc(f.proyecto)}: ${f.llamadas} llamada(s) a ${esc(f.modelo)} (${esc(f.tarea)})`).join('\n')}\n</div>`:'')+
  (d.aviso_precios?`<div class="aviso">${esc(d.aviso_precios)}</div>`:'')+
  `<div class="dim">todas las cifras son estimaciones · precios ${esc(d.version_precios)}</div>
  <h2>&gt; resumen</h2><div>hoy <b>${usd(d.hoy.total)}</b> · 7 días <b>${usd(d.semana.total)}</b> · saldo deepseek <b>${d.saldo?usd(d.saldo.total):'—'}</b> · paquetes de bugs <b>${d.paquetes}</b></div>
  <h2>&gt; proyectos (7 días)</h2><div class="tabla"><table><tr><th>proyecto</th><th class="izq">modelos</th><th>tareas</th><th>llamadas</th><th>coste</th><th>sombra</th></tr>${d.proyectos.map(p=>`<tr><td>${esc(p.proyecto)}</td><td class="izq">${esc(p.modelos)}</td><td>${num(p.tareas)}</td><td>${num(p.llamadas)}</td><td>${usd(p.coste)}</td><td>${usd(p.coste_sombra)}</td></tr>`).join('')}</table></div>
- ${pelis.length?`<h2>&gt; comparativa</h2>${pelis.map(p=>`<div>${esc(p.proyecto)} · ${usd(p.coste)} · ${p.minutos} min · <a href="/peli/${encodeURIComponent(p.proyecto)}" target="_blank" style="color:var(--acc)">abrir película</a></div>`).join('')}`:''}
  <h2>&gt; Informe sombra</h2><div class="dim">pulsa un proyecto para dejarlo fuera:</div><div>${d.proyectos.map(p=>p.proyecto).concat([...S.excluidos].filter(z=>!d.proyectos.some(p=>p.proyecto===z))).map(n=>`<button data-ex="${esc(n)}">${S.excluidos.has(n)?'[ ]':'[x]'} ${esc(n)}</button>`).join('')}</div>
  <div class="tabla"><table><tr><th>clase</th><th>tareas</th><th>llamadas</th><th>real</th><th>sombra</th><th>ahorro</th><th class="izq">sombra elige</th></tr>${s.filas.map(r=>{const ah=r.real-r.sombra;return `<tr><td>${esc(r.clase_tarea)}</td><td>${num(r.tareas)}</td><td>${num(r.llamadas)}</td><td>${usd(r.real)}</td><td>${usd(r.sombra)}</td><td class="${ah>=0?'pos':'neg'}">${ah>=0?'+':''}${usd(ah)}</td><td class="izq">${esc(r.elecciones)}</td></tr>`}).join('')}</table></div>
  <div>real <b>${usd(s.real)}</b> · sombra <b>${usd(s.sombra)}</b> · ahorro <b class="${s.ahorro>=0?'pos':'neg'}">${s.ahorro>=0?'+':''}${usd(s.ahorro)}</b>${s.real?` (${(s.ahorro/s.real*100).toFixed(1)} %)`:''}${s.fuera.llamadas?` · fuera del informe: ${s.fuera.llamadas} llamada(s)`:''}</div>
@@ -1232,11 +1230,9 @@ const confirmar=(t,txt,si='s',no='n')=>modal(t,`<div style="white-space:pre-wrap
 const DONDE=['tareas','vista code','vista chat','proyectos','gasto','informe sombra','prompt','fondo / animación','otro'];
 async function bugs(){
  if(modalRes)return;
- const pelis=((S.resumen&&S.resumen.proyectos)||[]).filter(p=>p.pelicula);
  const sitio=S.vista==='sesion'?(modo()==='chat'?'vista chat':'vista code'):S.vista;
  const fila=()=>`<div class="bug"><select class="donde" aria-label="dónde">${DONDE.map(o=>`<option${o===sitio?' selected':''}>${o}</option>`).join('')}</select><select class="grav" aria-label="gravedad"><option>baja</option><option selected>media</option><option>alta</option></select><textarea class="que" aria-label="qué pasó" placeholder="qué pasó y cómo verlo. la primera línea es el título."></textarea></div>`;
  const html=`<div class="dim" style="margin-top:6px">¿viste algún bug? todo se guarda junto, en un solo paquete en bugs/. deja vacío si no viste ninguno.</div><div id="bl">${fila()}</div><button id="masb">[+] otro bug</button>
-  ${pelis.length?`<div class="a" style="margin-top:10px">calidad de las películas</div>${pelis.map(p=>`<div class="bug" data-p="${esc(p.proyecto)}"><input class="com" placeholder="${esc(p.proyecto)}: qué tal se ve y suena" aria-label="comentario ${esc(p.proyecto)}"><select class="nota" aria-label="nota ${esc(p.proyecto)}"><option value="">nota</option>${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select></div>`).join('')}`:''}
   <div class="campo" style="display:grid;gap:4px;margin-top:8px"><label for="bnotas">notas</label><textarea id="bnotas" placeholder="opcional"></textarea></div>`;
  const p=modal('BUGS :: paquete',html,[['enter','enviar paquete'],['esc','cancelar']]);
  $('masb').onclick=()=>{$('bl').insertAdjacentHTML('beforeend',fila());$$('#bl textarea').pop().focus()};
@@ -1245,8 +1241,7 @@ async function bugs(){
 }
 async function enviarBugs(){
  const bugs=$$('#bl .bug').map(b=>({donde:b.querySelector('.donde').value,gravedad:b.querySelector('.grav').value,que:b.querySelector('.que').value}));
- const valoraciones={};$$('#mc .bug[data-p]').forEach(v=>valoraciones[v.dataset.p]={nota:v.querySelector('.nota').value,comentario:v.querySelector('.com').value});
- const j=await api('POST','/api/paquete',{bugs,valoraciones,notas:$('bnotas').value});toast('paquete guardado en '+j.paquete,6000);
+ const j=await api('POST','/api/paquete',{bugs,notas:$('bnotas').value});toast('paquete guardado en '+j.paquete,6000);
 }
 
 /* ---------- vistas ---------- */
@@ -1550,7 +1545,12 @@ async function elegirModulos(){
  guardarOcultos();renderTabs();if(S.vista==='modulos')vistaModulos();
 }
 function srcDe(k){const {tid,id}=partesKey(k),o=corigen();return o?(tid?`${o}/mt/${tid}/${id}/`:`${o}/m/${id}/`):null}
+function desmontarModulos(salvo=null){
+ for(const [kk,f] of [...MOD.frames])if(kk!==salvo){f.remove();MOD.frames.delete(kk)}
+}
 function asegurarFrame(k){
+ desmontarModulos(k);
+ const vf=$('vframe');if(vf)vf.remove();
  if(MOD.frames.has(k)||!corigen())return;
  const f=document.createElement('iframe');f.title='módulo '+partesKey(k).id;
  f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads');
@@ -1601,6 +1601,7 @@ addEventListener('message',async e=>{
  if(d.tipo==='consola'){consola(key,String(d.nivel||'log'),String(d.texto||''));return}
  const responder=(ok,datos,error)=>{try{e.source.postMessage({weave:1,id:d.id,ok,datos,error},o)}catch(x){}};
  if(key==='visor')return responder(false,null,'window.weave solo funciona en los módulos');
+ if(S.vista!=='modulo'||key!==MOD.act)return responder(false,null,'ese módulo no está activo');
  const {tid,id}=partesKey(key);
  try{let r;
   if(d.tipo==='api'){const rr=String(d.ruta||''),p=rr.split('?')[0];
@@ -1741,6 +1742,7 @@ $('vbar').addEventListener('change',e=>{if(e.target.id==='vo'){V.origen=e.target
 $('vbar').addEventListener('keydown',e=>{if(e.target.id==='vr'&&e.key==='Enter'){V.ruta=e.target.value.trim();guardarV();cargarVisor();e.target.blur()}});
 function urlVisor(){const o=corigen();return o&&V.origen?`${o}/v/${V.origen}/${V.ruta.replace(/^\/+/,'').split('/').map(encodeURIComponent).join('/')}`:null}
 function cargarVisor(){
+ desmontarModulos();
  const u=urlVisor(),sc=$('vescena');
  if(!u){sc.innerHTML=`<div class="vacio">${corigen()?'elige un proyecto o la rama de una tarea, y la ruta del html.':'el visor necesita el segundo servidor de weave (el puerto siguiente al del cliente) y está ocupado.'}</div>`;return}
  if(!$('vframe'))sc.innerHTML='<div id="vmarco"><iframe id="vframe" title="web en prueba" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';

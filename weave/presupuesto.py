@@ -18,6 +18,8 @@ def tope_usd(valor):
     """None (sin tope) o un número mayor que cero."""
     if valor is None or valor == "":
         return None
+    if isinstance(valor, bool):
+        raise ValueError("El tope en dólares tiene que ser un número (p. ej. 2.5), o nada para quitarlo.")
     try:
         n = float(valor)
     except (TypeError, ValueError):
@@ -31,6 +33,8 @@ def tope_vueltas(valor):
     """None (sin tope) o un entero de 1 en adelante."""
     if valor is None or valor == "":
         return None
+    if isinstance(valor, bool):
+        raise ValueError("El tope de vueltas tiene que ser un número entero, o nada para quitarlo.")
     try:
         n = int(valor)
     except (TypeError, ValueError):

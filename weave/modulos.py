@@ -172,8 +172,8 @@ sys.exit(0 if r.wasSuccessful() else 1)
 # se cambia por la nueva (corría los tests de los módulos del Workshop sin aprobación de nadie).
 CORRER_TESTS_ANTERIOR = '"""Corre los tests: tests/ (el contrato de los módulos) y <módulo>/tests/ de cada uno."""\nimport sys\nimport unittest\nfrom pathlib import Path\n\nraiz = Path(__file__).resolve().parent\ncargador = unittest.TestLoader()\nsuite = unittest.TestSuite()\nsuite.addTests(cargador.discover(str(raiz / "tests"), top_level_dir=str(raiz)))\nfor d in sorted(raiz.iterdir()):\n    if (d / "modulo.json").is_file() and (d / "tests").is_dir():\n        suite.addTests(cargador.discover(str(d / "tests"), top_level_dir=str(d / "tests")))\nr = unittest.TextTestRunner(verbosity=1).run(suite)\nsys.exit(0 if r.wasSuccessful() else 1)\n'
 INSTALADOS_WORKSHOP = ".workshop-instalados"
-# ids que no puede llevar un módulo: pisarían archivos del propio proyecto de módulos
-IDS_RESERVADOS = {"tests", "data"}
+# ids que no puede llevar un módulo: pisarían archivos del proyecto de módulos o del almacén interno
+IDS_RESERVADOS = {"tests", "data", "datos", "archivos", "aprobados", "congelados", "caidas"}
 
 
 TEST_CONTRATO = r'''"""El contrato de los módulos (README.md): lo comprueba cada rama antes de fusionarse."""
@@ -359,8 +359,8 @@ class Modulos:
         for d in sorted(base.iterdir(), key=lambda x: x.name):
             if not d.is_dir() or not (d / "modulo.json").is_file():
                 continue
-            if not ID_VALIDO.match(d.name):
-                out.append({"id": d.name, "error": "nombre de carpeta no válido (minúsculas, números y guiones)"})
+            if not ID_VALIDO.match(d.name) or d.name in IDS_RESERVADOS:
+                out.append({"id": d.name, "error": "nombre de carpeta no válido o reservado"})
                 continue
             m, error = leer_manifiesto(d)
             item = {"id": d.name, "firma": firma_carpeta(d), "error": error}
@@ -374,9 +374,12 @@ class Modulos:
         return hashlib.sha1(json.dumps([(m["id"], m.get("firma"), m.get("backend_estado"))
                                         for m in self.listar(base)]).encode()).hexdigest()[:16]
 
+    def _validar_id(self, mid):
+        if not ID_VALIDO.match(mid or "") or mid in IDS_RESERVADOS:
+            raise ErrorModulo("Nombre de módulo no válido o reservado.")
+
     def carpeta(self, mid, base=None):
-        if not ID_VALIDO.match(mid or ""):
-            raise ErrorModulo("Nombre de módulo no válido.")
+        self._validar_id(mid)
         d = Path(base or self.ruta) / mid
         if not (d / "modulo.json").is_file():
             raise ErrorModulo(f"No existe el módulo «{mid}».")
@@ -387,13 +390,13 @@ class Modulos:
         d = self.carpeta(mid, base).resolve()
         rel = (rel or "").replace("\\", "/").lstrip("/") or "index.html"
         p = (d / rel).resolve()
+        if p.is_dir():
+            p = (p / "index.html").resolve()
         if p != d and d not in p.parents:
             return None
         rel_real = p.relative_to(d)
         if any(parte in IGNORAR or parte.startswith(".") for parte in rel_real.parts) or _ramas._SECRETO.search(rel_real.as_posix()):
             return None
-        if p.is_dir():
-            p = p / "index.html"
         return p if p.is_file() else None
 
     # ---------- aprobación del backend ----------
@@ -483,31 +486,36 @@ class Modulos:
         return 200, r
 
     # ---------- datos propios ----------
+    def _archivo_datos(self, mid):
+        """Ruta aislada de los datos JSON de un módulo (nunca comparte carpeta con aprobados.json)."""
+        self._validar_id(mid)
+        return self.datos / "datos" / f"{mid}.json"
+
     def leer_datos(self, mid):
-        if not ID_VALIDO.match(mid or ""):
-            raise ErrorModulo("Nombre de módulo no válido.")
-        try:
-            return json.loads((self.datos / f"{mid}.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+        nuevo = self._archivo_datos(mid)
+        for ruta in (nuevo, self.datos / f"{mid}.json"):   # respaldo para instalaciones anteriores
+            try:
+                return json.loads(ruta.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+        return None
 
     def guardar_datos(self, mid, obj):
-        if not ID_VALIDO.match(mid or ""):
-            raise ErrorModulo("Nombre de módulo no válido.")
+        destino = self._archivo_datos(mid)
         texto = json.dumps(obj, ensure_ascii=False)
         if len(texto.encode("utf-8")) > MAX_DATOS:
             raise ErrorModulo("Los datos del módulo pasan de 1 MB.")
-        self.datos.mkdir(parents=True, exist_ok=True)
+        destino.parent.mkdir(parents=True, exist_ok=True)
         # Un temporal por escritura y de una en una: con un nombre fijo, dos guardados a la vez
         # (el módulo guarda sus ajustes al cargar y al cambiar algo) se pisaban el temporal y
         # el segundo fallaba con FileNotFoundError.
-        tmp = self.datos / f"{mid}.{uuid.uuid4().hex[:8]}.tmp"
+        tmp = destino.parent / f"{mid}.{uuid.uuid4().hex[:8]}.tmp"
         with self._cerrojo_datos:
             try:
                 tmp.write_text(texto, encoding="utf-8")
                 for intento in range(10):
                     try:
-                        os.replace(tmp, self.datos / f"{mid}.json")
+                        os.replace(tmp, destino)
                         break
                     except PermissionError:  # Windows: alguien lo está leyendo ahora mismo
                         if intento == 9:

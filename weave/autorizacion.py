@@ -40,11 +40,12 @@ def marca(con, carpeta):
 
 
 def marca_de_tarea(con, t):
-    """Como `marca`, para una tarea: manda la marca con la que se creó, y las autorizaciones
-    son las de ahora (revocar vale desde la vuelta siguiente)."""
-    if not t["sensible"]:
+    """Como `marca`, para una tarea: protege tanto si se creó como sensible como si el proyecto
+    recibió `.weave-sensible` después, y las autorizaciones son las de ahora."""
+    ruta = t["proyecto_ruta"]
+    if not t["sensible"] and not (ruta and _proyecto.describir(ruta)[1]):
         return False
-    return _proveedores.Sensible(vigentes(con, t["proyecto_ruta"]))
+    return _proveedores.Sensible(vigentes(con, ruta))
 
 
 def autorizar(con, carpeta, proveedor, ahora=None):

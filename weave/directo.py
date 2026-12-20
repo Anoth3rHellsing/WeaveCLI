@@ -11,7 +11,8 @@ lo lee, lo para y lo presupuesta igual:
     python -m weave.directo chat --query-file F --provider P -m M --reasoning E --db BASE
 
 - Proveedores: los que en `Instructions/proveedores.yaml` llevan `api` y `url` (la API de
-  mensajes de Anthropic o una compatible con «chat completions»).
+  mensajes de Anthropic, una compatible con «chat completions» o `streamGenerateContent` de
+  Google Gemini).
 - La clave sale del entorno o del mismo `.env` de siempre, por el nombre de `clave_env`. Va
   solo en la cabecera de la petición: nunca se imprime, y si un proveedor la devolviera en un
   mensaje de error, se tacha antes de enseñarlo.
@@ -31,6 +32,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from weave import captura as _captura
 from weave import enrutado as _enrutado
@@ -41,6 +43,7 @@ from weave import registro as _registro
 MOTOR = "directo"
 PREFIJO = "weave-"
 SESION = re.compile(r"weave-[0-9a-f]{32}")
+PROTOCOLOS = ("anthropic", "openai", "gemini")
 VERSION_API_ANTHROPIC = "2026-10-21"
 MAX_SALIDA = 16000          # tokens de salida por respuesta: de sobra para un chat
 ESPERA_S = 600              # sin datos del proveedor durante este tiempo, se da por caída
@@ -48,6 +51,8 @@ MAX_HISTORIA = 400          # mensajes que se guardan de una conversación
 PRUEBAS_URL = "WEAVE_DIRECTO_URL"   # solo tests: manda las peticiones a un servidor de este equipo
 EFUERZOS_ANTHROPIC = {"none": "low", "minimal": "low", "low": "low", "medium": "medium", "high": "high",
                       "xhigh": "xhigh", "max": "max"}
+_GEMINI_SIN_LEVEL = re.compile(r"^gemini-[12]\.", re.IGNORECASE)
+_GEMINI_RECHAZO = frozenset({"SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY"})
 
 
 class ErrorDirecto(Exception):
@@ -60,7 +65,7 @@ def api_de(proveedor, datos=None):
     """(protocolo, url) si ese proveedor se puede llamar sin Hermes, o None."""
     p = (datos if datos is not None else _proveedores.leer()).get(str(proveedor or "")) or {}
     protocolo, url = p.get("api"), str(p.get("url") or "")
-    if protocolo in ("anthropic", "openai") and url.startswith("https://") and p.get("clave_env"):
+    if protocolo in PROTOCOLOS and url.startswith("https://") and p.get("clave_env"):
         return protocolo, url
     return None
 
@@ -158,26 +163,67 @@ def id_api(modelo, proveedor, datos_precios=None):
     return str(m["id_api"]) if m and m.get("proveedor") == proveedor and m.get("id_api") else modelo
 
 
+def _modelo_gemini(modelo):
+    """Quita un prefijo opcional `models/` para construir la ruta de streamGenerateContent."""
+    return str(modelo or "").strip().removeprefix("models/")
+
+
+def _url_peticion(protocolo, url, modelo):
+    """La URL final del proveedor. En Gemini el modelo viaja en la ruta y `alt=sse` activa el flujo."""
+    if protocolo == "gemini":
+        return f"{url.rstrip('/')}/{quote(_modelo_gemini(modelo), safe='')}:streamGenerateContent?alt=sse"
+    return url
+
+
+def _thinking_gemini(modelo, esfuerzo):
+    """Configuración `thinkingConfig` para Gemini 3/4. En Gemini 1.x/2.x no existe `thinkingLevel`."""
+    m = _modelo_gemini(modelo).lower()
+    if _GEMINI_SIN_LEVEL.match(m):
+        return None
+    if esfuerzo in ("low", "medium", "high"):
+        return {"thinkingLevel": esfuerzo}
+    if esfuerzo == "xhigh" and any(k in m for k in ("neon", "hydrogen", "helium")):
+        return {"thinkingLevel": "xhigh"}
+    if esfuerzo == "minimal":
+        if any(k in m for k in ("helium", "flash-lite")) or m.startswith("gemini-3"):
+            return {"thinkingLevel": "minimal"}
+        return {"thinkingLevel": "low"}
+    return None
+
+
 def peticion(protocolo, proveedor, modelo, mensajes, esfuerzo, secreto):
     """(cabeceras, cuerpo) de una petición con respuesta en directo. Lo que no se sabe cómo
-    pedirle a un proveedor (el esfuerzo, fuera de Anthropic y OpenRouter) no se manda."""
+    pedirle a un proveedor (el esfuerzo en DeepSeek o en Gemini 2.x) no se manda."""
+    if protocolo == "gemini":
+        contenidos = []
+        for m in mensajes:
+            parte = {"text": m["content"]}
+            if m.get("role") == "assistant" and isinstance(m.get("thought_signature"), str) and m["thought_signature"]:
+                parte["thoughtSignature"] = m["thought_signature"]
+            contenidos.append({"role": "model" if m["role"] == "assistant" else "user", "parts": [parte]})
+        gen = {"maxOutputTokens": MAX_SALIDA}
+        tc = _thinking_gemini(modelo, esfuerzo)
+        if tc:
+            gen["thinkingConfig"] = tc
+        return {"x-goog-api-key": secreto}, {"contents": contenidos, "generationConfig": gen}
+    limpios = [{"role": m["role"], "content": m["content"]} for m in mensajes]
     if protocolo == "anthropic":
-        cuerpo = {"model": modelo, "max_tokens": MAX_SALIDA, "stream": True, "messages": mensajes,
+        cuerpo = {"model": modelo, "max_tokens": MAX_SALIDA, "stream": True, "messages": limpios,
                   "cache_control": {"type": "ephemeral"}}   # la conversación anterior se relee de caché
         if esfuerzo in EFUERZOS_ANTHROPIC:
             cuerpo["output_config"] = {"effort": EFUERZOS_ANTHROPIC[esfuerzo]}
         return {"x-api-key": secreto, "anthropic-version": VERSION_API_ANTHROPIC}, cuerpo
-    cuerpo = {"model": modelo, "max_tokens": MAX_SALIDA, "stream": True, "messages": mensajes,
+    cuerpo = {"model": modelo, "max_tokens": MAX_SALIDA, "stream": True, "messages": limpios,
               "stream_options": {"include_usage": True}}
     if proveedor == "openrouter" and esfuerzo in ("low", "medium", "high"):
         cuerpo["reasoning"] = {"effort": esfuerzo}
     return {"Authorization": f"Bearer {secreto}"}, cuerpo
 
 
-def esfuerzo_aplicado(protocolo, proveedor, esfuerzo):
+def esfuerzo_aplicado(protocolo, proveedor, esfuerzo, modelo="m"):
     """True si el esfuerzo pedido viaja en la petición."""
-    return "output_config" in peticion(protocolo, proveedor, "m", [], esfuerzo, "x")[1] or \
-        "reasoning" in peticion(protocolo, proveedor, "m", [], esfuerzo, "x")[1]
+    cuerpo = peticion(protocolo, proveedor, modelo, [], esfuerzo, "x")[1]
+    return "output_config" in cuerpo or "reasoning" in cuerpo or "thinkingConfig" in (cuerpo.get("generationConfig") or {})
 
 
 def _url(url, entorno=None):
@@ -221,10 +267,36 @@ def _uso_openai(u):
             "reasoning_tokens": (u.get("completion_tokens_details") or {}).get("reasoning_tokens")}
 
 
+def _uso_gemini(u):
+    """Normaliza `usageMetadata` de Gemini al convenio de coste.py: `input_tokens` sin caché y
+    `output_tokens` incluyendo `thoughtsTokenCount` (se cobra a tarifa de salida)."""
+    en_cache = int(u.get("cachedContentTokenCount") or 0)
+    prompt = u.get("promptTokenCount")
+    razon = int(u.get("thoughtsTokenCount") or 0)
+    cand = u.get("candidatesTokenCount")
+    salida = (int(cand or 0) + razon) if (cand is not None or razon) else None
+    return {"input_tokens": None if prompt is None else max(int(prompt) - en_cache, 0),
+            "output_tokens": salida, "cache_read_tokens": en_cache or None,
+            "reasoning_tokens": razon or None}
+
+
+def _fin_gemini(razon):
+    if not razon:
+        return None
+    r = str(razon).upper()
+    if r == "STOP":
+        return "stop"
+    if r == "MAX_TOKENS":
+        return "max_tokens"
+    if r in _GEMINI_RECHAZO:
+        return "refusal"
+    return r.lower()
+
+
 def leer_respuesta(protocolo, respuesta, al_texto):
     """Lee la respuesta en directo, pasa cada trozo de texto a `al_texto` y devuelve
     {texto, uso, fin, modelo, id}."""
-    trozos, uso, fin, modelo, ident = [], {}, None, None, None
+    trozos, uso, fin, modelo, ident, firma = [], {}, None, None, None, None
     for ev in _eventos_sse(respuesta):
         if protocolo == "anthropic":
             tipo = ev.get("type")
@@ -240,6 +312,31 @@ def leer_respuesta(protocolo, respuesta, al_texto):
                 uso.update({k: v for k, v in (ev.get("usage") or {}).items() if v is not None})
             elif tipo == "error":
                 raise ErrorDirecto(str((ev.get("error") or {}).get("message") or "el proveedor cortó la respuesta")[:500])
+        elif protocolo == "gemini":
+            if ev.get("error"):
+                e = ev["error"]
+                raise ErrorDirecto(str(e.get("message") if isinstance(e, dict) else e)[:500])
+            modelo = ev.get("modelVersion") or modelo
+            ident = ev.get("responseId") or ident
+            if ev.get("usageMetadata"):
+                uso = ev["usageMetadata"]
+            bloqueo = (ev.get("promptFeedback") or {}).get("blockReason")
+            if bloqueo and not fin:
+                fin = "refusal"
+            for cand in ev.get("candidates") or []:
+                for parte in (cand.get("content") or {}).get("parts") or []:
+                    if not isinstance(parte, dict):
+                        continue
+                    if isinstance(parte.get("thoughtSignature"), str) and parte["thoughtSignature"]:
+                        firma = parte["thoughtSignature"]
+                    if parte.get("thought"):
+                        continue
+                    texto = parte.get("text")
+                    if texto:
+                        trozos.append(texto)
+                        al_texto(texto)
+                if cand.get("finishReason"):
+                    fin = _fin_gemini(cand["finishReason"]) or fin
         else:
             if ev.get("error"):
                 e = ev["error"]
@@ -253,8 +350,12 @@ def leer_respuesta(protocolo, respuesta, al_texto):
                     trozos.append(texto)
                     al_texto(texto)
                 fin = opcion.get("finish_reason") or fin
-    return {"texto": "".join(trozos), "uso": (_uso_anthropic if protocolo == "anthropic" else _uso_openai)(uso) if uso else {},
-            "fin": fin, "modelo": modelo, "id": ident}
+    normalizador = _uso_anthropic if protocolo == "anthropic" else (_uso_gemini if protocolo == "gemini" else _uso_openai)
+    salida = {"texto": "".join(trozos), "uso": normalizador(uso) if uso else {},
+              "fin": fin, "modelo": modelo, "id": ident}
+    if firma:
+        salida["thought_signature"] = firma
+    return salida
 
 
 def _error_http(e, secreto):
@@ -264,11 +365,21 @@ def _error_http(e, secreto):
     except OSError:
         cuerpo = ""
     try:
-        err = json.loads(cuerpo).get("error")
+        obj = json.loads(cuerpo)
+        if isinstance(obj, list) and obj and isinstance(obj[0], dict):
+            obj = obj[0]
+        err = obj.get("error")
         cuerpo = err.get("message") if isinstance(err, dict) else (err or cuerpo)
     except (ValueError, AttributeError):
         pass
     return tachar(" ".join(str(cuerpo).split())[:400], secreto)
+
+
+class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+    """Nunca sigue una redirección HTTP: así la cabecera con la clave no sale a otro host."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "redirección bloqueada por seguridad", headers, fp)
 
 
 def llamar(proveedor, modelo, mensajes, esfuerzo="none", al_texto=lambda t: None, datos=None, env_file=None, entorno=None):
@@ -286,12 +397,15 @@ def llamar(proveedor, modelo, mensajes, esfuerzo="none", al_texto=lambda t: None
         raise ErrorDirecto(f"Falta la clave {variable}: ponla en el .env ({_proveedores._env_hermes(env_file)}) "
                            "o en el entorno.")
     cabeceras, cuerpo = peticion(protocolo, proveedor, modelo, mensajes, esfuerzo, secreto)
-    pet = urllib.request.Request(_url(url, entorno), data=json.dumps(cuerpo).encode("utf-8"), method="POST",
+    destino = _url(_url_peticion(protocolo, url, modelo), entorno)
+    pet = urllib.request.Request(destino, data=json.dumps(cuerpo).encode("utf-8"), method="POST",
                                  headers={"content-type": "application/json", "accept": "text/event-stream", **cabeceras})
     desde = time.monotonic()
     try:
-        with urllib.request.urlopen(pet, timeout=ESPERA_S) as respuesta:
+        with urllib.request.build_opener(_SinRedireccion).open(pet, timeout=ESPERA_S) as respuesta:
             r = leer_respuesta(protocolo, respuesta, al_texto)
+    except ErrorDirecto as e:
+        raise ErrorDirecto(tachar(e, secreto)) from None
     except urllib.error.HTTPError as e:
         detalle = _error_http(e, secreto)
         if e.code in (401, 403):
@@ -346,7 +460,7 @@ def vuelta(a, datos=None, env_file=None, entorno=None):
         modelo = id_api(a.m, a.provider)
         api = api_de(a.provider, datos)
         print(f"session_id: {sesion}", flush=True)
-        nota = "" if api is None or a.reasoning in ("none", "", None) or esfuerzo_aplicado(api[0], a.provider, a.reasoning) \
+        nota = "" if api is None or a.reasoning in ("none", "", None) or esfuerzo_aplicado(api[0], a.provider, a.reasoning, modelo) \
             else f" · el esfuerzo «{a.reasoning}» no se aplica por esta vía"
         _emitir({"type": "system", "subtype": "motor directo, sin Hermes" + nota, "model": modelo})
         r = llamar(a.provider, modelo, mensajes, a.reasoning, lambda t: _emitir({"type": "text", "text": t}),
@@ -355,7 +469,10 @@ def vuelta(a, datos=None, env_file=None, entorno=None):
         print(f"Motor directo: {e}", flush=True)
         return 1
     if r["texto"]:
-        mensajes.append({"role": "assistant", "content": r["texto"]})
+        turno = {"role": "assistant", "content": r["texto"]}
+        if r.get("thought_signature"):
+            turno["thought_signature"] = r["thought_signature"]
+        mensajes.append(turno)
         guardar_sesion(a.db, sesion, mensajes)
     try:
         fila = registrar(a.db, a.provider, a.m, r, sesion, a.proyecto, a.sensible, a.reasoning)

@@ -451,10 +451,11 @@ def barrer(repo):
 # Lo que git ignora y no vale la pena llevar a main.
 _CACHES = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "node_modules", ".venv", "venv", ".tox")
 # Lo que NUNCA se mete a la fuerza: secretos (regla de AGENTS.md) y archivos enormes.
-_SECRETO = re.compile(r"(^|/)(\.env(\..*)?|.*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|"
-                      r"credentials(\..*)?|secrets?(\..*)?)$", re.IGNORECASE)
 # con «secret…» o «credentials…» delante, estas extensiones son datos (claves, tokens), no código
 _DATOS_SECRETOS = ("json", "txt", "yml", "yaml", "ini", "cfg", "toml", "env", "csv", "xml", "properties")
+_SECRETO = re.compile(r"(^|/)(\.env(\..*)?|.*\.(key|pem|p12|pfx)|id_(rsa|ed25519|ecdsa)(\.pub)?|"
+                      r"credentials(\..*)?|secrets?(\..*)?|"
+                      r"(credentials|secret)[^/]*\.(" + "|".join(_DATOS_SECRETOS) + r"))$", re.IGNORECASE)
 MAX_BYTES_FORZADO = 50 * 1024 * 1024
 # Intermedios de compilación: se regeneran solos y no son el entregable. El ejecutable
 # final (dist/App.exe, target/release/…) sí va a la rama; esto no. Caso real: la tarea 6

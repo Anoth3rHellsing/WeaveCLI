@@ -1,4 +1,4 @@
-"""Panel local de Weave: python -m weave panel [--puerto 8765] [--peliculas DIR]
+"""Panel local de Weave: python -m weave panel [--puerto 8765]
 
 Servidor con la librería estándar, solo en 127.0.0.1. La fuente de verdad es
 data/weave.db; la página (weave/vista/panel.html) es solo una vista.
@@ -6,7 +6,6 @@ data/weave.db; la página (weave/vista/panel.html) es solo una vista.
 Rutas:
   GET  /                    la página
   GET  /api/resumen         datos en JSON (?excluir=a,b deja proyectos fuera del informe sombra)
-  GET  /peli/<proyecto>     dist/pelicula.html de <peliculas>/<proyecto>, si existe
   POST /api/paquete         guarda bugs y valoraciones en un único paquete Markdown en bugs/
 """
 
@@ -22,24 +21,14 @@ from weave import registro as _registro
 RAIZ = Path(__file__).resolve().parent.parent
 VISTA = Path(__file__).resolve().parent / "vista" / "panel.html"
 DIR_BUGS = RAIZ / "bugs"
-def _dir_peliculas():
-    """WEAVE_PELICULAS manda; si no, `Weave-comparativa` junto a la carpeta de Weave o, si no está, en la personal."""
-    import os
-    if os.environ.get("WEAVE_PELICULAS"):
-        return Path(os.environ["WEAVE_PELICULAS"])
-    vecina = RAIZ.parent / "Weave-comparativa"
-    return vecina if vecina.is_dir() else Path.home() / "Weave-comparativa"
-
-
-DIR_PELICULAS = _dir_peliculas()
-NOMBRE_VALIDO = re.compile(r"^(?!\.)[\w.-]+$")   # nunca «.» ni «..»: es parte de una ruta
+NOMBRE_VALIDO = re.compile(r"^(?!\.)[\w.-]+$")   # nunca «.» ni «..»
 
 
 def _f(x):
     return float(x) if x is not None else None
 
 
-def resumen(con, excluir=(), dir_peliculas=DIR_PELICULAS, ahora=None, hoy=None):
+def resumen(con, excluir=(), ahora=None, hoy=None):
     """Todo lo que pinta el panel, como dict serializable."""
     ahora = ahora or datetime.now()
     desde_hoy = _consulta._iso(_consulta.inicio_del_dia_local(0, ahora))
@@ -75,9 +64,6 @@ def resumen(con, excluir=(), dir_peliculas=DIR_PELICULAS, ahora=None, hoy=None):
         p["minutos"] = round((fin - ini).total_seconds() / 60, 1)
         total_in = p["entrada"] + p["cache_lect"] + p["cache_escr"]
         p["acierto_cache"] = round(p["cache_lect"] / total_in, 3) if total_in else None
-        nombre = p["proyecto"]
-        p["pelicula"] = bool(NOMBRE_VALIDO.match(nombre or "")) and \
-            (Path(dir_peliculas) / nombre / "dist" / "pelicula.html").is_file()
         proyectos.append(p)
 
     saldo = _registro.ultimo_saldo(con, "deepseek", "USD")
@@ -142,6 +128,6 @@ def escribir_paquete(datos, dir_bugs=DIR_BUGS, ahora=None):
     return ruta
 
 
-def servir(puerto=8765, dir_peliculas=DIR_PELICULAS, esperar=0):
+def servir(puerto=8765, esperar=0):
     from weave import servidor
-    return servidor.servir(puerto, dir_peliculas, esperar=esperar)
+    return servidor.servir(puerto, esperar=esperar)

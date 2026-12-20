@@ -1010,7 +1010,8 @@ class Ejecutor:
             t = self._sin_perder(lambda: _tareas.tarea(con, tarea_id))
             if t is None or t["tope_usd"] is None:
                 return
-            if self._sin_perder(lambda: _presupuesto.estado(con, t))["agotado"] == "usd":
+            est = self._sin_perder(lambda: _presupuesto.estado(con, t))
+            if est and est["agotado"] == "usd":
                 with self.cerrojo:
                     self.sin_presupuesto.add(tarea_id)
                 self.parar(tarea_id)

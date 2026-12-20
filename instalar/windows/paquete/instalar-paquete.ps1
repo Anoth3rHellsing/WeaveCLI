@@ -1,4 +1,4 @@
-﻿# Instala Weave desde un paquete para compartir (PowerShell 5.1 o 7).
+# Instala Weave desde un paquete para compartir (PowerShell 5.1 o 7).
 #
 #   INSTALAR.cmd                         doble clic: copia Weave a tu usuario e instala, preguntando
 #   instalar-paquete.ps1 -Destino D:\Weave   otra carpeta (los módulos van al lado, en D:\Weave-modulos)
@@ -112,6 +112,8 @@ else {
       '# ANTHROPIC_API_KEY=',
       '# DeepSeek (opcional, más barato): https://platform.deepseek.com  ->  API keys',
       '# DEEPSEEK_API_KEY=',
+      '# Google Gemini (opcional): https://aistudio.google.com/apikey',
+      '# GEMINI_API_KEY=',
       ''
     ) -join "`r`n"
     [IO.File]::WriteAllText($envf, $plantilla, (New-Object Text.UTF8Encoding $false))

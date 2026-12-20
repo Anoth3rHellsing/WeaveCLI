@@ -15,9 +15,11 @@
 #   color        color de la interfaz para ese proveedor (decisión de diseño, no un dato)
 #   api, url     solo donde el motor directo (weave/directo.py) puede hablar con el proveedor
 #                sin Hermes: `api` es el protocolo (anthropic: API de mensajes; openai: «chat
-#                completions») y `url` el punto de entrada, de la documentación de cada uno:
+#                completions»; gemini: `streamGenerateContent` de Gemini) y `url` el punto de
+#                entrada, de la documentación de cada uno:
 #                https://platform.claude.com/docs/en/api/messages ·
-#                https://api-docs.deepseek.com · https://openrouter.ai/docs/api-reference
+#                https://api-docs.deepseek.com · https://openrouter.ai/docs/api-reference ·
+#                https://aistudio.google.com/api-reference/generate-content/stream-generate-content
 #
 # Weave no comprueba que tengas cuenta en cada uno: si falta la clave, Hermes lo dirá.
 
@@ -57,6 +59,8 @@ gemini:
   clave_env: GEMINI_API_KEY
   models_dev: google
   color: #f2c230
+  api: gemini
+  url: https://generativelanguage.googleapis.com/v1beta/models
 
 google-ai-ultra:
   nombre: Google AI Ultra (plan)

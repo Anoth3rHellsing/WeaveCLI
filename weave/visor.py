@@ -69,6 +69,8 @@ def ruta_segura(base, rel):
     base = Path(base).resolve()
     rel = (rel or "").replace("\\", "/").lstrip("/")
     p = (base / rel).resolve()
+    if p.is_dir():
+        p = (p / "index.html").resolve()
     if p != base and base not in p.parents:
         return None
     rel_real = p.relative_to(base)
@@ -76,8 +78,6 @@ def ruta_segura(base, rel):
     # nunca: cualquier página del visor podría pedirlos y leerlos
     if any(parte.lower() == ".git" for parte in rel_real.parts) or _ramas._SECRETO.search(rel_real.as_posix()):
         return None
-    if p.is_dir():
-        p = p / "index.html"
     return p if p.is_file() else None
 
 

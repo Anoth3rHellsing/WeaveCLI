@@ -107,6 +107,8 @@ else
 # ANTHROPIC_API_KEY=
 # DeepSeek (opcional, más barato): https://platform.deepseek.com  ->  API keys
 # DEEPSEEK_API_KEY=
+# Google Gemini (opcional): https://aistudio.google.com/apikey
+# GEMINI_API_KEY=
 EOF
     )
   fi
