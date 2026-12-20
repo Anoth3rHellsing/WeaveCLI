@@ -469,7 +469,9 @@ Pendiente:
     especificación que el usuario edita y aprueba.
   - Después arranca una tarea normal: rama, tests y merge. Si al agente le falta
     algo clave, pregunta en el chat antes de programar.
-  - Cada módulo corre en un iframe de **otro origen** (el puerto del cliente + 1).
+  - Cada módulo corre en un iframe de **otro origen**: desde el 20-12-2026, un
+    puerto solo para él (ver la nota de esa fecha), no el puerto del cliente + 1
+    para todos.
     Por el puente `window.weave` puede leer la API (lista cerrada de rutas GET),
     sus datos y su backend.
   - El backend (`backend.py`) corre dentro del cliente **solo si el usuario
@@ -1100,3 +1102,51 @@ ramas, vista previa, guion, títulos y miniaturas, y un fondo distinto.
   desde el tiquete (es una tarea larga y cara), los títulos con el modelo
   real, una película vertical y todo en macOS. En `E:` crear el proyecto y
   traer la película tardó más de dos minutos (el disco).
+
+### 20-12-2026, un origen por ámbito (revisión de seguridad de módulos y visor)
+
+- [x] **Riesgo cerrado.** Módulos y visor salían todos del puerto del cliente + 1
+  y sus iframes llevan `allow-same-origin` (el contrato promete `localStorage`),
+  así que compartían origen. El JavaScript de un módulo, o de una web abierta en
+  el visor, podía:
+  - leer con `fetch` los archivos de otros proyectos (`/v/p<N>/…`);
+  - manejar los iframes hermanos y, por el `window.weave` de otro módulo, llamar
+    a su backend ya aprobado.
+
+  Ni comprobar `Referer` (se falsea desde el mismo origen) ni quitar
+  `allow-same-origin` (rompe `localStorage`) servían.
+- **Arreglo: un puerto por ámbito** (`weave/origenes.py`). Los ámbitos son
+  `m/<id>`, `mt/<tarea>/<id>`, `v/p<N>` y `v/t<N>`. Cada puerto escucha solo en
+  127.0.0.1 y sirve únicamente las rutas del suyo: lo de otro ámbito, ahí, da
+  404. Otro puerto es otro origen, y de separar los marcos se encarga el
+  navegador.
+  - El panel pregunta el puerto (`POST /api/contenido/puertos`) antes de crear
+    cada iframe, y solo escucha a cada marco desde el origen que le dio.
+  - Franja: del puerto del cliente + 1 al + 100. Un puerto se abre al pedirlo y
+    se cierra a los 3 minutos sin uso; el panel renueva cada 30 s los abiertos.
+  - El reparto se guarda en `data/origenes.json`: cada ámbito conserva su origen
+    (y su `localStorage`) entre arranques. Un puerto que cambia de dueño manda
+    `Clear-Site-Data` para que el nuevo no herede lo que guardó el anterior.
+  - Siguen `frame-ancestors` y `nosniff`; se añade
+    `Cross-Origin-Resource-Policy: same-origin`.
+- De paso: un GET a `/api/modulos/<id>/b/…` no pedía `X-Weave`, y cualquier
+  página podía dispararlo sin CORS (sin leer la respuesta, pero el backend
+  corría). Ahora la exige en todos los métodos y el panel la manda siempre.
+- Tests: `tests/test_origenes.py` (reparto), `tests/test_modulos_api.py` (cada
+  puerto, lo suyo y nada más) y `tests/test_origenes_navegador.py`, que en Edge
+  o Chrome sin ventana pone un módulo «espía» y una web a intentar los tres
+  ataques. Con todos los ámbitos otra vez en un puerto, ese test falla.
+- Probado además con el panel de verdad en Chromium: dos módulos abiertos, el
+  visor, recarga, reinicio de Weave (mismo puerto, `localStorage` intacto) y un
+  puerto que cambia de dueño (llega vacío).
+- Efecto al actualizar: los orígenes cambian, así que el `localStorage` de los
+  módulos empieza vacío una vez. Lo guardado con `weave.datos` no se toca.
+- **Sin probar:** Edge y WebView2 en Windows, y WKWebView en macOS (la ventana
+  de `weave app`). `Clear-Site-Data` necesita Safari 17 o posterior.
+- **Queda:**
+  - las cookies de `127.0.0.1` no distinguen puertos: un módulo que las use las
+    comparte con los demás (el contrato ya dice que no se usen);
+  - el `README.md` de un `Weave-modulos` que ya existe no se regenera: sigue
+    diciendo que `localStorage` es compartido;
+  - si los 100 puertos están abiertos a la vez, el siguiente ámbito no carga
+    hasta que se cierre alguno.
