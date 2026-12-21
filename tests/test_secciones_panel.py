@@ -135,8 +135,10 @@ class TestLogica(unittest.TestCase):
         self.assertEqual(r, ["/api/tareas?seccion=upgrades", "/api/tareas?seccion=upgrades&q=a+b"])
 
     def test_ciclo_de_secciones(self):
-        r = self._correr({}, "console.log(JSON.stringify(['chat','code','upgrades','cine'].map(siguienteSec)))")
-        self.assertEqual(r, ["code", "upgrades", "cine", "chat"])     # cuatro secciones: la cuarta es cine
+        r = self._correr({}, "console.log(JSON.stringify(['chat','code','upgrades','cine'].map(s=>siguienteSec(s,['cine']))))")
+        self.assertEqual(r, ["code", "upgrades", "cine", "chat"])     # las tres fijas y, si está instalado, el módulo cine
+        r = self._correr({}, "console.log(JSON.stringify(['chat','code','upgrades','cine'].map(s=>siguienteSec(s))))")
+        self.assertEqual(r, ["code", "upgrades", "chat", "chat"])     # cine desinstalado: el ciclo no pasa por él
 
 
 if __name__ == "__main__":

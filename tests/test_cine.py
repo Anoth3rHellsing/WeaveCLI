@@ -214,6 +214,8 @@ class TestSeccionYSkill(Base):
         (pelis / cine.MARCA).write_text("x", encoding="utf-8")
         (hermes / "skills" / "creative" / cine.SKILL).mkdir(parents=True)
         (hermes / "skills" / "creative" / cine.SKILL / "SKILL.md").write_text("---\nname: x\n---\n", encoding="utf-8")
+        self.addCleanup(setattr, modulos, "DATOS_DEFECTO", modulos.DATOS_DEFECTO)   # que no dependa de si esta máquina tiene Cine instalado
+        modulos.DATOS_DEFECTO = self.tmp / "data" / "modulos"
         original = cine.skill_lista
         self.addCleanup(setattr, cine, "skill_lista", original)
         cine.skill_lista = lambda h=None: original(hermes)

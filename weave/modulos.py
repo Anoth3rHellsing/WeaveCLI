@@ -23,6 +23,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import uuid
@@ -174,6 +175,25 @@ CORRER_TESTS_ANTERIOR = '"""Corre los tests: tests/ (el contrato de los módulos
 INSTALADOS_WORKSHOP = ".workshop-instalados"
 # ids que no puede llevar un módulo: pisarían archivos del proyecto de módulos o del almacén interno
 IDS_RESERVADOS = {"tests", "data", "datos", "archivos", "aprobados", "congelados", "caidas"}
+
+# Las cuatro secciones sin las que Weave no funciona: no se pueden desinstalar.
+VITALES = {
+    "chat": {"nombre": "Chat", "icono": "◆", "descripcion": "Chat de solo texto con un modelo de bajo coste."},
+    "code": {"nombre": "Code", "icono": "◆", "descripcion": "Tareas en ramas de tus proyectos, con tests y tu merge."},
+    "upgrades": {"nombre": "Upgrades", "icono": "◆", "descripcion": "Mejoras de Weave: núcleo, módulos, workshop y salud."},
+    "ajustes": {"nombre": "Ajustes", "icono": "◆", "descripcion": "Modelos, orquestador, proveedores, catálogo e interfaz."},
+}
+# Módulos integrados: vienen con Weave (su código vive en weave/, no en el proyecto de módulos),
+# están instalados de fábrica y se pueden desinstalar y volver a instalar. Desinstalar uno lo
+# apaga (pestaña, API y lo que haga por detrás); no borra nada de lo que el usuario hizo con él.
+INTEGRADOS = {
+    "cine": {"nombre": "Cine", "icono": "◉",
+             "descripcion": "Películas con la skill sumi-e-canvas-film: tiquete de producción, filmoteca y estudio."},
+}
+# Ninguna carpeta del proyecto de módulos puede llamarse como una sección de Weave.
+IDS_RESERVADOS |= set(VITALES) | set(INTEGRADOS)
+DESINSTALADOS = "desinstalados.json"
+AUTOR = "Weave <weave@localhost>"
 
 
 TEST_CONTRATO = r'''"""El contrato de los módulos (README.md): lo comprueba cada rama antes de fusionarse."""
@@ -398,6 +418,72 @@ class Modulos:
         if any(parte in IGNORAR or parte.startswith(".") for parte in rel_real.parts) or _ramas._SECRETO.search(rel_real.as_posix()):
             return None
         return p if p.is_file() else None
+
+    # ---------- instalar y desinstalar ----------
+    def desinstalados(self):
+        """Los módulos integrados que el usuario desinstaló (de fábrica, ninguno)."""
+        try:
+            v = json.loads((self.datos / DESINSTALADOS).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return set()
+        return {x for x in v if x in INTEGRADOS} if isinstance(v, list) else set()
+
+    def _guardar_desinstalados(self, ids):
+        self.datos.mkdir(parents=True, exist_ok=True)
+        (self.datos / DESINSTALADOS).write_text(json.dumps(sorted(ids)), encoding="utf-8")
+
+    def integrado_instalado(self, mid):
+        return mid in INTEGRADOS and mid not in self.desinstalados()
+
+    def integrados(self):
+        fuera = self.desinstalados()
+        return [dict(info, id=mid, instalado=mid not in fuera) for mid, info in INTEGRADOS.items()]
+
+    def instalar_integrado(self, mid):
+        if mid not in INTEGRADOS:
+            raise ErrorModulo(f"«{mid}» no es un módulo integrado de Weave.")
+        self._guardar_desinstalados(self.desinstalados() - {mid})
+
+    def desinstalar(self, mid, autor=AUTOR):
+        """Desinstala un módulo. Un vital (chat, code, upgrades, ajustes), nunca. Un integrado se
+        apaga. Uno del proyecto de módulos se quita de `main` con un commit: su código queda en el
+        historial de git (antes se guarda lo que tuviera sin guardar) y sus datos no se tocan."""
+        if mid in VITALES:
+            raise ErrorModulo(f"«{VITALES[mid]['nombre']}» es vital para Weave: no se puede desinstalar.")
+        if mid in INTEGRADOS:
+            self._guardar_desinstalados(self.desinstalados() | {mid})
+            return {"id": mid, "nombre": INTEGRADOS[mid]["nombre"], "integrado": True}
+        d = self.carpeta(mid)
+        m, _ = leer_manifiesto(d)
+        nombre = (m or {}).get("nombre") or mid
+        r = self.ruta
+        if not (r / ".git").exists():
+            raise ErrorModulo("El proyecto de módulos no es un repositorio git: no se desinstala nada que no se pueda recuperar.")
+        actual = _ramas.rama_actual(r)
+        if actual != "main":
+            raise ErrorModulo(f"El proyecto de módulos está en la rama '{actual}', no en 'main'.")
+        if _ramas.git("status", "--porcelain", "--", mid, cwd=r).stdout.strip():   # nada se pierde: primero se guarda
+            _ramas.git("add", "-A", "--", mid, cwd=r)
+            _ramas.git("commit", "-q", "--author", autor, "-m", f"Guarda «{nombre}» antes de desinstalarlo", "--", mid, cwd=r)
+        alcance = [mid]
+        lista = r / INSTALADOS_WORKSHOP
+        if lista.is_file():
+            ids = set(lista.read_text(encoding="utf-8").split())
+            if mid in ids:
+                lista.write_text("".join(f"{i}\n" for i in sorted(ids - {mid})), encoding="utf-8", newline="\n")
+                alcance.append(INSTALADOS_WORKSHOP)
+        _ramas.git("rm", "-r", "-q", "--ignore-unmatch", "--", mid, cwd=r)
+        if len(alcance) > 1:
+            _ramas.git("add", "--", INSTALADOS_WORKSHOP, cwd=r)
+        if _ramas.git("diff", "--cached", "--quiet", "--", *alcance, cwd=r, check=False).returncode != 0:
+            _ramas.git("commit", "-q", "--author", autor, "-m", f"Desinstala el módulo «{nombre}»", "--", *alcance, cwd=r)
+        if d.exists():   # lo que git no seguía (cachés de Python y demás ignorados)
+            shutil.rmtree(d, ignore_errors=True)
+        self.retirar(mid)   # su backend deja de estar aprobado: si vuelve, se revisa otra vez
+        with self._cerrojo:
+            for clave in [k for k in self._cache if Path(k).parent == d.resolve()]:
+                del self._cache[clave]
+        return {"id": mid, "nombre": nombre, "integrado": False}
 
     # ---------- aprobación del backend ----------
     def _aprobados(self):

@@ -388,7 +388,7 @@ html[data-ui=clean] .blk{opacity:.8}
 <button id="sbt" aria-label="Mostrar u ocultar la lista de tareas">[=]</button>
 <span class="ttl" id="ttl">nueva tarea</span>
 <label class="sr" for="proy">Proyecto</label><select id="proy" title="Proyecto de la tarea nueva"></select>
-<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button><button data-s="cine">CINE</button><button class="aj" id="segaj" data-h="," title="Ajustes: modelos, orquestador, proveedores, catálogo e interfaz">AJUSTES</button></span>
+<span class="seg" role="group" aria-label="Sección"><button data-s="chat">CHAT</button><button data-s="code">CODE</button><button data-s="upgrades">UPGRADES</button><button class="aj" id="segaj" data-h="," title="Ajustes: modelos, orquestador, proveedores, catálogo e interfaz">AJUSTES</button></span>
 <span class="sp"></span>
 <button class="sos" id="sos" hidden></button><button class="upd" id="upd" hidden></button><span><span id="stl" role="status">EN ESPERA</span> <span class="blk">&nbsp;</span></span>
 <span class="tk">tokens <b id="tk">0</b></span>
@@ -637,7 +637,10 @@ const S={proyectos:[],tareas:[],act:null,t:null,evs:[],ult:0,vista:'sesion',arch
 const SECS=[['chat','CHAT','chats','nuevo chat'],['code','CODE','tareas','nueva tarea'],['upgrades','UPGRADES','mejoras','nueva mejora'],['cine','CINE','películas','nueva película']];
 const urlTareas=(extra)=>'/api/tareas?'+new URLSearchParams(Object.assign({seccion:S.sec},extra||{}));
 function modo(){return(S.t?S.t.seccion:S.sec)==='chat'?'chat':'code'}
-const siguienteSec=s=>SECS[(SECS.findIndex(x=>x[0]===s)+1)%SECS.length][0];
+/* Fijas en la barra solo las vitales (chat, code, upgrades; ajustes va aparte). Cine es un módulo
+   integrado: su pestaña está con las de los módulos y solo mientras siga instalado. */
+const SECS_FIJAS=['chat','code','upgrades'];
+const siguienteSec=(s,extra)=>{const l=[...SECS_FIJAS,...(extra||[])];return l[(l.indexOf(s)+1)%l.length]};
 /*secciones:fin*/
 let wstate='idle',wcol=[...C.idle],cur=[...C.idle],cur2=deepOf(C.idle),en={s:.28,a:.7,c:0},phase=0;
 
@@ -1332,7 +1335,7 @@ function renderSec(){
 function renderProy(){
  const sel=$('proy');sel.style.display=S.sec==='upgrades'||S.sec==='cine'?'none':'';
  const propios=new Set([S.weave?.nucleo,S.weave?.modulos].filter(Boolean));
- const ps=S.proyectos.filter(p=>!propios.has(p.id)&&!p.cine);   // las películas se piden desde CINE
+ const ps=S.proyectos.filter(p=>!propios.has(p.id)&&!(p.cine&&cineInstalado()));   // las películas se piden desde CINE (si está instalado)
  const firma=S.sec+'|'+ps.map(p=>p.id+p.nombre+p.sensible).join('|');
  if(sel.dataset.f===firma)return;
  sel.dataset.f=firma;
@@ -1505,6 +1508,11 @@ function guardarOcultos(){try{localStorage.setItem('weave-mod-ocultos',JSON.stri
 /* un módulo oculto sigue en la barra mientras está abierto, para no perder la pestaña bajo los pies */
 const visibleEnBarra=(m,act)=>!OCULTOS.has(m.id)||act==='m:'+m.id;
 /*ocultos:fin*/
+/* módulos integrados (vienen con weave; hoy, cine): su pestaña es una sección del panel, no un iframe.
+   Se desinstalan y se vuelven a instalar desde [≡ módulos]; el servidor apaga su API mientras tanto. */
+const integradosOn=()=>(MOD.est?.integrados||[]).filter(m=>m.instalado);
+const cineInstalado=()=>integradosOn().some(m=>m.id==='cine');
+const enIntegrado=id=>S.sec===id&&(S.vista==='sesion'||S.vista===id);
 const corigen=()=>MOD.est&&MOD.est.puerto_contenido?`${location.protocol}//${location.hostname}:${MOD.est.puerto_contenido}`:null;
 const esDeModulos=t=>!!(t&&MOD.est&&MOD.est.proyecto_id&&t.proyecto_id===MOD.est.proyecto_id);
 function partesKey(k){const p=String(k||'').split(':');return p[0]==='mt'?{tid:+p[1],id:p[2]}:{tid:null,id:p[1]}}
@@ -1518,25 +1526,27 @@ async function cargarModulos(forzar){
   if(info){if(pv.info&&pv.info.firma!==info.firma&&MOD.frames.has(pv.key))recargarFrame(pv.key,'cambió en la rama: recargado solo');pv.info=info}}catch(e){}}
  for(const m of est.modulos)if(m.backend_estado==='pendiente'&&!MOD.avisados.has(m.id+m.firma)){MOD.avisados.add(m.id+m.firma);if(antes)toast(`«${m.nombre}» tiene un backend esperando tu visto bueno: ábrelo y pulsa [revisar backend]`,7000)}
  if(!antes||antes.firma!==est.firma||forzar){renderTabs();if(S.vista==='modulo')renderModulo()}
+ if((est.integrados||[]).some(m=>!m.instalado&&S.sec===m.id))nueva('chat');   // se desinstaló la sección en la que estabas
 }
 function renderTabs(){
- const el=$('tabs');const todos=MOD.est?.modulos||[],act=S.vista==='modulo'?MOD.act:null,mods=todos.filter(m=>visibleEnBarra(m,act)),nOc=todos.length-mods.length;
+ const el=$('tabs');const todos=MOD.est?.modulos||[],act=S.vista==='modulo'?MOD.act:null,mods=todos.filter(m=>visibleEnBarra(m,act)),ints=integradosOn(),intsV=ints.filter(m=>visibleEnBarra(m,enIntegrado(m.id)?'m:'+m.id:null)),nOc=todos.length-mods.length+ints.length-intsV.length;
  const b=(k,txt,on,extra='')=>`<button data-tab="${esc(k)}"${on?' class="on"':''}>${txt}${extra}</button>`;
- let h=b('sesion','◆ sesión',S.vista==='sesion')+b('visor','⌖ visor',S.vista==='visor');
- if(mods.length||MOD.previas.length)h+='<span class="sep">│</span>';
+ let h=b('sesion','◆ sesión',S.vista==='sesion'&&!ints.some(m=>S.sec===m.id))+b('visor','⌖ visor',S.vista==='visor');
+ if(mods.length||intsV.length||MOD.previas.length)h+='<span class="sep">│</span>';
+ h+=intsV.map(m=>b('i:'+m.id,`${esc(m.icono)} ${esc(m.nombre.toLowerCase())}`,enIntegrado(m.id))).join('');
  h+=mods.map(m=>b('m:'+m.id,`${esc(m.icono)} ${esc(m.nombre)}`,S.vista==='modulo'&&MOD.act==='m:'+m.id,m.error?' <span class="aviso">!</span>':m.backend_estado==='pendiente'?' <span class="aviso">⚿</span>':'')).join('');
  h+=MOD.previas.map(p=>b(p.key,`◌ ${esc(p.id)} <span class="dim">rama #${p.tid}</span>`,S.vista==='modulo'&&MOD.act===p.key,`<span class="x" data-cerrar="${esc(p.key)}" title="cerrar">×</span>`)).join('');
- h+='<span class="sep">│</span>'+b('nuevo','+ módulo',false)+(todos.length?b('mostrar','◫ mostrar/ocultar',false,nOc?` <span class="dim">${nOc} oculto${nOc>1?'s':''}</span>`:''):'')+b('modulos','≡ módulos',S.vista==='modulos');
+ h+='<span class="sep">│</span>'+b('nuevo','+ módulo',false)+(todos.length||ints.length?b('mostrar','◫ mostrar/ocultar',false,nOc?` <span class="dim">${nOc} oculto${nOc>1?'s':''}</span>`:''):'')+b('modulos','≡ módulos',S.vista==='modulos');
  if(MOD.tabs!==h){MOD.tabs=h;el.innerHTML=h}
 }
 $('tabs').addEventListener('click',e=>{
  const x=e.target.closest('[data-cerrar]');if(x){e.stopPropagation();cerrarPrevia(x.dataset.cerrar);return}
  const b=e.target.closest('button[data-tab]');if(!b)return;const k=b.dataset.tab;
- if(k==='sesion'){S.act?abrir(S.act):nueva()}else if(k==='visor')abrirVisor();else if(k==='nuevo')nuevoModulo();
+ if(k==='sesion'){S.act?abrir(S.act):nueva(integradosOn().some(m=>S.sec===m.id)?'code':undefined)}else if(k.startsWith('i:'))nueva(k.slice(2));else if(k==='visor')abrirVisor();else if(k==='nuevo')nuevoModulo();
  else if(k==='mostrar')elegirModulos();else if(k==='modulos')otraVista('modulos');else abrirModulo(k);
 });
 async function elegirModulos(){
- const mods=MOD.est?.modulos||[];if(!mods.length)return toast('todavía no hay módulos que mostrar u ocultar',4000);
+ const mods=[...integradosOn(),...(MOD.est?.modulos||[])];if(!mods.length)return toast('todavía no hay módulos que mostrar u ocultar',4000);
  const html=`<div class="campo" style="display:grid;gap:6px;margin-top:8px"><div class="dim">marca los que quieres ver como pestaña. los demás siguen disponibles en [≡ módulos].</div>${mods.map(m=>`<label><input type="checkbox" data-om="${esc(m.id)}"${OCULTOS.has(m.id)?'':' checked'}> ${esc(m.icono)} ${esc(m.nombre)}</label>`).join('')}<div><button data-oa="1">[todos]</button> <button data-oa="0">[ninguno]</button></div></div>`;
  const p=modal('MÓDULOS :: qué pestañas se ven',html,[['enter','aplicar'],['esc','cancelar']]);
  $$('#mc [data-oa]').forEach(b=>b.onclick=()=>$$('#mc [data-om]').forEach(c=>c.checked=b.dataset.oa==='1'));
@@ -1647,21 +1657,48 @@ async function vistaPrevia(tt){
 const nombreProy=id=>(S.proyectos.find(p=>p.id===id)||{}).nombre||'módulos';
 async function vistaModulos(){
  await cargarModulos(true);const e=MOD.est;retitle($('otp'),'MÓDULOS');
+ /* lo que trae weave: las cuatro secciones vitales (no se quitan) y los módulos integrados (se quitan y se vuelven a poner) */
+ const deWeave=`<h2>de weave</h2><div class="tabla"><table><tr><th class="izq">módulo</th><th>estado</th><th></th></tr>${(e.vitales||[]).map(m=>`<tr><td class="izq">${esc(m.icono)} <b>${esc(m.nombre)}</b><div class="dim" style="white-space:normal">${esc(m.descripcion)}</div></td><td><span class="dim">vital</span></td><td><span class="dim">no se puede desinstalar</span></td></tr>`).join('')}${(e.integrados||[]).map(m=>`<tr><td class="izq">${esc(m.icono)} <b>${esc(m.nombre)}</b> <span class="dim">integrado</span><div class="dim" style="white-space:normal">${esc(m.descripcion)}</div></td><td>${m.instalado?'<span class="okc">instalado</span>':'<span class="aviso">desinstalado</span>'}</td><td>${m.instalado?`<button data-iabrir="${esc(m.id)}">abrir</button><button data-desins="${esc(m.id)}">desinstalar</button>`:`<button data-ins="${esc(m.id)}">instalar</button>`}</td></tr>`).join('')}</table></div>`;
  if(!e.preparado){
-  $('ot').innerHTML=`<h2>módulos</h2><div style="white-space:pre-wrap">los módulos son pestañas que programan los agentes: dashboards, vistas, herramientas. viven en un proyecto aparte y se construyen como cualquier tarea: rama, tests y tu merge. al fusionarse aparecen arriba, sin reiniciar.\n\ncarpeta: ${esc(e.ruta)}</div><p><button id="mprep">[+] crear el proyecto de módulos</button> <button data-nm>[+] pedir un módulo</button></p>`;
+  $('ot').innerHTML=`<h2>módulos</h2><div style="white-space:pre-wrap">los módulos son pestañas que programan los agentes: dashboards, vistas, herramientas. viven en un proyecto aparte y se construyen como cualquier tarea: rama, tests y tu merge. al fusionarse aparecen arriba, sin reiniciar.\n\ncarpeta: ${esc(e.ruta)}</div><p><button id="mprep">[+] crear el proyecto de módulos</button> <button data-nm>[+] pedir un módulo</button></p>${deWeave}`;
   $('mprep').onclick=async()=>{try{await api('POST','/api/modulos/preparar',{});await cargarProyectos();toast('proyecto de módulos listo',4000);vistaModulos()}catch(x){toast('⚠ '+x.message,8000)}};
  }else{
-  const filas=e.modulos.map(m=>`<tr><td class="izq">${esc(m.icono)} <b>${esc(m.nombre)}</b> <span class="dim">${esc(m.id)}</span>${m.error?`<div class="er">⚠ ${esc(m.error)}</div>`:''}<div class="dim" style="white-space:normal">${esc(m.descripcion)}</div></td><td>${m.backend?(m.backend_estado==='aprobado'?'<span class="okc">backend aprobado</span>':'<span class="aviso">backend sin aprobar</span>'):'<span class="dim">sin backend</span>'}</td><td><button data-abrir="${esc(m.id)}">abrir</button>${m.backend?`<button data-back="${esc(m.id)}">revisar backend</button>`:''}</td></tr>`).join('');
+  const filas=e.modulos.map(m=>`<tr><td class="izq">${esc(m.icono)} <b>${esc(m.nombre)}</b> <span class="dim">${esc(m.id)}</span>${m.error?`<div class="er">⚠ ${esc(m.error)}</div>`:''}<div class="dim" style="white-space:normal">${esc(m.descripcion)}</div></td><td>${m.backend?(m.backend_estado==='aprobado'?'<span class="okc">backend aprobado</span>':'<span class="aviso">backend sin aprobar</span>'):'<span class="dim">sin backend</span>'}</td><td><button data-abrir="${esc(m.id)}">abrir</button>${m.backend?`<button data-back="${esc(m.id)}">revisar backend</button>`:''}<button data-desins="${esc(m.id)}">desinstalar</button></td></tr>`).join('');
   const ts=S.tareas.filter(t=>esDeModulos(t)&&!cerrada(t.estado));
-  $('ot').innerHTML=`<h2>módulos</h2><div class="dim" style="white-space:pre-wrap">${esc(e.ruta)}\nlos nuevos se piden con [+ módulo] o /modulo; los cambios a uno que ya existe, como tarea normal del proyecto «${esc(nombreProy(e.proyecto_id))}».</div>
+  $('ot').innerHTML=`<h2>módulos</h2><div class="dim" style="white-space:pre-wrap">${esc(e.ruta)}\nlos nuevos se piden con [+ módulo] o /modulo; los cambios a uno que ya existe, como tarea normal del proyecto «${esc(nombreProy(e.proyecto_id))}». cualquiera se puede desinstalar.</div>
    <p><button data-nm>[+] pedir un módulo</button></p>
    ${e.modulos.length?`<div class="tabla"><table><tr><th class="izq">módulo</th><th>backend</th><th></th></tr>${filas}</table></div>`:'<div class="dim" style="margin:10px 0">todavía no hay módulos fusionados.</div>'}
-   ${ts.length?`<h2>en obra</h2>${ts.map(t=>`<div><button data-t="${t.id}">#${t.id} ${esc(t.titulo)}</button> <span class="dim">${esc(t.estado)}</span></div>`).join('')}`:''}`;
+   ${ts.length?`<h2>en obra</h2>${ts.map(t=>`<div><button data-t="${t.id}">#${t.id} ${esc(t.titulo)}</button> <span class="dim">${esc(t.estado)}</span></div>`).join('')}`:''}${deWeave}`;
  }
  $$('#ot [data-nm]').forEach(b=>b.onclick=()=>nuevoModulo());
  $$('#ot [data-abrir]').forEach(b=>b.onclick=()=>abrirModulo('m:'+b.dataset.abrir));
+ $$('#ot [data-iabrir]').forEach(b=>b.onclick=()=>nueva(b.dataset.iabrir));
  $$('#ot [data-back]').forEach(b=>b.onclick=()=>revisarBackend(b.dataset.back));
+ $$('#ot [data-desins]').forEach(b=>b.onclick=()=>desinstalarModulo(b.dataset.desins));
+ $$('#ot [data-ins]').forEach(b=>b.onclick=()=>instalarModulo(b.dataset.ins));
  $$('#ot [data-t]').forEach(b=>b.onclick=()=>abrir(+b.dataset.t));
+}
+/* desinstalar: un integrado se apaga (nada de lo que hiciste con él se borra); uno tuyo sale del proyecto
+   de módulos con un commit, así que su código sigue en el historial de git. los vitales los rechaza el servidor. */
+/*desinstalar:ini*/
+const VITALES_ID=['chat','code','upgrades','ajustes'];
+function avisoDesinstalar(m,integrado){const n=m&&m.nombre||'el módulo';
+ return integrado?`¿desinstalar ${n}? desaparece su pestaña y deja de funcionar hasta que lo instales otra vez desde [≡ módulos]. no se borra nada: tus proyectos, ramas y archivos siguen donde están, y sus tareas pasan a verse en CODE.`
+  :`¿desinstalar «${n}»? se quita del proyecto de módulos con un commit (su código queda en el historial de git) y su backend deja de estar aprobado. los datos que guardó no se tocan.`}
+/*desinstalar:fin*/
+async function desinstalarModulo(id){
+ if(VITALES_ID.includes(id))return toast('⚠ '+id+' es vital para weave: no se puede desinstalar',6000);
+ const integrado=(MOD.est?.integrados||[]).find(m=>m.id===id),m=integrado||(MOD.est?.modulos||[]).find(x=>x.id===id);
+ if(!await confirmar('DESINSTALAR',avisoDesinstalar(m,!!integrado)))return;
+ try{const r=await api('POST',`/api/modulos/${encodeURIComponent(id)}/desinstalar`,{});
+  const k='m:'+id,f=MOD.frames.get(k);if(f){f.remove();MOD.frames.delete(k)}MOD.cons.delete(k);delete MOD.firmas[k];
+  if(OCULTOS.delete(id))guardarOcultos();
+  if(S.vista==='modulo'&&MOD.act===k){MOD.act=null;S.vista='modulos'}
+  toast('desinstalado: '+r.nombre,5000);await cargarProyectos().catch(()=>{});await cargarModulos(true);
+  show();if(S.vista==='modulos')vistaModulos();recargarTareas()}catch(x){toast('⚠ '+x.message,10000)}
+}
+async function instalarModulo(id){
+ try{await api('POST',`/api/modulos/${encodeURIComponent(id)}/instalar`,{});toast('instalado: '+id,4000);await cargarModulos(true);renderProy();if(S.vista==='modulos')vistaModulos()}catch(x){toast('⚠ '+x.message,10000)}
 }
 
 /* entrevista: un modelo barato pregunta por rondas hasta tener la especificación; tú la apruebas */
@@ -2761,7 +2798,7 @@ async function enviar(v){
   await abrir(r.id);
  }catch(e){toast('⚠ '+e.message,8000)}
 }
-function cicloSec(){irSeccion(siguienteSec(S.sec))}
+function cicloSec(){irSeccion(siguienteSec(S.sec,integradosOn().map(m=>m.id)))}
 function sb(open){$('app').classList.toggle('nosb',!open);try{localStorage.setItem('weave-sb',open?'1':'0')}catch(e){}}
 const sbOpen=()=>!$('app').classList.contains('nosb');
 function hk(k){if(k==='b')sb(!sbOpen());else if(k==='m')cicloSec();else if(k==='n')nueva();else if(k==='p')otraVista('proyectos');else if(k==='g')otraVista('gasto');else if(k==='!')bugs();else if(k==='w')abrirVisor();else if(k==='o')otraVista('modulos');else if(k==='k')otraVista('workshop');else if(k===',')otraVista('ajustes')}

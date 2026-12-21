@@ -230,6 +230,9 @@ def _skill_de_cine(tarea):
     sola vez: cargarla además con /skill en el texto la mete dos veces y se paga dos veces."""
     try:
         from weave import cine as _cine   # aquí dentro: cine importa a entrevista, que importa este módulo
+        from weave import modulos as _modulos
+        if not _modulos.Modulos().integrado_instalado("cine"):   # Cine desinstalado: una tarea como las demás
+            return []
         if _cine.es_cine(tarea["proyecto_ruta"]) and _cine.skill_lista():
             return ["-s", _cine.SKILL]
     except (KeyError, IndexError, TypeError, OSError):

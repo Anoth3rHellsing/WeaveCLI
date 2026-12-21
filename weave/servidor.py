@@ -319,6 +319,8 @@ class Manejador(BaseHTTPRequestHandler):
                 # el backend de un módulo recibe archivos por trozos: su tope es mayor
                 maximo = MAX_CUERPO_BACKEND if nombre == "api_modulo_b" else MAX_CUERPO
                 cuerpo = self._cuerpo(maximo) if metodo != "GET" else None
+                if nombre in RUTAS_DE_CINE and not self.modulos.integrado_instalado("cine"):
+                    return self._json(404, {"error": "El módulo Cine está desinstalado. Se instala otra vez desde [≡ módulos]."})
                 con = _tareas.conectar(self.ruta_db)
                 try:
                     return getattr(self, nombre)(con, url, cuerpo, *r.groups())
@@ -1008,6 +1010,8 @@ class Manejador(BaseHTTPRequestHandler):
 
     def _ids_cine(self, con):
         """Los proyectos de películas (carpetas con la marca .weave-cine): sus tareas viven en la pestaña CINE."""
+        if not self.modulos.integrado_instalado("cine"):   # desinstalado: sus tareas se ven en CODE, como las demás
+            return []
         return [p["id"] for p in _tareas.proyectos(con) if _cine.es_cine(p["ruta"])]
 
     def _proyecto_cine(self, con, crear=False):
@@ -1139,11 +1143,13 @@ class Manejador(BaseHTTPRequestHandler):
         p = self._proyecto_modulos(con)
         preparado = self.modulos.preparado()
         mods = self.modulos.listar() if preparado else []
-        firma = hashlib.sha1(json.dumps([(m["id"], m.get("firma"), m.get("backend_estado"), m.get("error"))
-                                         for m in mods]).encode()).hexdigest()[:16]
+        integrados = self.modulos.integrados()
+        firma = hashlib.sha1(json.dumps([[(m["id"], m.get("firma"), m.get("backend_estado"), m.get("error")) for m in mods],
+                                         [(m["id"], m["instalado"]) for m in integrados]]).encode()).hexdigest()[:16]
         return {"ruta": str(self.modulos.ruta), "preparado": preparado, "proyecto_id": p["id"] if p else None,
                 "sensible": bool(p) and (Path(p["ruta"]) / _proyecto.MARCA_SENSIBLE).exists(),
-                "puerto_contenido": self.puerto_contenido, "firma": firma, "modulos": mods}
+                "puerto_contenido": self.puerto_contenido, "firma": firma, "modulos": mods, "integrados": integrados,
+                "vitales": [dict(info, id=mid) for mid, info in _modulos.VITALES.items()]}
 
     def _asegurar_modulos(self, con):
         """El proyecto de módulos, creado y dado de alta si aún no lo estaba."""
@@ -1201,6 +1207,24 @@ class Manejador(BaseHTTPRequestHandler):
     def api_modulo_retirar(self, con, url, _, mid):
         self.modulos.retirar(mid)
         return self._json(200, {"ok": True})
+
+    def api_modulo_desinstalar(self, con, url, _, mid):
+        """Quita un módulo: un integrado se apaga; uno del proyecto de módulos sale de main con un commit.
+        Los vitales (chat, code, upgrades, ajustes) no se pueden quitar."""
+        if mid not in _modulos.VITALES and mid not in _modulos.INTEGRADOS:
+            p = self._proyecto_modulos(con)
+            vivas = [t["id"] for t in (_tareas.lista(con, limite=500, proyecto_id=p["id"]) if p else [])
+                     if self.ejecutor.trabajando(t["id"])]
+            if vivas:
+                raise ErrorUsuario("Hay tareas trabajando en el proyecto de módulos (#" + ", #".join(map(str, vivas))
+                                   + "): espera a que acaben o páralas antes de desinstalar.")
+        r = self.modulos.desinstalar(mid)
+        return self._json(200, dict(r, ok=True, estado=self._estado_modulos(con)))
+
+    def api_modulo_instalar(self, con, url, _, mid):
+        """Vuelve a instalar un módulo integrado que se había desinstalado."""
+        self.modulos.instalar_integrado(mid)
+        return self._json(200, {"ok": True, "id": mid, "estado": self._estado_modulos(con)})
 
     def api_modulo_datos(self, con, url, _, mid):
         return self._json(200, {"datos": self.modulos.leer_datos(mid)})
@@ -1362,6 +1386,8 @@ RUTAS = [
     ("GET", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/backend", "api_modulo_backend"),
     ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/aprobar", "api_modulo_aprobar"),
     ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/retirar", "api_modulo_retirar"),
+    ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/desinstalar", "api_modulo_desinstalar"),
+    ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/instalar", "api_modulo_instalar"),
     ("GET", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/datos", "api_modulo_datos"),
     ("POST", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/datos", "api_modulo_guardar"),
     ("*", r"/api/modulos/([a-z0-9][a-z0-9-]{0,39})/b(/.*)?", "api_modulo_b"),
@@ -1370,6 +1396,9 @@ RUTAS = [
     ("POST", r"/api/visor/captura", "api_visor_captura"),
     ("GET", r"/capturas/([\w.-]+\.png)", "captura"),
 ]
+
+# Lo que deja de contestar cuando el módulo Cine está desinstalado.
+RUTAS_DE_CINE = {nombre for _, patron, nombre in RUTAS if patron.startswith("/api/cine")}
 
 
 class ManejadorContenido(BaseHTTPRequestHandler):

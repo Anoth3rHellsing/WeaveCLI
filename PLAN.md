@@ -848,3 +848,28 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
   `hermes gateway uninstall` contra un Hermes real.
 - **Queda:** el instalador de Inno Setup no registra desinstalador (`Uninstallable=no`), así que
   Weave no sale en «Aplicaciones instaladas» de Windows: se desinstala con `desinstalar.cmd`.
+
+### 21-12-2026, módulos desinstalables y Cine como módulo (pedido del usuario)
+
+- **Vitales:** Chat, Code, Upgrades y Ajustes (`modulos.VITALES`) no se pueden desinstalar; el
+  servidor lo rechaza y la vista de módulos no les pone botón. Todo lo demás, sí.
+- **Cine sale de la barra fija.** Es un módulo integrado (`modulos.INTEGRADOS`): viene instalado,
+  su pestaña está con las de los módulos y se desinstala y reinstala desde `[≡ módulos]`.
+  Desinstalado: sin pestaña, `/api/cine/*` contesta 404, las tareas de películas se ven en CODE
+  y no cargan la skill. No se borra nada (`Weave-peliculas`, ramas, `data/cine`). El estado vive
+  en `data/modulos/desinstalados.json`.
+- **Por qué integrado y no una carpeta de `Weave-modulos`:** Cine lanza tareas y carga una skill
+  en Hermes, y el contrato de los módulos no deja lanzar tareas ni gastar. Moverlo allí pedía
+  abrir ese contrato; queda como decisión aparte.
+- **Módulos del proyecto:** `POST /api/modulos/<id>/desinstalar` los quita de `main` con un
+  commit; antes guarda lo que hubiera sin guardar, así que el código se recupera del historial.
+  Retira la aprobación del backend y lo saca de `.workshop-instalados`; sus datos no se tocan.
+  Se niega con tareas trabajando en el proyecto de módulos.
+- Los ids de las secciones (`chat`, `code`, `upgrades`, `ajustes`, `cine`) quedan reservados:
+  ninguna carpeta de módulos puede llamarse así.
+- **Rama `claude/sweet-cori-x78klc` (un origen por módulo):** ya chocaba con `main` en
+  `servidor.py`, `panel.html`, `tests/test_modulos_api.py` y `PLAN.md` antes de este cambio (sale
+  de la 0.3.0). Este cambio toca otras zonas de esos archivos, pero hay que rebasarla igual.
+- **Sin comprobar:** el flujo en la instalación de verdad (solo en un cliente de prueba con datos
+  temporales y en los tests); desinstalar un módulo instalado desde el Workshop real.
+- **Queda:** borrar los datos de un módulo desinstalado es a mano (`data/modulos/`).
