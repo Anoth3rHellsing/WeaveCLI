@@ -104,12 +104,12 @@ class TestLinux(Base):
         propio.write_text('#!/bin/sh\necho "propio: $*"\n', encoding="utf-8")
         propio.chmod(0o755)
         entorno = dict(os.environ, HOME=str(casa), WEAVE_BIN=str(propio))
-        r = subprocess.run(["sh", str(raiz / "usr/bin/weave"), "hoy", "--x"], capture_output=True, text=True, env=entorno, timeout=60)
+        r = subprocess.run(["sh", str(raiz / "usr/bin/weave"), "hoy", "--x"], capture_output=True, text=True, env=entorno, stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual((r.returncode, r.stdout.strip()), (0, "propio: hoy --x"))
         # sin Weave instalado llama al instalador (aquí, uno falso que no deja el comando)
         (raiz / "usr/bin/weave-instalar").write_text("#!/bin/sh\necho instalando\n", encoding="utf-8")
         r = subprocess.run(["sh", str(raiz / "usr/bin/weave"), "app"], capture_output=True, text=True,
-                           env=dict(entorno, WEAVE_BIN=str(casa / "no-esta")), timeout=60)
+                           env=dict(entorno, WEAVE_BIN=str(casa / "no-esta")), stdin=subprocess.DEVNULL, timeout=60)
         self.assertEqual(r.returncode, 1)
         self.assertIn("instalando", r.stdout)
         self.assertIn("Repite: weave-instalar", r.stdout)
@@ -120,13 +120,13 @@ class TestLinux(Base):
         casa = self.salida()
         entorno = dict(os.environ, HOME=str(casa), WEAVE_PAQUETE=str(raiz / "usr/share/weave-cli/paquete"), WEAVE_COMO_ROOT="1")
         r = subprocess.run(["sh", str(raiz / "usr/bin/weave-instalar"), "--simular", "--si"], capture_output=True, text=True,
-                           env=entorno, timeout=300)
+                           env=entorno, stdin=subprocess.DEVNULL, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-400:])
         self.assertIn("(simulación: no se cambió nada)", r.stdout)
         self.assertEqual(list(casa.iterdir()), [])
         if hasattr(os, "geteuid") and os.geteuid() == 0:   # como root se niega: Weave es por usuario
             entorno.pop("WEAVE_COMO_ROOT")
-            r = subprocess.run(["sh", str(raiz / "usr/bin/weave-instalar"), "--simular"], capture_output=True, text=True, env=entorno, timeout=60)
+            r = subprocess.run(["sh", str(raiz / "usr/bin/weave-instalar"), "--simular"], capture_output=True, text=True, env=entorno, stdin=subprocess.DEVNULL, timeout=60)
             self.assertEqual(r.returncode, 1)
             self.assertIn("sin sudo", r.stdout)
 
@@ -201,7 +201,7 @@ class TestWindowsYMac(Base):
         c = instaladores.macos(self.archivos, self.salida(), "1.2.3")
         casa = self.salida()
         r = subprocess.run([BASH, str(c / "dmg" / "Instalar Weave.command"), "--simular", "--si"], capture_output=True, text=True,
-                           env=dict(os.environ, HOME=str(casa), WEAVE_SO="Darwin"), timeout=300)
+                           env=dict(os.environ, HOME=str(casa), WEAVE_SO="Darwin"), stdin=subprocess.DEVNULL, timeout=300)
         self.assertEqual(r.returncode, 0, r.stdout[-800:] + r.stderr[-400:])
         self.assertIn("(simulación: no se cambió nada)", r.stdout)
         self.assertEqual(list(casa.iterdir()), [])

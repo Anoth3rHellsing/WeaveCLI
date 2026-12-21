@@ -38,8 +38,9 @@ class TestInstalador(unittest.TestCase):
         if so:
             env["WEAVE_SO"] = so
         antes = set(preparar(Path(casa))) if preparar else set()
+        # Sin entrada: con una consola heredada (la ventana del instalador), `preguntar` se queda esperando un Intro.
         r = subprocess.run([BASH, str(script), *args], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", env=env, timeout=120)
+                           errors="replace", env=env, stdin=subprocess.DEVNULL, timeout=120)
         creado = [p for p in Path(casa).rglob("*") if p not in antes]
         shutil.rmtree(casa, ignore_errors=True)
         return r, creado

@@ -59,7 +59,8 @@ class TestInstaladorWindows(unittest.TestCase):
         env = dict(os.environ, LOCALAPPDATA=local, USERPROFILE=local)
         env.pop("HERMES_HOME", None)
         r = subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), *args],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=180)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
+                           stdin=subprocess.DEVNULL, timeout=180)  # sin consola heredada: nada se queda preguntando
         # PowerShell guarda su propia caché (LOCALAPPDATA\Microsoft, USERPROFILE\AppData): no es del instalador.
         creado = [p for p in Path(local).rglob("*") if p.relative_to(local).parts[0] not in ("Microsoft", "AppData")]
         shutil.rmtree(local, ignore_errors=True)
