@@ -96,6 +96,23 @@ console.log(JSON.stringify({ini:cfCrece(0,0,6),fin:cfCrece(1,6,6),mitad0:cfCrece
         self.assertEqual(o["mitad6"], 0)
 
 
+    def test_con_viento_cada_rama_sigue_pegada_a_su_madre(self):
+        o = self._corre("""
+const a=cfArbol(11,6),por=new Map(a.map(s=>[s.id,s]));let peor=0,pie=0,mueve=0;
+for(const t of [0,1.3,7,22.5,90])for(const f of [0,.31,.62])for(const s of a){
+ const u=cfTramo(s,1,t,f);
+ if(s.id===1)pie=Math.max(pie,Math.hypot(u[0],u[1]));
+ else{const m=cfTramo(por.get(Math.floor(s.id/2)),1,t,f);peor=Math.max(peor,Math.hypot(u[0]-m[2],u[1]-m[3]))}
+ mueve=Math.max(mueve,Math.abs(u[2]-s.x1));
+}
+const s=a[5],m=cfTramo(s,.5,3,0);
+console.log(JSON.stringify({peor,pie,mueve,medio:Math.abs(m[3]-(s.y0+s.y1)/2)}));""")
+        self.assertLess(o["peor"], 1e-9)     # ninguna rama se despega de donde nace
+        self.assertEqual(o["pie"], 0)        # el pie del árbol no se mueve
+        self.assertGreater(o["mueve"], .01)  # y aun así hay viento
+        self.assertLess(o["medio"], 1e-9)
+
+
 @unittest.skipUnless(NODE, "hace falta node")
 class TestDibujo(unittest.TestCase):
     def test_el_fondo_dibuja_varios_cuadros_sin_error_y_se_apaga(self):

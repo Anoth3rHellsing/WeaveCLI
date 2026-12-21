@@ -891,3 +891,7 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
   falsas; lanzarla gasta los límites del usuario y lo decide él). Que un modelo conteste aquí no
   prueba que funcione por Hermes en CODE: esto va directo a la API.
 - **Queda:** probar también favoritos o modelos de pago sería otro botón; hoy no.
+
+### 21-12-2026, fondo de CODE: las ramas ya no se despegan con el viento (pedido del usuario)
+
+El viento se calculaba por rama según su profundidad, así que cada rama se apartaba distinto que su madre y se veía un hueco en la unión. Ahora va por nudo (`cfMece`, `cfTramo` en `panel.html`): una rama empieza donde acaba su madre y el pie no se mueve. Test: `tests/test_fondo_code.py` (`test_con_viento_cada_rama_sigue_pegada_a_su_madre`).
