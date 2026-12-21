@@ -829,3 +829,22 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
   Con facturación activa en el proyecto de Google Cloud, no lo usa. Weave no sabe qué cuota
   tiene la clave. Para volver atrás: quitar `"gemini"` de esa tupla.
 
+### 20-12-2026, desinstalador completo (pedido del usuario)
+
+- `instalar\windows\desinstalar.ps1` y `instalar/macos/desinstalar.sh` ya existían, pero se
+  quedaron en lo que instalaba la primera versión. Ahora: se niegan con tareas trabajando
+  (`-Forzar`), preguntan antes (`-Si`), cierran guardián, cliente y ventana (el guardián primero:
+  si no, levanta el cliente otra vez), y quitan tarea programada o LaunchAgent, accesos, comando
+  y PATH, lanzadores, entorno de la ventana, copias de rescate, plugin y los jobs `weave-*` de
+  `hermes cron` (los corre Hermes: seguirían gastando con Weave quitado).
+- **Lo enlazado no se toca:** la copia de rescate enlaza su `data` con la de verdad y el plugin
+  es un enlace al código. Los enlaces se quitan sin entrar en ellos; hay un test con uniones de
+  verdad en cada sistema.
+- `-Todo` / `--todo` borra además `data/`, los registros y `skills/workshop` de Hermes. Nunca
+  Hermes, el `.env`, los proyectos, sus `.weave-ramas`, `Weave-modulos`, `Weave-peliculas` ni la
+  carpeta del código: al terminar dice dónde queda cada cosa.
+- **Sin comprobar:** una desinstalación de verdad en un equipo (solo simulada en este, y de
+  verdad en carpetas temporales); nada en un Mac ni en Linux reales; `hermes cron remove` y
+  `hermes gateway uninstall` contra un Hermes real.
+- **Queda:** el instalador de Inno Setup no registra desinstalador (`Uninstallable=no`), así que
+  Weave no sale en «Aplicaciones instaladas» de Windows: se desinstala con `desinstalar.cmd`.

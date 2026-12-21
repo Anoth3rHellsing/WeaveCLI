@@ -52,6 +52,7 @@ INSTALAR EN MACOS
 Deja Weave en ~/Weave y los módulos en ~/Weave-modulos; tus claves, en
 ~/.hermes/.env. Para ver qué haría sin tocar nada, añade --simular.
 Desinstalar: bash ~/Weave/instalar/macos/desinstalar.sh
+(pregunta antes; con --todo borra también los datos de Weave)
 
 
 QUÉ INSTALA Y DÓNDE (WINDOWS)
@@ -82,8 +83,14 @@ propósito: revisa lo que vas a dejar correr.
 
 DESINSTALAR
 -----------
-Doble clic en %USERPROFILE%\Weave\instalar\windows\desinstalar.cmd. Quita el
-arranque, los accesos y el plugin. No toca Hermes, tus proyectos ni tus datos.
+Doble clic en %USERPROFILE%\Weave\instalar\windows\desinstalar.cmd. Pregunta
+antes. Cierra Weave y quita el arranque, los accesos, el comando weave, el
+plugin y los horarios que Weave puso en Hermes. No toca Hermes, tus claves, tus
+proyectos ni tus datos, y al terminar dice dónde queda cada cosa.
+
+Para borrar también los datos de Weave: abre PowerShell en esa carpeta y escribe
+    .\desinstalar.ps1 -Todo
+(con -Simular enseña lo que haría sin tocar nada).
 
 
 SI ALGO FALLA

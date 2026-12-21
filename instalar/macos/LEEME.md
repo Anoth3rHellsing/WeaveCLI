@@ -46,8 +46,16 @@ de Weave.
 bash ~/Weave/instalar/macos/desinstalar.sh
 ```
 
-Quita el comando, el atajo, el arranque y el plugin. No toca Hermes, tus
-proyectos ni la base de datos.
+Pregunta antes (`--simular` enseña lo que haría sin tocar nada). Cierra el
+cliente y la ventana y quita el arranque, el atajo, el comando, el entorno de
+la ventana, las copias de rescate, el plugin y los horarios `weave-*` de
+`hermes cron`. Si hay tareas trabajando se niega (`--forzar` las corta).
+
+No toca Hermes ni tus claves, tus proyectos, los módulos, las películas ni la
+carpeta del código: al terminar dice dónde queda cada cosa. Los datos
+(`data/`) se quedan, salvo con `--todo`, que también borra los registros y las
+skills instaladas desde el Workshop. Con `--con-gateway` quita además el
+arranque automático del gateway.
 
 ## Probado y sin probar
 

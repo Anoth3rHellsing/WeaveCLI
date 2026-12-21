@@ -102,10 +102,120 @@ class TestInstaladorWindows(unittest.TestCase):
         self.assertNotIn("tarea programada", r.stdout)
 
     def test_desinstalar_simulado(self):
-        r, creado = self.correr(DESINSTALAR, "-Simular")
+        r, creado = self.correr(DESINSTALAR, "-Simular", "-Todo", "-ConGateway")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("simulación: no se cambió nada", r.stdout)
+        for paso in ("Cliente y ventana de Weave", "Accesos y comando weave", "Plugin de Weave en Hermes",
+                     "Datos de Weave (-Todo)", "Lo que no se toca", "simulación: no se cambió nada"):
+            with self.subTest(paso=paso):
+                self.assertIn(paso, r.stdout)
         self.assertEqual(creado, [])
+
+
+def _union(enlace, destino):
+    """Una unión de carpetas, como las que pone Weave (no pide permisos de administrador)."""
+    r = subprocess.run(["cmd", "/c", "mklink", "/J", str(enlace), str(destino)], capture_output=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@unittest.skipUnless(POWERSHELL, "solo en Windows, con PowerShell")
+class TestDesinstalarDeVerdad(unittest.TestCase):
+    """El desinstalador corriendo de verdad, pero en una instalación de mentira: carpetas temporales y
+    WEAVE_DESINSTALAR_SOLO_CARPETAS para que no mire procesos, tarea programada, accesos ni PATH."""
+
+    def setUp(self):
+        try:
+            guion = DESINSTALAR.read_bytes()
+        except PermissionError:
+            self.skipTest("este proceso no puede leer desinstalar.ps1; córrelo fuera de la app de Claude")
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, ignore_errors=True)
+        self.inst = self.base / "inst" / "Weave"
+        self.casa = self.base / "casa" / ".weave"
+        self.hermes = self.base / "local" / "hermes"
+        archivos = {
+            self.inst / "instalar" / "windows" / "desinstalar.ps1": guion,
+            self.inst / "weave" / "__init__.py": b"",
+            self.inst / "data" / "weave.db": b"datos",
+            self.hermes / ".env": b"CLAVE=no-se-toca",
+            self.hermes / "skills" / "workshop" / "una" / "SKILL.md": b"del workshop",
+            self.hermes / "skills" / "mia" / "SKILL.md": b"del usuario",
+            self.casa / "rescate" / "abc123" / "weave" / "__init__.py": b"",
+        }
+        for f in ("panel.vbs", "panel.vbs.antes-del-guardian", "abrir.vbs", "ventana.json", "panel.log",
+                  "bin/weave.cmd", "venv/Scripts/python.exe", "webview/EBWebView/x"):
+            archivos[self.casa / f] = b"x"
+        for ruta, contenido in archivos.items():
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.write_bytes(contenido)
+        (self.hermes / "plugins").mkdir()
+        # Los dos enlaces que pone Weave: la copia de rescate usa los datos de siempre y el plugin apunta al código.
+        _union(self.casa / "rescate" / "abc123" / "data", self.inst / "data")
+        _union(self.hermes / "plugins" / "weave-registro", self.inst / "weave")
+
+    def correr(self, *args):
+        env = dict(os.environ, USERPROFILE=str(self.base / "casa"), LOCALAPPDATA=str(self.base / "local"),
+                   WEAVE_DESINSTALAR_SOLO_CARPETAS="1")
+        for k in ("HERMES_HOME", "WEAVE_MODULOS", "WEAVE_CINE"):
+            env.pop(k, None)
+        return subprocess.run([POWERSHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                               str(self.inst / "instalar" / "windows" / "desinstalar.ps1"), *args],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
+                              stdin=subprocess.DEVNULL, timeout=180)
+
+    def test_sin_si_y_sin_nadie_a_quien_preguntar_no_toca_nada(self):
+        r = self.correr()
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("repite con -Si", r.stdout)
+        self.assertTrue((self.casa / "venv" / "Scripts" / "python.exe").is_file())
+        self.assertTrue(os.path.lexists(self.hermes / "plugins" / "weave-registro"))
+
+    def test_quita_lo_suyo_y_no_toca_lo_enlazado_ni_los_datos(self):
+        r = self.correr("-Si")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for f in ("panel.vbs", "panel.vbs.antes-del-guardian", "abrir.vbs", "ventana.json", "bin", "venv", "webview", "rescate"):
+            with self.subTest(quitado=f):
+                self.assertFalse(os.path.lexists(self.casa / f))
+        self.assertFalse(os.path.lexists(self.hermes / "plugins" / "weave-registro"))   # el enlace, no el código
+        for queda in (self.inst / "data" / "weave.db",            # la copia de rescate enlazaba esta carpeta
+                      self.inst / "weave" / "__init__.py", self.casa / "panel.log", self.hermes / ".env",
+                      self.hermes / "skills" / "workshop" / "una" / "SKILL.md", self.hermes / "skills" / "mia" / "SKILL.md"):
+            with self.subTest(queda=queda.name):
+                self.assertTrue(queda.is_file())
+        self.assertEqual((self.inst / "data" / "weave.db").read_bytes(), b"datos")
+        self.assertIn("con -Todo se borran", r.stdout)
+
+    def test_todo_borra_tambien_los_datos_pero_no_hermes_ni_el_codigo(self):
+        r = self.correr("-Si", "-Todo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for f in (self.casa, self.inst / "data", self.hermes / "skills" / "workshop", self.hermes / "plugins" / "weave-registro"):
+            with self.subTest(quitado=f.name):
+                self.assertFalse(os.path.lexists(f))
+        for queda in (self.inst / "weave" / "__init__.py", self.hermes / ".env", self.hermes / "skills" / "mia" / "SKILL.md"):
+            with self.subTest(queda=queda.name):
+                self.assertTrue(queda.is_file())
+
+    def test_los_horarios_weave_de_hermes_cron_se_quitan_y_los_demas_no(self):
+        (self.hermes / "cron").mkdir()
+        (self.hermes / "cron" / "jobs.json").write_text('{"jobs": [{"id": "1", "name": "weave-diario", "schedule": "0 7 * * *"}, {"id": "2", "name": "otro", "schedule": "every 2h"}]}', encoding="utf-8")
+        r = self.correr("-Simular")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("[simular] hermes cron remove weave-diario", r.stdout)
+        self.assertNotIn("remove otro", r.stdout)
+        # Sin Hermes a mano no puede quitarlo: lo dice, con la orden, y no da la desinstalación por buena.
+        r = self.correr("-Si")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("hermes cron remove weave-diario", r.stdout)
+        self.assertIn("salvo 1 cosa(s)", r.stdout)
+
+    def test_un_plugin_que_no_es_el_enlace_de_weave_no_se_toca(self):
+        plugin = self.hermes / "plugins" / "weave-registro"
+        os.rmdir(plugin)                      # quita la unión, no lo enlazado
+        plugin.mkdir()
+        (plugin / "mio.py").write_bytes(b"x")
+        r = self.correr("-Si")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("no la toco", r.stdout)
+        self.assertTrue((plugin / "mio.py").is_file())
 
 
 if __name__ == "__main__":

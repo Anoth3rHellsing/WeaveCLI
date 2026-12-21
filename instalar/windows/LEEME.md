@@ -58,7 +58,15 @@ tengan sus ramas.
 
 ## Desinstalar
 
-Doble clic en `instalar\windows\desinstalar.cmd`. Quita el arranque del
-cliente, los accesos, el comando `weave` y el plugin. No toca Hermes, tus
-proyectos ni la base de datos. Con `desinstalar.ps1 -ConGateway` también quita
-el arranque automático del gateway.
+Doble clic en `instalar\windows\desinstalar.cmd` (pregunta antes;
+`desinstalar.ps1 -Simular` enseña lo que haría sin tocar nada). Cierra el
+cliente y la ventana y quita la tarea programada, los accesos, el comando
+`weave`, los lanzadores, el entorno de la ventana, las copias de rescate, el
+plugin y los horarios `weave-*` de `hermes cron`. Si hay tareas trabajando se
+niega (`-Forzar` las corta).
+
+No toca Hermes ni tus claves, tus proyectos, los módulos, las películas ni la
+carpeta del código: al terminar dice dónde queda cada cosa. Los datos
+(`data\`) se quedan, salvo con `desinstalar.ps1 -Todo`, que también borra los
+registros y las skills instaladas desde el Workshop. Con `-ConGateway` quita
+además el arranque automático del gateway.
