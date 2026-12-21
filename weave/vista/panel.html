@@ -2361,7 +2361,7 @@ function textoActualizacion(e){
 }
 /*ajustes:fin*/
 /* ----- lo que hay guardado en ajustes (data/ajustes.json) y lo que el servidor sabe de proveedores y catálogo ----- */
-const AJ={d:null,res:null,q:'',qp:'openrouter',qg:true,ocupado:false};
+const AJ={d:null,res:null,q:'',qp:'openrouter',qg:true,ocupado:false,pr:null,prT:0};
 function selModelo(id,elegido,o){
  o=o||{};const grupos=opcionesModelo(o.modelos||S.modelos?.modelos,elegido,o.sensible,o.soloHerr);
  return `<select id="${id}">${o.primera?`<option value="">${esc(o.primera)}</option>`:''}${grupos.map(([g,os])=>`<optgroup label="${esc(g)}">${os.map(x=>`<option value="${esc(x.v)}"${x.v===elegido?' selected':''}>${esc(x.t)}</option>`).join('')}</optgroup>`).join('')}</select>`;
@@ -2430,9 +2430,41 @@ async function dialogoModelo(){
  renderChip();revisarPicoElegido();
  toast(elegido?`modelo de lo siguiente: ${elegido.modelo}`:'modelo automático'+(S.orq?' · con orquestador':''));
 }
+/*prueba:ini  prueba de los gratuitos: el servidor manda un «hola» a cada uno, de uno en uno; aquí solo se mira */
+async function mirarPrueba(){try{AJ.pr=await api('GET','/api/modelos/prueba')}catch(x){}return AJ.pr}
+function seguirPrueba(){
+ clearTimeout(AJ.prT);if(!AJ.pr?.activa)return;
+ AJ.prT=setTimeout(async()=>{const era=AJ.pr;await mirarPrueba();
+  if(era?.activa&&AJ.pr&&!AJ.pr.activa)toast(resumenPrueba(AJ.pr),8000);
+  if(S.vista==='ajustes')pintarPrueba();seguirPrueba()},ahorro()?12000:5000);
+}
+const minPrueba=(n,p)=>Math.max(1,Math.ceil(n*(p||30)/60));
+function resumenPrueba(p){const ok=p.resultados.filter(r=>r.estado==='ok').length,mal=p.resultados.filter(r=>r.estado==='fallo').length;
+ return `prueba de modelos${p.parada?' (parada a medias)':''}: ${ok} responden · ${mal} no responden`}
+function pintarPrueba(){
+ const caja=$('aj-pr');if(!caja)return;
+ const p=AJ.pr||{resultados:[]},n=Number(caja.dataset.n)||0,pausa=p.pausa||30;
+ let h;
+ if(p.activa)h=`<div class="aviso">probando los modelos: ${p.hechos} de ${p.total}${p.ahora?' · ahora '+esc(p.ahora):' · esperando '+pausa+' s para el siguiente'} · quedan unos ${minPrueba(p.total-p.hechos,pausa)} min. puedes seguir usando weave mientras tanto.</div><div><button id="aj-pp">[ parar la prueba ]</button></div>`;
+ else h=`${p.empezo?`<div>${esc(resumenPrueba(p))} <span class="dim">· ${haceCuanto(Date.parse(p.acabo||p.empezo)/1000,Date.now()/1000)}</span></div>${p.aviso?`<div class="er">${esc(p.aviso)}</div>`:''}`:''}
+  <div><button id="aj-pt"${n?'':' disabled'}>[ ${p.empezo?'probar otra vez':'probar'} los ${n} modelos ]</button></div>
+  <div class="dim">manda un «hola» a cada modelo, de uno en uno y con ${pausa} s entre uno y otro para no saturar a openrouter: puede tardar unos ${minPrueba(n,pausa)} min. va directo a openrouter, sin hermes y sin abrir ninguna sesión; cada «hola» cuenta para tus límites de uso de openrouter.</div>`;
+ caja.innerHTML=h;
+ const por=new Map(p.resultados.map(r=>[r.modelo,r]));
+ $$('#ot [data-pr]').forEach(el=>{const r=por.get(el.dataset.pr);let t='',c='dim',ti='';
+  if(r&&r.estado==='ok'){t='✓ responde'+(r.segundos!=null?' · '+Number(r.segundos).toLocaleString('es')+' s':'');c='okc';ti='contestó: '+r.detalle}
+  else if(r&&r.estado==='fallo'){const corto=r.detalle.replace(/^\S+ contestó /,'');t='✗ '+(corto.length>34?corto.slice(0,33)+'…':corto);c='er';ti=r.detalle}
+  else if(r&&p.activa){t=p.ahora===r.modelo?'probando…':'en cola';c=p.ahora===r.modelo?'aviso':'dim'}
+  el.textContent=t?t+' ':'';el.className=c;el.title=ti});
+ if($('aj-pt'))$('aj-pt').onclick=async()=>{
+  try{AJ.pr=await api('POST','/api/modelos/prueba',{});toast(`prueba en marcha: unos ${minPrueba(AJ.pr.total,AJ.pr.pausa)} min`,6000)}catch(x){toast('⚠ '+x.message,9000)}
+  pintarPrueba();seguirPrueba()};
+ if($('aj-pp'))$('aj-pp').onclick=async()=>{try{AJ.pr=await api('POST','/api/modelos/prueba/parar',{})}catch(x){toast('⚠ '+x.message)}pintarPrueba();seguirPrueba()};
+}
+/*prueba:fin*/
 async function vistaAjustes(buscando){
  retitle($('otp'),'AJUSTES');
- if(!buscando){await Promise.all([cargarAjustes().catch(()=>{}),mirarActualizacion()]);try{S.modelos=await api('GET','/api/modelos');ponerProveedores(S.modelos.proveedores)}catch(x){}}
+ if(!buscando){await Promise.all([cargarAjustes().catch(()=>{}),mirarActualizacion(),mirarPrueba()]);seguirPrueba();try{S.modelos=await api('GET','/api/modelos');ponerProveedores(S.modelos.proveedores)}catch(x){}}
  pintarAjustes(buscando);
 }
 function pintarAjustes(buscando){
@@ -2480,7 +2512,8 @@ function pintarAjustes(buscando){
  <div><button id="aj-cr"${AJ.ocupado?' disabled':''}>[ ${AJ.ocupado?'bajando el catálogo…':'refrescar ahora'} ]</button></div>
  <h2>&gt; gratuitos de openrouter hoy <span class="dim">· ${gratis.length}</span></h2>
  <div class="dim">${gratis.length?'se pueden usar tal cual: salen en los selectores de modelo. hace falta la clave de openrouter en hermes'+(provs.find(p=>p.id==='openrouter')?.con_clave?' (la tienes).':' (no la veo: OPENROUTER_API_KEY).'):'no hay catálogo todavía: pulsa «refrescar ahora».'} los precios que no salen de precios.yaml son del catálogo y son una estimación.</div>
- <div class="lista">${gratis.map(m=>fila(m,`<button data-usar="${esc(claveModelo(m))}" title="usarlo en lo siguiente que pidas">[usar]</button>`)).join('')}</div>
+ <div id="aj-pr" data-n="${gratis.length}"></div>
+ <div class="lista">${gratis.map(m=>fila(m,`<span data-pr="${esc(m.id)}"></span><button data-usar=""${esc(claveModelo(m))}" title="usarlo en lo siguiente que pidas">[usar]</button>`)).join('')}</div>
  <h2>&gt; buscar en el catálogo</h2>
  <div class="lin"><select id="aj-bp" aria-label="Proveedor"><option value="">todos los proveedores</option>${provs.map(p=>`<option value="${esc(p.id)}"${p.id===AJ.qp?' selected':''}>${esc(p.nombre)}</option>`).join('')}</select><input type="search" id="aj-bq" placeholder="nombre del modelo" value="${esc(AJ.q)}" autocomplete="off" spellcheck="false"><label style="margin:0"><input type="checkbox" id="aj-bg"${AJ.qg?' checked':''}> solo gratuitos</label><label style="margin:0"><input type="checkbox" id="aj-ba"${AJ.qa?' checked':''}> solo pesos abiertos</label><button id="aj-bb">[ buscar ]</button></div>
  <div class="lista">${AJ.res===null?'':AJ.res.length?AJ.res.map(m=>fila(m,`<button data-usar="${esc(claveModelo(m))}">[usar]</button>`)).join(''):'<div class="dim">ningún modelo coincide.</div>'}</div>
@@ -2497,7 +2530,7 @@ function pintarAjustes(buscando){
  <h2>&gt; sonido</h2>
  <label><input type="checkbox" id="aj-arr"${WV.sonido?' checked':''}> sonido al entrar en upgrades</label>
  <label><input type="checkbox" id="aj-tnd"${WS.mudo?'':' checked'}> música en la tienda (workshop)</label></div>`;
- $('ot').innerHTML=avisoPico(S.pico)+h;$('ot').scrollTop=arriba;
+ $('ot').innerHTML=avisoPico(S.pico)+h;pintarPrueba();$('ot').scrollTop=arriba;
  $('aj-buscar').onclick=async()=>{
   pintarAjustes(true);
   const r=await mirarActualizacion(true);

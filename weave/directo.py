@@ -419,9 +419,10 @@ class _SinRedireccion(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, "redirección bloqueada por seguridad", headers, fp)
 
 
-def llamar(proveedor, modelo, mensajes, esfuerzo="none", al_texto=lambda t: None, datos=None, env_file=None, entorno=None):
+def llamar(proveedor, modelo, mensajes, esfuerzo="none", al_texto=lambda t: None, datos=None, env_file=None, entorno=None,
+           espera=None):
     """Una llamada al proveedor con la conversación entera. Devuelve lo de `leer_respuesta`
-    más `duracion` (s)."""
+    más `duracion` (s). `espera`: segundos sin datos antes de darlo por caído (`ESPERA_S`)."""
     datos = datos if datos is not None else _proveedores.leer()
     api = api_de(proveedor, datos)
     if api is None:
@@ -439,7 +440,7 @@ def llamar(proveedor, modelo, mensajes, esfuerzo="none", al_texto=lambda t: None
                                  headers={"content-type": "application/json", "accept": "text/event-stream", **cabeceras})
     desde = time.monotonic()
     try:
-        with urllib.request.build_opener(_SinRedireccion).open(pet, timeout=ESPERA_S) as respuesta:
+        with urllib.request.build_opener(_SinRedireccion).open(pet, timeout=espera or ESPERA_S) as respuesta:
             r = leer_respuesta(protocolo, respuesta, al_texto)
     except ErrorDirecto as e:
         raise ErrorDirecto(tachar(e, secreto)) from None

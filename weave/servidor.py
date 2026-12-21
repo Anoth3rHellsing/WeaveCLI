@@ -13,6 +13,7 @@ Rutas (JSON salvo la primera):
   GET  /api/exito?dias=N              tasa de éxito (tests en verde) por clase, modelo y esfuerzo
   GET  /api/catalogo?proveedor=&q=&gratis=1   modelos del catálogo diario (OpenRouter y models.dev)
   POST /api/catalogo/refrescar        vuelve a bajar el catálogo ya
+  GET  /api/modelos/prueba            POST: manda un «hola» a cada gratuito, de uno en uno · POST .../parar
   GET  /api/proyectos                 POST: {ruta, comando_tests}
   POST /api/proyectos/<id>/sensible   {sensible: bool}
   POST /api/proyectos/<id>/autorizar  {proveedor, autorizar: bool, confirmo: true} → el usuario deja (o deja de dejar) que
@@ -53,6 +54,7 @@ from weave import actualizar as _actualizar
 from weave import ajustes as _ajustes
 from weave import autorizacion as _autorizacion
 from weave import catalogo as _catalogo
+from weave import prueba_modelos as _prueba_modelos
 from weave import chat as _chat
 from weave import cine as _cine
 from weave import cola as _cola
@@ -436,6 +438,29 @@ class Manejador(BaseHTTPRequestHandler):
         """Baja el catálogo ahora (OpenRouter y models.dev). Tarda unos segundos; no manda ninguna clave."""
         r = _catalogo.refrescar(self.ruta_db, bajar=self.catalogo_bajar)
         return self._json(200, {"resultado": r, "estado": _catalogo.estado(self.ruta_db)})
+
+    # ---------- prueba de los modelos gratuitos ----------
+    pruebas = None             # la prueba de modelos de este servidor (los tests ponen una que no sale a la red)
+
+    def _pruebas(self):
+        cls = type(self)
+        if cls.pruebas is None or cls.pruebas.ruta_db != Path(self.ruta_db):
+            cls.pruebas = _prueba_modelos.Prueba(self.ruta_db)
+        return cls.pruebas
+
+    def api_prueba_modelos(self, con, url, _):
+        return self._json(200, self._pruebas().estado())
+
+    def api_prueba_modelos_empezar(self, con, url, _):
+        """Un «hola» a cada gratuito de OpenRouter, de uno en uno. Contesta en el acto: la prueba
+        sigue sola y se mira con el GET."""
+        try:
+            return self._json(200, self._pruebas().empezar())
+        except _prueba_modelos.ErrorPrueba as e:
+            raise ErrorUsuario(str(e)) from None
+
+    def api_prueba_modelos_parar(self, con, url, _):
+        return self._json(200, self._pruebas().parar())
 
     # ---------- proyectos ----------
     def api_proyectos(self, con, url, _):
@@ -1323,6 +1348,9 @@ RUTAS = [
     ("POST", r"/api/ajustes", "api_ajustes_guardar"),
     ("GET", r"/api/catalogo", "api_catalogo"),
     ("POST", r"/api/catalogo/refrescar", "api_catalogo_refrescar"),
+    ("GET", r"/api/modelos/prueba", "api_prueba_modelos"),
+    ("POST", r"/api/modelos/prueba", "api_prueba_modelos_empezar"),
+    ("POST", r"/api/modelos/prueba/parar", "api_prueba_modelos_parar"),
     ("GET", r"/api/proyectos", "api_proyectos"),
     ("POST", r"/api/proyectos", "api_proyecto_alta"),
     ("POST", r"/api/proyectos/(\d+)/sensible", "api_proyecto_sensible"),

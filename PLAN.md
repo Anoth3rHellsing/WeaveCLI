@@ -873,3 +873,21 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
 - **Sin comprobar:** el flujo en la instalación de verdad (solo en un cliente de prueba con datos
   temporales y en los tests); desinstalar un módulo instalado desde el Workshop real.
 - **Queda:** borrar los datos de un módulo desinstalado es a mano (`data/modulos/`).
+
+### 21-12-2026, probar los modelos gratuitos desde Ajustes (pedido del usuario)
+
+- **Qué:** en AJUSTES → «gratuitos de openrouter hoy», el botón «probar los N modelos» manda un
+  «hola» a cada gratuito del catálogo y pone al lado de cada uno si responde (y en cuánto) o el
+  motivo del fallo. Avisa de lo que tarda, enseña el avance y se puede parar.
+- **Cómo:** `weave/prueba_modelos.py`, un hilo del servidor que usa el motor directo
+  (`directo.llamar`, con `espera` de 60 s): sin Hermes, sin sesión, sin tarea y sin proyecto.
+  Nunca dos a la vez y 30 s entre uno y otro, como pidió el usuario, para no chocar con los
+  límites de OpenRouter. Lo último queda en `data/prueba_modelos.json`.
+- **Decisiones:** solo se prueban los gratuitos de OpenRouter (es la lista donde lo pidió); no se
+  apunta en `runs` (cuestan 0 y no son trabajo de ningún proyecto); una clave rechazada corta la
+  prueba en el primer modelo; el cliente solo pregunta el estado cada 5 s (12 s en ahorro) y
+  solo mientras hay prueba en marcha.
+- **Sin comprobar:** contra OpenRouter de verdad (los tests y la prueba visual usan respuestas
+  falsas; lanzarla gasta los límites del usuario y lo decide él). Que un modelo conteste aquí no
+  prueba que funcione por Hermes en CODE: esto va directo a la API.
+- **Queda:** probar también favoritos o modelos de pago sería otro botón; hoy no.
