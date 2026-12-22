@@ -217,6 +217,18 @@ class TestPostMortemYReparacion(Base):
             self.assertIn(b"a medias", z.read("contenido/cambios-sin-commit/nucleo.py"))
             self.assertEqual(json.loads(z.read("MANIFIESTO.json"))["archivos_cambiados"], ["nucleo.py"])
 
+    def test_apartar_un_archivo_renombrado_guarda_su_copia(self):
+        git(self.inst, "init", "-q", "-b", "main")
+        (self.inst / ".gitignore").write_text("data/\n", encoding="utf-8")
+        (self.inst / "nucleo.py").write_text("A = 1\nB = 2\nC = 3\n", encoding="utf-8")
+        git(self.inst, "add", "-A")
+        git(self.inst, "commit", "-q", "-m", "bueno")
+        git(self.inst, "mv", "nucleo.py", "otro.py")
+        nombre = salud.apartar_cambios_sueltos(self.inst)
+        self.assertTrue((self.inst / "nucleo.py").is_file())
+        with zipfile.ZipFile(self.inst / "data" / "postmortem" / nombre) as z:
+            self.assertIn(b"A = 1", z.read("contenido/cambios-sin-commit/otro.py"))
+
 
 class TestAPI(Base):
     def setUp(self):
