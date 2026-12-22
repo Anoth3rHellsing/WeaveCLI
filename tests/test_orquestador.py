@@ -1,5 +1,6 @@
 """Modo orquestador: el plan del director y su ejecución paso a paso (con un Hermes falso)."""
 
+import json
 import os
 import shutil
 import sys
@@ -71,6 +72,15 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(orquestador.leer_plan('```weave-plan\n{"pasos": []}\n```', self.equipo, 6), [])
         # sin la valla también se entiende
         self.assertEqual(len(orquestador.leer_plan('Plan: {"pasos": [{"para": "dificil", "instrucciones": "a"}]}', self.equipo, 6)), 1)
+
+    def test_un_plan_con_codigo_dentro_se_lee_entero(self):
+        plan = {"pasos": [{"para": "mecanica", "instrucciones": "escribe esto:\n```python\nprint(1)\n```\ny ya"},
+                          {"para": "dificil", "instrucciones": "corre los tests"}]}
+        pasos = orquestador.leer_plan("```weave-plan\n" + json.dumps(plan) + "\n```", self.equipo, 6)
+        self.assertEqual([p["instrucciones"] for p in pasos], [p["instrucciones"] for p in plan["pasos"]])
+        # la valla pegada al JSON sigue valiendo
+        self.assertEqual(len(orquestador.leer_plan('```weave-plan\n{"pasos": [{"para": "dificil", "instrucciones": "a"}]}```',
+                                                   self.equipo, 6)), 1)
 
     def test_el_plan_se_corta_en_el_maximo_de_pasos(self):
         muchos = '```weave-plan\n{"pasos": [%s]}\n```' % ", ".join('{"para": "mecanica", "instrucciones": "p%d"}' % i for i in range(20))
