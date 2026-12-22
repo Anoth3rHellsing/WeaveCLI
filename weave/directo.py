@@ -23,6 +23,7 @@ lo lee, lo para y lo presupuesta igual:
 """
 
 import argparse
+import http.client
 import json
 import os
 import re
@@ -450,7 +451,7 @@ def llamar(proveedor, modelo, mensajes, esfuerzo="none", al_texto=lambda t: None
             raise ErrorDirecto(f"{_proveedores.nombre(proveedor, datos)} rechazó la clave {variable} "
                                f"(HTTP {e.code}). {detalle}".strip()) from None
         raise ErrorDirecto(f"{_proveedores.nombre(proveedor, datos)} contestó HTTP {e.code}. {detalle}".strip()) from None
-    except (urllib.error.URLError, OSError, ValueError) as e:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as e:
         motivo = getattr(e, "reason", e)
         raise ErrorDirecto(f"No pude hablar con {_proveedores.nombre(proveedor, datos)}: {tachar(motivo, secreto)}") from None
     r["duracion"] = time.monotonic() - desde
@@ -523,6 +524,9 @@ def vuelta(a, datos=None, env_file=None, entorno=None):
         print("Motor directo: el modelo declinó responder a esto.", flush=True)
     elif r.get("fin") in ("max_tokens", "length"):
         print("Motor directo: la respuesta se cortó al llegar al máximo de salida. Pide que siga.", flush=True)
+    elif r["texto"] and not r.get("fin"):
+        print("Motor directo: la conexión se cerró antes de que el proveedor diera la respuesta por acabada: puede "
+              "estar incompleta.", flush=True)
     tokens = {k: fila.get(k) for k in ("tokens_entrada", "tokens_salida", "tokens_cache_lect")}
     _emitir({"type": "result", "text": r["texto"][:2000], "session_id": sesion, "exit_code": 0 if r["texto"] or r.get("fin") else 1,
              "tokens": tokens, "duration_ms": int(r["duracion"] * 1000)})
