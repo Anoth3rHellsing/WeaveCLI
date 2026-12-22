@@ -895,3 +895,18 @@ El historial detallado de fases anteriores y sesiones cerradas está en `docs/hi
 ### 21-12-2026, fondo de CODE: las ramas ya no se despegan con el viento (pedido del usuario)
 
 El viento se calculaba por rama según su profundidad, así que cada rama se apartaba distinto que su madre y se veía un hueco en la unión. Ahora va por nudo (`cfMece`, `cfTramo` en `panel.html`): una rama empieza donde acaba su madre y el pie no se mueve. Test: `tests/test_fondo_code.py` (`test_con_viento_cada_rama_sigue_pegada_a_su_madre`).
+
+### 22-12-2026, revisión general de errores y README (pedido del usuario)
+
+- **Ejecutor:** con los tests corriendo, la tarea ya salía «lista» y aceptaba otra orden: dos agentes en
+  la misma carpeta. Ahora se rechaza hasta que acaban, y una tarea se toma con un cambio de estado
+  atómico (`tareas.pasar`), también en la cola. Si la primera vuelta muere sin abrir sesión, la
+  siguiente lleva el encargo entero (relevo) y no solo «continúa».
+- **Tests colgados:** al pasar del tiempo se mata el árbol de procesos, no solo la shell. En Windows va
+  con `taskkill /T`.
+- **Otros:** plan del orquestador con código dentro; `/escalar` desde Fable; un ajuste no válido ya no
+  devuelve los demás a fábrica; repetir el alta no pisa el comando de tests; avisos del motor directo.
+- **Rendimiento:** medido con 400 tareas y 100.000 llamadas, la lista del cliente tarda unos 90 ms y lo
+  demás menos de 65 ms. No se cambió nada.
+- **README.md:** `tests/test_readme.py` comprueba que sus comandos y enlaces existen.
+- **Sin comprobar:** Windows y macOS de verdad (se probó en Linux) y un Hermes real.

@@ -17,7 +17,6 @@ import os
 import re
 import subprocess
 import tempfile
-from pathlib import Path
 
 from weave import ejecutor as _ejecutor
 from weave import enrutado as _enrutado

@@ -269,7 +269,13 @@ class Manejador(BaseHTTPRequestHandler):
         return host in ("127.0.0.1", "localhost", "::1")
 
     def _cuerpo(self, maximo=MAX_CUERPO):
-        largo = int(self.headers.get("Content-Length") or 0)
+        try:
+            largo = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            largo = -1
+        if largo < 0:   # leer «-1» esperaría hasta que el cliente cerrara la conexión
+            self.close_connection = True
+            raise ErrorUsuario("Content-Length no válido.")
         if largo > maximo:
             # Hay que leer lo que el cliente está mandando antes de contestar: si no, la conexión
             # se corta a media subida y el navegador solo ve «Failed to fetch», sin el motivo.
@@ -321,6 +327,8 @@ class Manejador(BaseHTTPRequestHandler):
                 # el backend de un módulo recibe archivos por trozos: su tope es mayor
                 maximo = MAX_CUERPO_BACKEND if nombre == "api_modulo_b" else MAX_CUERPO
                 cuerpo = self._cuerpo(maximo) if metodo != "GET" else None
+                if metodo != "GET" and nombre != "api_modulo_b" and not isinstance(cuerpo, dict):
+                    raise ErrorUsuario("Se esperaba un objeto JSON.")
                 if nombre in RUTAS_DE_CINE and not self.modulos.integrado_instalado("cine"):
                     return self._json(404, {"error": "El módulo Cine está desinstalado. Se instala otra vez desde [≡ módulos]."})
                 con = _tareas.conectar(self.ruta_db)
@@ -493,7 +501,10 @@ class Manejador(BaseHTTPRequestHandler):
         raiz, pasos = _ramas.preparar_repo(ruta, crear=bool(datos.get("crear")))
         if _proyecto.carpeta_principal(raiz) != raiz:
             raise ErrorUsuario("Esa carpeta es una rama de tarea; da de alta el repo principal.")
-        comando = str(datos.get("comando_tests") or "").strip() or _ramas.detectar_tests(raiz)
+        comando = str(datos.get("comando_tests") or "").strip() or None
+        ya = con.execute("SELECT comando_tests FROM proyectos WHERE ruta = ?", (str(Path(raiz).resolve()),)).fetchone()
+        if not comando and not (ya and ya["comando_tests"]):   # el que puso el usuario no se cambia por el detectado
+            comando = _ramas.detectar_tests(raiz)
         if comando and not datos.get("comando_tests"):
             pasos.append(f"Comando de tests detectado: {comando}")
         p = _tareas.alta_proyecto(con, raiz, comando)
@@ -1017,6 +1028,8 @@ class Manejador(BaseHTTPRequestHandler):
     def _apagar_luego(self, espera=0.8):
         """Apaga este servidor en otro hilo, después de contestar."""
         srv = self.server
+        if self.despachador:   # que no suelte una tarea que moriría con este proceso
+            self.despachador.parar()
         threading.Thread(target=lambda: (time.sleep(espera), srv.shutdown()), daemon=True).start()
 
     # ---------- weave: automejora (núcleo y módulos) ----------
@@ -1581,6 +1594,7 @@ def servir(puerto=8765, esperar=0):
     except KeyboardInterrupt:
         pass
     finally:
+        Manejador.despachador.parar()
         srv.server_close()
         if contenido:  # suelta también el segundo puerto, para el cliente que viene detrás
             contenido.shutdown()

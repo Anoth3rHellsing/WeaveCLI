@@ -180,6 +180,27 @@ class TestRamas(unittest.TestCase):
         ok, _ = ramas.correr_tests(self.repo, "python -c \"import sys; sys.exit(3)\"")
         self.assertFalse(ok)
 
+    def test_unos_tests_colgados_se_cortan_con_todo_lo_que_lanzaron(self):
+        # con shell=True moría la shell y el proceso de los tests seguía vivo, escribiendo en la carpeta
+        (self.repo / "cuelga.py").write_text(
+            "import subprocess, sys, time\n"
+            "if len(sys.argv) > 1:\n    time.sleep(4); open('sigo-vivo.txt', 'w').close()\n"
+            "else:\n    subprocess.run([sys.executable, 'cuelga.py', 'nieto'])\n", encoding="utf-8")
+        desde = time.monotonic()
+        ok, salida = ramas.correr_tests(self.repo, "python cuelga.py && echo fin", timeout=1.5)
+        self.assertFalse(ok)
+        self.assertIn("se cortaron", salida)
+        self.assertLess(time.monotonic() - desde, 4)   # no espera a que el nieto suelte la salida
+        time.sleep(4)
+        self.assertFalse((self.repo / "sigo-vivo.txt").exists())
+
+    def test_el_commit_inicial_cuenta_archivos_y_no_palabras(self):
+        d = self.dir / "con espacios"
+        d.mkdir()
+        (d / "mi nota de hoy.txt").write_text("x", encoding="utf-8")
+        _, pasos = ramas.preparar_repo(d, identidad=("Prueba", "prueba@example.com"))
+        self.assertIn("Commit inicial con 2 archivo(s).", pasos)   # la nota y el .gitignore
+
     def test_todo_entra_en_la_rama_y_llega_a_main(self):
         ruta, rama, base = ramas.crear(self.repo, 8)
         (ruta / ".gitignore").write_text("dist/\n*.spec\n__pycache__/\n.env\n", encoding="utf-8")

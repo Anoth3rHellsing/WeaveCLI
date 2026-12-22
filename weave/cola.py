@@ -184,14 +184,16 @@ class Despachador(threading.Thread):
         lanzadas = []
         con = _tareas.conectar(self.ruta_db)
         try:
-            while self.trabajando() < aj["a_la_vez"]:
+            while not self.fin.is_set() and self.trabajando() < aj["a_la_vez"]:
                 t = siguiente(pendientes(con), self.ultima, self.seguidas, self.ahora(), esperar_valle=aj["esperar_valle"])
                 if t is None:
                     break
                 try:
                     self.ejecutor.lanzar_de_cola(t["id"])
                 except ValueError as e:   # p. ej. su presupuesto ya no da: queda visible y no bloquea la cola
-                    _tareas.actualizar(con, t["id"], estado="parada", error=str(e))
+                    if not _tareas.pasar(con, t["id"], ESTADO, "parada"):
+                        continue   # la lanzó el usuario en ese instante: ya está trabajando, no se toca
+                    _tareas.actualizar(con, t["id"], error=str(e))
                     _tareas.evento(con, t["id"], "error", f"No salió de la cola: {e}")
                     continue
                 self.seguidas = self.seguidas + 1 if afinidad(t) == self.ultima else 1

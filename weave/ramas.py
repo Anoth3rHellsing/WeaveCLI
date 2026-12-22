@@ -9,6 +9,7 @@ La carpeta final se llama igual que el repo para que el proyecto se reconozca
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -143,7 +144,7 @@ def preparar_repo(ruta, crear=False, identidad=None):
             (ruta / ".gitignore").write_text(GITIGNORE_BASE, encoding="utf-8")
             pasos.append(".gitignore básico creado (cachés, entornos, .env y claves).")
         git("add", "-A", "--", ".", *EXCLUSIONES_ADD, cwd=ruta)
-        n = len(git("diff", "--cached", "--name-only", cwd=ruta).stdout.split())
+        n = len(git("diff", "--cached", "--name-only", cwd=ruta).stdout.splitlines())
         git("commit", "-q", "--allow-empty", "-m", "Inicio del proyecto (alta en Weave)", cwd=ruta)
         pasos.append(f"Commit inicial con {n} archivo(s)." if n else "Commit inicial vacío (la carpeta no tenía archivos).")
     return ruta, pasos
@@ -528,14 +529,39 @@ def sin_ansi(texto):
     return _ANSI.sub("", texto or "")
 
 
+def _matar_arbol(proc):
+    """Mata un proceso y todo lo que lanzó. Con `shell=True`, matar solo la shell deja vivos los tests."""
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=20)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)   # tiene grupo propio (start_new_session)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
 def correr_tests(ruta, comando, timeout=600):
     """(ok, salida recortada) de correr el comando de tests del proyecto en el worktree.
     Sin colores: Python 3.15 colorea unittest y en la interfaz se vería basura."""
     entorno = dict(os.environ, NO_COLOR="1", PYTHON_COLORS="0", FORCE_COLOR="0", TERM="dumb")
+    proc = subprocess.Popen(comando, cwd=str(ruta), shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", env=entorno,
+                            start_new_session=os.name != "nt")
     try:
-        r = subprocess.run(comando, cwd=str(ruta), shell=True, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=timeout, env=entorno)
+        fuera, errores = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
+        _matar_arbol(proc)
+        try:
+            proc.communicate(timeout=10)
+        except subprocess.TimeoutExpired:   # algo se escapó del grupo con la salida abierta: no se espera más
+            pass
         return False, f"Los tests pasaron de {timeout} s y se cortaron."
-    salida = sin_ansi(r.stdout + "\n" + r.stderr).strip()
-    return r.returncode == 0, salida[-12000:]
+    except BaseException:
+        _matar_arbol(proc)
+        raise
+    salida = sin_ansi(fuera + "\n" + errores).strip()
+    return proc.returncode == 0, salida[-12000:]

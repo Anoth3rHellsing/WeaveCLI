@@ -35,7 +35,6 @@ from weave import orquestador as _orquestador
 from weave import precios as _precios
 from weave import presupuesto as _presupuesto
 from weave import proveedores as _proveedores
-from weave import proyecto as _proyecto
 from weave import ramas as _ramas
 from weave import registro as _registro
 from weave import tareas as _tareas
@@ -278,6 +277,7 @@ ELECCIONES_DE_WEAVE = ("weave", "tests")
 INTERVALO_PRESUPUESTO = 5   # s entre dos miradas al gasto de una vuelta en marcha
 
 ESPERA_FIN = 90    # s que se espera a que una vuelta parada termine dentro de Hermes
+ESPERA_HILO = 2    # s que se da a un hilo que ya dejó su resultado para que termine de cerrar
 ESPERA_CORTE = 8   # s que se espera tras cortarla, antes de rechazar una orden nueva
 
 AVISO_VIVA = ("La vuelta anterior seguía viva dentro de Hermes. La he parado para que no haya dos agentes "
@@ -379,7 +379,8 @@ class Ejecutor:
             agotado = _presupuesto.estado(con, t)["texto"]
             if agotado:
                 raise ValueError(agotado)
-            _tareas.actualizar(con, tarea_id, estado="preparando", error=None)
+            if not _tareas.pasar(con, tarea_id, _cola.ESTADO, "preparando"):   # otro la sacó a la vez
+                raise ValueError("La tarea no está en cola.")
             _tareas.evento(con, tarea_id, "sistema", "Sale de la cola.")
         finally:
             con.close()
@@ -402,14 +403,17 @@ class Ejecutor:
                 raise ValueError("La tarea está en cola y aún no ha empezado: espera a que salga o lánzala ya con [Y].")
             if orquestar and _chat.es_chat(t):
                 raise ValueError("Un chat de solo texto no se orquesta: no hay nada que repartir.")
+            if self._ocupada(tarea_id):   # ya no está «trabajando», pero sus tests siguen corriendo en la carpeta
+                raise ValueError("La tarea sigue corriendo los tests: espera a que terminen o párala.")
             agotado = _presupuesto.estado(con, t)["texto"]
             if agotado:   # paró y preguntó: no sigue hasta que el usuario suba el tope
                 raise ValueError(agotado)
             self._exigir_sesiones_libres(t)
+            # ya, no cuando arranque el hilo: si no, la interfaz la ve "lista" un instante
+            if not _tareas.pasar(con, tarea_id, t["estado"], "trabajando"):   # llegó otra orden a la vez
+                raise ValueError("La tarea acaba de recibir otra orden: espera a que termine o párala.")
             _vida.quitar_parada(t["sesion_id"], self.ruta_db)  # se retoma: vuelve a poder usar herramientas
             _tareas.evento(con, tarea_id, "usuario", texto, {"imagen": str(imagen)} if imagen else None)
-            # ya, no cuando arranque el hilo: si no, la interfaz la ve "lista" un instante
-            _tareas.actualizar(con, tarea_id, estado="trabajando", error=None)
         finally:
             con.close()
         self._lanzar(tarea_id, texto, esperar, imagen, orquestar=orquestar)
@@ -512,6 +516,14 @@ class Ejecutor:
         return (p is not None and p.poll() is None) or (h is not None and h.is_alive())
 
     # ----- interno -----
+    def _ocupada(self, tarea_id):
+        """Como `trabajando`, pero da un momento al hilo que ya acabó y solo está cerrando."""
+        with self.cerrojo:
+            h = self.hilos.get(tarea_id)
+        if h is not None and h is not threading.current_thread():
+            h.join(ESPERA_HILO)
+        return self.trabajando(tarea_id)
+
     def _lanzar(self, tarea_id, texto, esperar, imagen=None, orquestar=False):
         h = threading.Thread(target=self._vuelta, args=(tarea_id, texto, imagen, orquestar), daemon=True,
                              name=f"weave-t{tarea_id}")
@@ -702,7 +714,9 @@ class Ejecutor:
         if not chat:
             cwd = t["worktree"]
         primera = not (t["vueltas"] or 0)
-        relevo = bool(t["relevo"]) and not primera
+        # Sin sesión que retomar (la vuelta anterior murió antes de abrirla), el modelo no sabe nada:
+        # va con el relevo, que lleva el encargo. Si no, recibía solo «continúa».
+        relevo = (bool(t["relevo"]) or not t["sesion_id"]) and not primera
         prompt = texto
         if chat:
             if relevo:
@@ -835,6 +849,7 @@ class Ejecutor:
         """Guarda en la rama lo que quedó en la carpeta y corre los tests, sin llamar a ningún
         modelo. Para una vuelta que terminó (o se cortó) y no se llegó a guardar."""
         con = self._con()
+        ocupada = False
         try:
             t = _tareas.tarea(con, tarea_id)
             if t is None:
@@ -845,6 +860,12 @@ class Ejecutor:
                 raise ValueError(f"La tarea ya está {t['estado']}.")
             if not t["worktree"] or not Path(t["worktree"]).is_dir():
                 raise ValueError("La tarea no tiene carpeta de trabajo que guardar.")
+            with self.cerrojo:   # mientras guarda y corre los tests, la carpeta está ocupada
+                h = self.hilos.get(tarea_id)
+                if h is not None and h.is_alive():
+                    raise ValueError("La tarea sigue trabajando: espera a que termine o párala.")
+                self.hilos[tarea_id] = threading.current_thread()
+                ocupada = True
             resumen = next((e["texto"] for e in reversed(_tareas.eventos(con, tarea_id))
                             if e["tipo"] == "fin" and (e["texto"] or "").strip()), None)
             h, fallo = self._guardar_rama(con, t, resumen)
@@ -857,6 +878,10 @@ class Ejecutor:
             t = _tareas.tarea(con, tarea_id)
             return {"commit": h, "estado": t["estado"], "tests_ok": t["tests_ok"]}
         finally:
+            if ocupada:
+                with self.cerrojo:
+                    self.hilos.pop(tarea_id, None)
+                    self.parar_pedido.discard(tarea_id)
             con.close()
 
     def comando_tests(self, con, t):

@@ -318,7 +318,7 @@ def apartar_cambios_sueltos(raiz=None):
     """Lo pide el usuario: los cambios sin commit de la instalación rota van a un post mortem (parche y
     copia de cada archivo) y los archivos vuelven a su último commit. Devuelve el nombre del ZIP o None."""
     raiz = Path(raiz or instalacion())
-    nombres = [l[3:].strip().strip('"') for l in _ramas.git("status", "--porcelain", "--untracked-files=no", cwd=raiz).stdout.splitlines() if l.strip()]
+    nombres = [l[3:].strip().strip('"') for l in _ramas.git("status", "--porcelain", "--no-renames", "--untracked-files=no", cwd=raiz).stdout.splitlines() if l.strip()]
     if not nombres:
         return None
     parche = raiz / "data" / "cambios-sin-commit.patch"

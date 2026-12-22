@@ -9,7 +9,6 @@ Rutas:
   POST /api/paquete         guarda bugs y valoraciones en un único paquete Markdown en bugs/
 """
 
-import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path

@@ -4,6 +4,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -132,6 +133,77 @@ class TestEjecutor(unittest.TestCase):
         with self.assertRaises(ValueError):
             sin_hermes.guardar_pendiente(99999)
         ramas.descartar(self.repo, t["worktree"], t["rama"])
+
+    def test_mientras_corren_los_tests_no_entra_otra_orden(self):
+        # la vuelta ya está «lista», pero sus tests siguen usando la carpeta
+        dentro, sigue = threading.Event(), threading.Event()
+
+        def lentos(ruta, comando, timeout=600):
+            dentro.set()
+            sigue.wait(20)
+            return True, "ok"
+
+        with mock.patch.object(ramas, "correr_tests", side_effect=lentos), mock.patch.object(ejecutor, "ESPERA_HILO", 0.1):
+            tid = self.ej.nueva(self.pid, "escribe uno")
+            hilo = self.ej.hilos[tid]
+            try:
+                self.assertTrue(dentro.wait(20))
+                self.assertEqual(self.t(tid)[0]["estado"], "lista")
+                with self.assertRaisesRegex(ValueError, "corriendo los tests"):
+                    self.ej.continuar(tid, "escribe dos")
+            finally:
+                sigue.set()
+                hilo.join(20)
+            # guardar sin modelo también corre los tests en la carpeta
+            dentro.clear()
+            sigue.clear()
+            g = threading.Thread(target=self.ej.guardar_pendiente, args=(tid,))
+            g.start()
+            try:
+                self.assertTrue(dentro.wait(20))
+                with self.assertRaises(ValueError):
+                    self.ej.continuar(tid, "escribe dos")
+            finally:
+                sigue.set()
+                g.join(20)
+        self.assertFalse(self.ej.trabajando(tid))
+        self.ej.continuar(tid, "escribe dos", esperar=True)   # y al acabar, sigue como siempre
+        self.assertEqual(self.t(tid)[0]["estado"], "lista")
+
+    def test_dos_ordenes_a_la_vez_lanzan_una_sola_vuelta(self):
+        tid = self.ej.nueva(self.pid, "escribe uno", esperar=True)
+        juntos, fallos = threading.Barrier(2), []
+
+        def libre(t):   # los dos han leído ya la tarea «lista» cuando intentan tomarla
+            juntos.wait(20)
+
+        def mandar():
+            try:
+                self.ej.continuar(tid, "escribe dos", esperar=True)
+            except ValueError as e:
+                fallos.append(str(e))
+
+        with mock.patch.object(self.ej, "_exigir_sesiones_libres", side_effect=libre):
+            hilos = [threading.Thread(target=mandar) for _ in range(2)]
+            for h in hilos:
+                h.start()
+            for h in hilos:
+                h.join(30)
+        self.assertEqual(len(fallos), 1, fallos)
+        t, ev = self.t(tid)
+        self.assertEqual(t["vueltas"], 2)
+        self.assertEqual(sum(1 for e in ev if e["tipo"] == "usuario"), 2)
+
+    def test_si_la_primera_vuelta_no_abre_sesion_la_siguiente_lleva_el_encargo(self):
+        self.ej.hermes = ["no-existe-este-hermes"]
+        tid = self.ej.nueva(self.pid, "Por favor escribe informe", esperar=True)
+        t, _ = self.t(tid)
+        self.assertEqual((t["estado"], t["sesion_id"]), ("error", None))
+        self.ej.hermes = FALSO
+        self.ej.continuar(tid, "continúa", esperar=True)
+        t, ev = self.t(tid)
+        self.assertEqual(t["estado"], "lista", ev)
+        self.assertTrue((Path(t["worktree"]) / "informe.txt").exists())   # el modelo supo qué se pedía
 
     def test_candado_viejo_se_avisa_en_la_tarea(self):
         tid = self.ej.nueva(self.pid, "escribe uno", esperar=True)

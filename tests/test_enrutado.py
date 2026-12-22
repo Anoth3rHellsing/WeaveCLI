@@ -126,6 +126,11 @@ class TestEscalar(unittest.TestCase):
         with self.assertRaises(ValueError):
             enrutado.escalar("claude-haiku-5-5", "low", sensible=True, destino="deepseek-v4-pro")
 
+    def test_escalar_desde_fable_no_baja_al_primer_peldano(self):
+        with self.assertRaisesRegex(ValueError, "más alto"):
+            enrutado.escalar("claude-fable-5-2", "high")
+        self.assertEqual(enrutado.escalar("claude-fable-5-2", "high", destino="claude-opus-5-5")[0], "claude-opus-5-5")
+
     def test_destino_y_esfuerzo(self):
         self.assertEqual(enrutado.escalar("claude-haiku-5-5", "low", destino="claude-opus-5-5"), ("claude-opus-5-5", "medium"))
         self.assertEqual(enrutado.escalar("claude-haiku-5-5", "low", destino="claude-opus-5-5", esfuerzo="high"),

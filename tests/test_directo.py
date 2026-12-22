@@ -56,6 +56,15 @@ class Proveedor(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(dato)
             return
+        if "no-http" in ultimo:
+            self.wfile.write(b"esto no es HTTP\r\n\r\n")
+            return
+        if "a-medias" in ultimo:   # la conexión se cierra sin decir que la respuesta acabó
+            self.send_response(200)
+            self.send_header("content-type", "text/event-stream")
+            self.end_headers()
+            self.wfile.write(b'data: {"id": "g", "choices": [{"delta": {"content": "me qued\\u00e9 a"}}]}\n\n')
+            return
         if "error-sse" in ultimo:
             self.send_response(200)
             self.send_header("content-type", "text/event-stream")
@@ -303,6 +312,16 @@ class TestPeticion(Base):
 
 
 class TestVuelta(Base):
+    def test_una_respuesta_a_medias_se_avisa(self):
+        codigo, lineas, ev = self.vuelta("a-medias", "deepseek", "deepseek-flash")
+        self.assertEqual("".join(t for tipo, t, _ in ev if tipo == "texto"), "me quedé a")
+        self.assertTrue(any("puede estar incompleta" in x for x in lineas), lineas)
+
+    def test_una_respuesta_que_no_es_http_es_un_error_claro(self):
+        codigo, lineas, _ = self.vuelta("no-http", "deepseek", "deepseek-flash")   # antes, una traza de Python
+        self.assertEqual(codigo, 1)
+        self.assertTrue(any("No pude hablar con" in x for x in lineas), lineas)
+
     def test_una_vuelta_guarda_la_conversacion_y_apunta_el_uso(self):
         codigo, lineas, ev = self.vuelta("hola")
         self.assertEqual(codigo, 0, lineas)

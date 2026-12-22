@@ -113,8 +113,13 @@ def nota_director(miembros, max_pasos):
 def _json_del_plan(texto, bloque=BLOQUE, primera='"pasos"'):
     t = str(texto or "")
     m = None
-    for m in re.finditer(r"```" + bloque + r"\s*\n(.*?)```", t, re.S):
-        pass   # el último bloque: el director puede citar el formato antes
+    # La valla que cierra va en su línea: unas instrucciones con código llevan ``` dentro del JSON.
+    # Si ningún bloque la tiene así, vale también pegada al final del JSON.
+    for cierre in (r"\n[ \t]*```", r"```"):
+        for m in re.finditer(r"```" + bloque + r"\s*\n(.*?)" + cierre, t, re.S):
+            pass   # el último bloque: el director puede citar el formato antes
+        if m:
+            break
     crudo = m.group(1) if m else None
     if crudo is None:   # sin la valla: el último objeto que empieza por la clave esperada
         i = t.rfind("{" + primera)
