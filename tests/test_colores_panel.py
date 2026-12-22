@@ -30,6 +30,19 @@ def _bloque(nombre):
     return t[t.index(f"/*{nombre}:ini*/"):t.index(f"/*{nombre}:fin*/")]
 
 
+@unittest.skipUnless(NODE, "node no está instalado")
+class TestSiguientePeldano(unittest.TestCase):
+    def test_desde_fable_no_se_ofrece_bajar_al_mas_barato(self):
+        lineas = [l for l in _texto().splitlines()
+                  if l.startswith(("const ESCALERA=", "const ALIAS=", "const provDeEscalera=", "function siguiente("))]
+        js = ("const S={modelos:null},valeSensible=()=>true;" + "\n".join(lineas)
+              + "\nconsole.log(JSON.stringify(['claude-fable-5-2','claude-sonnet-5-5','claude-opus-5-5']"
+                ".map(modelo=>siguiente({modelo}))))")
+        r = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [None, "claude-opus-5-5", None])
+
+
 class TestConexion(unittest.TestCase):
     def test_los_colores_fijos_de_claude_y_deepseek_ya_no_mandan(self):
         t = _texto()

@@ -1467,7 +1467,7 @@ const ALIAS={opus:'claude-opus-5-5',sonnet:'claude-sonnet-5-5',haiku:'claude-hai
 const ESF=['none','low','medium','high','max'];
 const subeEsf=e=>({none:'low',low:'medium',medium:'high'}[e]||e);
 const provDeEscalera=m=>(S.modelos?.modelos||[]).find(x=>x.id===m)?.proveedor||(m.startsWith('claude-')?'anthropic':'');
-function siguiente(tt){const s=tt.sensible?(tt.autorizados||[]):false,p=ESCALERA.filter(m=>valeSensible(provDeEscalera(m),s));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
+function siguiente(tt){if(tt.modelo===ALIAS.fable)return null;const s=tt.sensible?(tt.autorizados||[]):false,p=ESCALERA.filter(m=>valeSensible(provDeEscalera(m),s));const i=p.indexOf(tt.modelo);return i+1<p.length?p[i+1]:null}
 async function escalar(destino,esfuerzo,texto){
  const tt=S.t;if(!tt)return toast('abre una tarea para escalarla');
  const d=destino?partirEscrito(destino,ALIAS):null;   // «proveedor:modelo», un alias o un modelo de precios.yaml
