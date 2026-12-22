@@ -131,6 +131,25 @@ class TestColaConHermesFalso(unittest.TestCase):
         self.assertTrue((Path(self.t(c)["worktree"]) / "tres.txt").exists())
         self.assertEqual(self.d.una_pasada(), [])
 
+    def test_si_el_usuario_se_adelanta_la_cola_no_para_su_tarea(self):
+        tid = self.ej.nueva(self.pid, "Renombra a; escribe uno", en_cola=True)
+
+        def adelantado(i, esperar=False):   # el usuario pulsó [Y] entre la lectura de la cola y el lanzamiento
+            con = tareas.conectar(self.db)
+            tareas.pasar(con, i, cola.ESTADO, "trabajando")
+            con.close()
+            raise ValueError("La tarea no está en cola.")
+
+        with mock.patch.object(self.ej, "lanzar_de_cola", side_effect=adelantado):
+            self.assertEqual(self.d.una_pasada(), [])
+        self.assertEqual((self.t(tid)["estado"], self.t(tid)["error"]), ("trabajando", None))
+
+    def test_parado_no_suelta_nada(self):
+        tid = self.ej.nueva(self.pid, "Renombra a; escribe uno", en_cola=True)
+        self.d.parar()   # el cliente se está cerrando: la tarea moriría con él
+        self.assertEqual(self.d.una_pasada(), [])
+        self.assertEqual(self.t(tid)["estado"], cola.ESTADO)
+
     def test_en_hora_pico_no_sale_lo_de_deepseek(self):
         ds = self.ej.nueva(self.pid, "Renombra a; escribe uno", en_cola=True)                 # deepseek
         cl = self.ej.nueva(self.pid, "Depura el bug intermitente; escribe dos", en_cola=True)  # claude-opus

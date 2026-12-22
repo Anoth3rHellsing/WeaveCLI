@@ -131,10 +131,11 @@ def sesiones(t):
 # ---------- proyectos ----------
 
 def alta_proyecto(con, ruta, comando_tests=None):
+    """Da de alta la carpeta. Si ya estaba y no viene un comando de tests, conserva el que tenía."""
     ruta = str(Path(ruta).resolve())
     with con:
         con.execute("INSERT INTO proyectos (ruta, nombre, comando_tests, creado) VALUES (?, ?, ?, ?) "
-                    "ON CONFLICT(ruta) DO UPDATE SET comando_tests = excluded.comando_tests",
+                    "ON CONFLICT(ruta) DO UPDATE SET comando_tests = COALESCE(excluded.comando_tests, comando_tests)",
                     (ruta, Path(ruta).name, comando_tests or None, ahora()))
     return con.execute("SELECT * FROM proyectos WHERE ruta = ?", (ruta,)).fetchone()
 
@@ -265,6 +266,15 @@ def actualizar(con, tarea_id, **campos):
     with con:
         con.execute(f"UPDATE tareas SET {', '.join(f'{k} = ?' for k in campos)} WHERE id = ?",
                     (*campos.values(), tarea_id))
+
+
+def pasar(con, tarea_id, de, a):
+    """Cambia el estado solo si sigue siendo `de`. False si otro se adelantó: así dos órdenes a la vez
+    (un doble clic, o la cola y el usuario) no lanzan dos vueltas de la misma tarea."""
+    with con:
+        cur = con.execute("UPDATE tareas SET estado = ?, error = NULL, actualizada = ? WHERE id = ? AND estado = ?",
+                          (a, ahora(), tarea_id, de))
+    return cur.rowcount == 1
 
 
 def evento(con, tarea_id, tipo, texto=None, datos=None):

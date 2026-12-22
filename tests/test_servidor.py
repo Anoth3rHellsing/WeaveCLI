@@ -2,6 +2,7 @@
 
 import json
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -201,6 +202,25 @@ class TestAPI(unittest.TestCase):
         t = self.esperar(r["id"])
         self.assertEqual(t["estado"], "lista")  # se puede trabajar enseguida, sin commits del usuario
         self.pedir("POST", f"/api/tareas/{r['id']}/descartar")
+
+    def test_repetir_el_alta_no_pisa_el_comando_de_tests(self):
+        d = self.dir / "repetido"
+        d.mkdir()
+        (d / "test_algo.py").write_text("import unittest\n", encoding="utf-8")
+        st, p = self.pedir("POST", "/api/proyectos", {"ruta": str(d), "comando_tests": "python mis_tests.py"})
+        self.assertEqual((st, p["comando_tests"]), (200, "python mis_tests.py"), p)
+        st, p = self.pedir("POST", "/api/proyectos", {"ruta": str(d)})
+        self.assertEqual((st, p["comando_tests"]), (200, "python mis_tests.py"), p)
+        st, p = self.pedir("POST", "/api/proyectos", {"ruta": str(d), "comando_tests": "python otros.py"})
+        self.assertEqual(p["comando_tests"], "python otros.py")   # si se escribe uno, ese
+
+    def test_cuerpos_raros_se_rechazan_sin_fallo_interno(self):
+        st, e = self.pedir("POST", "/api/tareas", ["no", "es", "un", "objeto"])
+        self.assertEqual(st, 400, e)
+        with socket.create_connection(("127.0.0.1", self.puerto), timeout=10) as s:   # antes se quedaba esperando
+            s.sendall(b"POST /api/tareas HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-Weave: 1\r\n"
+                      b"Content-Type: application/json\r\nContent-Length: -1\r\n\r\n" % self.puerto)
+            self.assertIn(b" 400 ", s.recv(4096).split(b"\r\n")[0])
 
     def test_escalar_por_api(self):
         p = self.proyecto()
