@@ -173,6 +173,8 @@ def escalar(modelo_actual, esfuerzo_actual, sensible=False, destino=None, esfuer
         if destino == modelo_actual and esfuerzo in (None, esfuerzo_actual):
             raise ValueError(f"La tarea ya usa {destino} · {esfuerzo_actual}.")
         return destino, esfuerzo or _sube(esfuerzo_actual)
+    if modelo_actual == ALIAS["fable"]:   # está por encima de la escalera: «escalar» lo bajaba al primer peldaño
+        raise ValueError(f"{modelo_actual} ya es el modelo más alto. Para cambiar a otro, di cuál: /escalar opus.")
     peldanos = [m for m in ESCALERA if not sensible or _proveedores.permitido(_proveedor(_precios.leer(), m), sensible)]
     i = peldanos.index(modelo_actual) if modelo_actual in peldanos else -1
     if i + 1 >= len(peldanos):
