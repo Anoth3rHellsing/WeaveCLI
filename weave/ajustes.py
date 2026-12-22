@@ -176,11 +176,25 @@ def normalizar(crudo):
 
 
 def leer(ruta_db=None):
-    """Los ajustes guardados. Un archivo roto o con algo no válido no tumba nada: valen los de fábrica."""
+    """Los ajustes guardados. Un archivo roto no tumba nada: valen los de fábrica. Si lo que no vale es
+    un ajuste suelto, solo ese vuelve a fábrica: los demás (el tope de gasto, por ejemplo) se quedan."""
     try:
-        return normalizar(json.loads(ruta(ruta_db).read_text(encoding="utf-8")))
+        crudo = json.loads(ruta(ruta_db).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return normalizar({})
+    try:
+        return normalizar(crudo)
+    except ValueError:
+        pass
+    buenos = {}
+    # la selección automática, al final: apagarla solo vale con un modelo fijo ya puesto
+    for k in sorted((k for k in DEFECTO if k in crudo), key=lambda k: k == "seleccion_automatica"):
+        try:
+            normalizar(dict(buenos, **{k: crudo[k]}))
+        except ValueError:
+            continue
+        buenos[k] = crudo[k]
+    return normalizar(buenos)
 
 
 def guardar(cambios, ruta_db=None):
