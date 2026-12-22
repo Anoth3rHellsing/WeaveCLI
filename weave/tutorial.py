@@ -11,7 +11,6 @@ from weave import chat as _chat
 from weave import cola as _cola
 from weave import coste as _coste
 from weave import precios as _precios
-from weave import proyecto as _proyecto
 from weave import tareas as _tareas
 
 ENCARGO = ("Crea un archivo LEEME.md que explique en tres líneas para qué sirve este proyecto y añade un test que "

@@ -11,7 +11,6 @@ el `GUION.md`, los capítulos y las miniaturas que se sacan de un fotograma. Las
 """
 
 import base64
-import json
 import os
 import re
 import shutil

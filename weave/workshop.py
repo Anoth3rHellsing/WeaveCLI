@@ -425,6 +425,6 @@ def publicar(tipo, origen, repo=None, trabajo=None, ruta_env=None, autor=None, e
     if cambio:
         extra = ["--author", autor] if autor else []
         _ramas.git("commit", "-q", *extra, "-m", f"Workshop: publica {tipo} {origen.name}", cwd=trabajo)
-    if empujar and (cambio or True):
+    if empujar:   # también sin cambios: puede haber un commit anterior que no llegó a subir
         _github.git("push", "-q", "origin", "HEAD:refs/heads/main", cwd=trabajo, espera=300)
     return {"id": origen.name, "cambio": cambio, "catalogo": cat}
